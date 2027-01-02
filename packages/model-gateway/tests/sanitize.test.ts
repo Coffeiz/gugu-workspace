@@ -20,6 +20,7 @@ test('ProviderStreamSanitizer 支持跨 chunk 流式截断 <invoke> 且不留残
   for (const ch of input) out += sanitizer.feed(ch)
   out += sanitizer.flush()
   assert.equal(out, '前置说明\n后置说明')
+  assert.equal(sanitizer.sawPseudoToolCall, true)
 })
 
 test('stripPseudoToolCalls 保留围栏代码块和行内代码中的 XML 示例', () => {
@@ -28,6 +29,10 @@ test('stripPseudoToolCalls 保留围栏代码块和行内代码中的 XML 示例
 
   const inline = '请勿直接输出 `<invoke name="demo"></invoke>` 标签。'
   assert.equal(stripPseudoToolCalls(inline), inline)
+
+  const clean = new ProviderStreamSanitizer([']<]minimax'])
+  assert.equal(clean.feed(fenced) + clean.flush(), fenced)
+  assert.equal(clean.sawPseudoToolCall, false)
 })
 
 test('stripPseudoToolCalls 支持自闭合标签与未闭合尾块清理，不误伤普通标签', () => {

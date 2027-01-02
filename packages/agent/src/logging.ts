@@ -6,6 +6,7 @@ export type AgentRunLogEventName =
   | 'agent.run.continued'
   | 'agent.run.finished'
   | 'agent.provider.retry'
+  | 'agent.provider.pseudo_tool_retry'
   | 'agent.provider.error'
   | 'agent.provider.incomplete'
   | 'agent.provider.empty'

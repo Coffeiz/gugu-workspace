@@ -757,6 +757,7 @@ export interface RunCheckpoint<C> {
   readonly usageAppliedRound: number
   readonly providerCursor: ProviderCursor | null
   readonly sanitizerCheckpoint: SanitizerCheckpoint
+  readonly pseudoToolRetries?: number
   readonly mutated: boolean
   readonly unpersistedToolResult: {
     readonly callId: string

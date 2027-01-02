@@ -49,6 +49,9 @@ export class PseudoToolCallFilter {
   #inlineTicks = 0
   #droppedNewlineAfterHidden = false
   #dropLeadingNewline = false
+  #sawPseudoToolCall = false
+
+  get sawPseudoToolCall(): boolean { return this.#sawPseudoToolCall }
 
   feed(chunk: string): string {
     if (!chunk && !this.#pending) return ''
@@ -230,6 +233,7 @@ export class PseudoToolCallFilter {
       }
 
       const selfClosing = tag.endsWith('/>')
+      this.#sawPseudoToolCall = true
       let after = closeGt + 1
       if (selfClosing) {
         if (this.#atLineStart) {
@@ -330,6 +334,7 @@ export class ProviderStreamSanitizer {
   #cut = false
   constructor(readonly markers: readonly string[] = []) {}
   get isThinking(): boolean { return !this.#cut && this.#thinking.isThinking }
+  get sawPseudoToolCall(): boolean { return this.#pseudoTools.sawPseudoToolCall }
   feed(chunk: string): string {
     if (this.#cut) return ''
     this.#pending += chunk

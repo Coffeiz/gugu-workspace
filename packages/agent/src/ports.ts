@@ -272,6 +272,7 @@ export interface CanonicalFinalizationPort {
 export interface StreamSanitizer {
   feed(text: string): string
   flush(): string
+  readonly sawPseudoToolCall?: boolean
   checkpoint?(): SanitizerCheckpoint
   /** 引用由安全Adapter归属到该run/round，原始缓冲文本不进入RunStore。 */
   restore?(checkpoint: Extract<SanitizerCheckpoint, {
