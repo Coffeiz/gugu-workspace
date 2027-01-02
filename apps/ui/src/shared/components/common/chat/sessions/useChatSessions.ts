@@ -123,7 +123,7 @@ export function useChatSessions(options: {
     scrollAnchor = sessionSnapshots.get(id)?.scrollAnchor ?? null,
   ) {
     const stableMessages = items
-      .filter(message => !message.interaction && (message.dbId != null || message._timelineOrder != null))
+      .filter(message => !message.interaction && (message.dbId != null || message._timelineOrder != null || message._syncKey?.startsWith('event:')))
       // 快照只恢复内容，不继承离开前正在播放的正文和工具动画。
       .map(message => {
         if (message.role === 'tool') return { ...message, _replayedTool: true }
