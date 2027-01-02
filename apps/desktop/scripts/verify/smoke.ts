@@ -54,9 +54,10 @@ async function closeApplication() {
   const child = current.process()
   if (child.exitCode !== null || child.signalCode !== null) return
   const exited = new Promise<void>(resolve => child.once('exit', () => resolve()))
-  // 通过窗口关闭触发主进程自身的退出清理，避免 Playwright 等待主进程调试句柄时卡住。
-  void Promise.allSettled(current.windows().map(page => page.close({ runBeforeUnload: false })))
-  // 主进程清理卡住时自身会限时结束；测试进程再保留一个总超时兜底。
+  // 主动触发主进程真实退出链路（before-quit -> disposeWorkspace -> app.quit），
+  // 避免 Playwright page.close() 只关闭 webContents 或托盘驻留导致 window-all-closed 不触发。
+  void current.evaluate(({ app }) => { app.quit() }).catch(() => {})
+  // 主进程清理卡住时自身会限时结束（15 秒强杀）；测试进程再保留一个总超时兜底。
   let timeout: ReturnType<typeof setTimeout> | undefined
   try {
     await Promise.race([
@@ -102,6 +103,20 @@ async function launch() {
     (globalThis as { guguDesktop?: DesktopBridge }).guguDesktop?.projectBoard('active', 0)),
   { timeout: 30_000 }).toMatchObject({ ok: true })
   return page
+}
+let primaryError: unknown
+let hasPrimaryError = false
+function recordError(error: unknown, label: string) {
+  if (!hasPrimaryError) {
+    primaryError = error
+    hasPrimaryError = true
+    return
+  }
+  const detail = error instanceof Error ? error.message : String(error)
+  console.error(`冒烟附带失败（${label}）：${detail}`)
+  if (primaryError instanceof Error) {
+    primaryError.message += `（附带失败：${label}: ${detail}）`
+  }
 }
 try {
   console.log('冒烟阶段：启动并检查渲染隔离')
@@ -196,8 +211,16 @@ try {
       ],
     }),
   )
+} catch (error) {
+  primaryError = error
+  hasPrimaryError = true
 } finally {
-  try { await closeApplication() } finally {
+  try {
+    await closeApplication()
+  } catch (error) {
+    recordError(error, '关闭应用')
+  }
+  try {
     if (dirname(temporary) !== tmpdir()) throw new Error('冒烟清理范围无效')
     rmSync(temporary, {
       recursive: true,
@@ -205,5 +228,8 @@ try {
       maxRetries: 10,
       retryDelay: 150,
     })
+  } catch (error) {
+    recordError(error, '清理临时目录')
   }
+  if (hasPrimaryError) throw primaryError
 }
