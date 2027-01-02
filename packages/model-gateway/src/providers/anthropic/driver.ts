@@ -25,6 +25,7 @@ function reasoning(config: ProviderConfig, protocol: string): ReasoningCapabilit
 export const anthropicPolicy = createPolicy('anthropic', {
   capabilities: config => ({ ...DEFAULT_CAPABILITIES, api_format: 'anthropic', cache_mode: 'active', thinking: reasoning({ ...config, base_url: undefined }, 'anthropic').modes.length > 0 }),
   baseUrl: config => normalizeBaseUrl(config.base_url || 'https://api.anthropic.com/v1'),
+  endpointPresets: () => [{ id: 'official', label: 'Anthropic 官方', url: 'https://api.anthropic.com/v1', protocols: ['anthropic'] }],
   reasoningCapabilities: reasoning,
   parameters: (config, protocol) => {
     const generic = genericThinkingParams(config, protocol)

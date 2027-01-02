@@ -59,6 +59,13 @@ export interface MediaLimits {
   readonly [key: string]: number | string | readonly string[] | boolean | null | undefined
 }
 
+export interface ProviderEndpointPreset {
+  readonly id: string
+  readonly label: string
+  readonly url: string
+  readonly protocols?: readonly ProviderProtocol[]
+}
+
 /** 厂商策略只声明协议能力及请求参数，不拥有 Run、工具执行或凭据来源。 */
 export interface ProviderPolicy {
   readonly name: string
@@ -66,6 +73,8 @@ export interface ProviderPolicy {
   supportedApiFormats(config: ProviderConfig): readonly ProviderProtocol[]
   protocol(config: ProviderConfig): ProviderProtocol
   baseUrl(config: ProviderConfig): string
+  endpointPresets(config: ProviderConfig): readonly ProviderEndpointPreset[]
+  allowCustomBaseUrl(config: ProviderConfig): boolean
   headers(config: ProviderConfig): Readonly<Record<string, string>>
   reasoningCapabilities(config: ProviderConfig, protocol: ProviderProtocol): ReasoningCapabilities
   parameters(config: ProviderConfig, protocol: ProviderProtocol, purpose: RequestPurpose): JsonObject

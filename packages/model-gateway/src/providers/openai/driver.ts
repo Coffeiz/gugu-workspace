@@ -27,6 +27,9 @@ export const openaiPolicy = createPolicy('unknown', {
   capabilities: () => ({ ...DEFAULT_CAPABILITIES, api_format: 'openai', cache_mode: 'active' }),
   supportedApiFormats: config => config.provider?.toLowerCase() === 'openai' ? ['openai', 'responses'] : ['openai'],
   baseUrl: config => normalizeBaseUrl(config.base_url || 'https://api.openai.com/v1'),
+  endpointPresets: config => config.provider?.toLowerCase() === 'openai'
+    ? [{ id: 'official', label: 'OpenAI 官方', url: 'https://api.openai.com/v1', protocols: ['openai', 'responses'] }]
+    : [],
   reasoningCapabilities: openaiReasoningCapabilities,
   responsesInputCapabilities: config => configuredResponsesInput(config, ['mp3', 'wav']),
   responsesPromptCacheKey: official,

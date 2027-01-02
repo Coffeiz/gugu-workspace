@@ -15,6 +15,10 @@ export const ollamaPolicy = createPolicy('ollama', {
   protocol: config => (config.ollama_api_mode ?? 'native') === 'native' ? 'ollama' : shared.protocol(config),
   baseUrl: config => (config.ollama_api_mode ?? 'native') === 'native' ? ollamaNativeBaseUrl(config)
     : validateLocalBaseUrl(shared.baseUrl(config, config.ollama_mode === 'cloud' ? 'https://ollama.com/v1' : 'http://127.0.0.1:11434/v1')),
+  endpointPresets: () => [
+    { id: 'local', label: '本地 Ollama', url: 'http://127.0.0.1:11434/v1' },
+    { id: 'cloud', label: 'Ollama Cloud', url: 'https://ollama.com/v1' },
+  ],
   reasoningCapabilities: (config, format) => format === 'ollama' || format === 'openai' && config.ollama_api_mode === 'openai' ? shared.reasoning({ modes: shared.modes, efforts: ['low', 'medium', 'high', 'max'] }) : DEFAULT_REASONING,
   parameters: (config, format): JsonObject => {
     const generic = genericThinkingParams(config, format)

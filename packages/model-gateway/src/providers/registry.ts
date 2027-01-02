@@ -74,6 +74,13 @@ export function capabilitySnapshot(config: ProviderConfig) {
     default_base_urls: urls, default_api_format: policy.name === 'ollama' ? 'native' : policy.capabilities(config).api_format,
     selected_api_format: selectedApiFormat, supported_api_formats: [...supported],
     selectable_api_formats: selectable,
+    endpoint_presets: policy.endpointPresets(config).map(preset => ({
+      id: preset.id,
+      label: preset.label,
+      url: preset.url,
+      ...(preset.protocols ? { protocols: [...preset.protocols] } : {}),
+    })),
+    allow_custom_base_url: policy.allowCustomBaseUrl(config),
     api_format_source: ['local', 'ollama'].includes(policy.name) ? 'user_selectable' : 'provider_declared',
     reasoning_modes: [...reasoning.modes], reasoning_efforts: [...reasoning.efforts],
     supports_adaptive_thinking: reasoning.supports_adaptive_thinking,

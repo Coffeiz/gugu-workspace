@@ -86,12 +86,31 @@
                 <ProviderSelect v-if="childProviderOptionsFor(editors[item.id]).length" :model-value="childSelectionFor(editors[item.id])" :providers="childProviderOptionsFor(editors[item.id])" :placeholder="t('profileByokUi.selectChild')" @update:model-value="applyProviderChild(editors[item.id], $event)" />
               </div>
               <InterfaceTypeSelect v-if="interfaceOptionsFor(editors[item.id]).length" :label="t('profileByokUi.interfaceFormat')" :model-value="editors[item.id].api_format || defaultInterfaceFor(editors[item.id].provider)" :options="interfaceOptionsFor(editors[item.id])" :hint="interfaceHintFor(editors[item.id])" @update:model-value="applyInterface(editors[item.id], String($event))" />
-              <input v-model="editors[item.id].base_url" class="form-input" :placeholder="isMinimaxAsr(editors[item.id]) ? 'https://api.minimax.cn' : t('profileByokUi.baseUrlOptional')" />
-              <input v-model="editors[item.id].value" class="form-input" type="password" autocomplete="new-password" :placeholder="t('profileByokUi.apiKeyKeep')" />
-              <ModelPicker v-model="editors[item.id].model" :models="modelOptions" :offline-models="offlineModels" @open="setActiveEditor(item.id); modelMenuOpen = true" :open="modelMenuOpen && editor?.id === item.id" :loading="modelLoading" :error="modelError" :placeholder="t('profileByokUi.modelOptional')" @fetch="setActiveEditor(item.id); fetchModels()" @close="modelMenuOpen = false" @select="selectModel" />
+              <div class="byok-field">
+                <label class="field-label">{{ t('profileByokUi.baseUrlLabel') }}</label>
+                <EndpointInput
+                  v-model="editors[item.id].base_url"
+                  :presets="endpointPresetsFor(editors[item.id])"
+                  :allow-custom="allowCustomBaseUrlFor(editors[item.id])"
+                  :selected-preset-id="selectedEndpointPresetId(editors[item.id])"
+                  :placeholder="isMinimaxAsr(editors[item.id]) ? 'https://api.minimax.cn' : t('profileByokUi.baseUrlOptional')"
+                  :aria-label="t('profileByokUi.baseUrlLabel')"
+                  :preset-button-label="t('profileByokUi.presetEndpoints')"
+                  @select-preset="applyEndpointPreset(editors[item.id], $event)"
+                />
+              </div>
+              <div class="byok-field">
+                <label class="field-label">{{ t('profileByokUi.apiKeyLabel') }}</label>
+                <input v-model="editors[item.id].value" class="form-input" type="password" autocomplete="new-password" :placeholder="t('profileByokUi.apiKeyKeep')" :aria-label="t('profileByokUi.apiKeyLabel')" />
+                <div v-if="needsKeyReentry(item, editors[item.id])" class="byok-key-warning" role="alert">{{ t('profileByokUi.apiKeyReentryWarning') }}</div>
+              </div>
+              <div class="byok-field">
+                <label class="field-label">{{ t('profileByokUi.modelLabel') }}</label>
+                <ModelPicker v-model="editors[item.id].model" :models="modelOptions" :offline-models="offlineModels" @open="setActiveEditor(item.id); modelMenuOpen = true" :open="modelMenuOpen && editor?.id === item.id" :loading="modelLoading" :error="modelError" :placeholder="t('profileByokUi.modelOptional')" @fetch="setActiveEditor(item.id); fetchModels()" @close="modelMenuOpen = false" @select="selectModel" />
+              </div>
               </template>
               <input v-if="editors[item.id].capability === 'embedding'" v-model.number="editors[item.id].dimensions" class="form-input" type="number" min="0" step="1" :placeholder="t('profileByokUi.dimensionsOptional')" />
-              <template v-if="editors[item.id].capability === 'llm'"><div v-if="showThinkingToggle(editors[item.id])" class="byok-subsection"><div class="byok-subsection-title">{{ t('profileByokUi.thinkingIntensity') }}</div><AdminSelect v-model="editors[item.id].thinking_mode" :options="thinkingOptionsFor(editors[item.id])" :placeholder="t('profileByokUi.thinkingPlaceholder')" @update:model-value="applyThinkingOption(editors[item.id], $event)" /><div v-if="usesGenericThinkingToggle(editors[item.id])" class="byok-subsection-hint">{{ t('profileByokUi.genericThinkingHint') }}</div></div><div class="byok-subsection"><div class="byok-subsection-title">{{ t('profileByokUi.contextBudget') }}</div><div class="byok-budget-grid"><input v-model.number="editors[item.id].context_tokens" class="form-input" type="number" step="500" :placeholder="t('profileByokUi.inputTokens')" /><input v-model.number="editors[item.id].max_tokens" class="form-input" type="number" step="100" :placeholder="t('profileByokUi.outputTokens')" /></div></div></template>
+              <template v-if="editors[item.id].capability === 'llm'"><div v-if="showThinkingToggle(editors[item.id])" class="byok-subsection"><div class="byok-subsection-title">{{ t('profileByokUi.thinkingIntensity') }}</div><AdminSelect v-model="editors[item.id].thinking_mode" :options="thinkingOptionsFor(editors[item.id])" :placeholder="t('profileByokUi.thinkingPlaceholder')" @update:model-value="applyThinkingOption(editors[item.id], $event)" /><div v-if="usesGenericThinkingToggle(editors[item.id])" class="byok-subsection-hint">{{ t('profileByokUi.genericThinkingHint') }}</div></div><div class="byok-subsection"><div class="byok-subsection-title">{{ t('profileByokUi.contextBudget') }}</div><div class="byok-budget-grid"><div class="byok-field"><label class="field-label">{{ t('profileByokUi.maxContextLabel') }}</label><input v-model.number="editors[item.id].context_tokens" class="form-input" type="number" step="500" :placeholder="t('profileByokUi.inputTokens')" :aria-label="t('profileByokUi.maxContextLabel')" /></div><div class="byok-field"><label class="field-label">{{ t('profileByokUi.maxOutputLabel') }}</label><input v-model.number="editors[item.id].max_tokens" class="form-input" type="number" step="100" :placeholder="t('profileByokUi.outputTokens')" :aria-label="t('profileByokUi.maxOutputLabel')" /></div></div></div></template>
               <div v-if="editors[item.id].capability === 'llm' && providerWebSearchAvailable(editors[item.id])" class="byok-subsection"><div class="setting-choice-row"><div class="setting-choice-row__copy"><div class="byok-subsection-title">{{ t('llmExtraUi.webSearch') }}</div><div class="byok-subsection-hint">{{ editors[item.id].provider === 'minimax' ? t('llmExtraUi.minimaxWebSearchHint') : t('llmExtraUi.webSearchHint') }}</div></div><div class="setting-choice-row__options"><ToggleSwitch :model-value="editors[item.id].web_search_enabled" :aria-label="t('llmExtraUi.webSearch')" @update:model-value="editors[item.id].web_search_enabled = $event" /></div></div></div>
               <MultimodalCapabilities v-if="editors[item.id].capability === 'llm'" :model="editors[item.id]" :dims="localizedMediaDimensions" :probe-label="t('profileByokUi.detect')" :probing-label="t('profileByokUi.detecting')" :title="t('profileByokUi.multimodal')" :probing="mediaTesting" @probe="probeMedia" />
             </div>
@@ -125,9 +144,27 @@
             <ProviderSelect v-if="childProviderOptionsFor(newEditor).length" :model-value="childSelectionFor(newEditor)" :providers="childProviderOptionsFor(newEditor)" :placeholder="t('profileByokUi.selectChild')" @update:model-value="applyProviderChild(newEditor, $event)" />
           </div>
           <InterfaceTypeSelect v-if="interfaceOptionsFor(newEditor).length" :label="t('profileByokUi.interfaceFormat')" :model-value="newEditor.api_format || defaultInterfaceFor(newEditor.provider)" :options="interfaceOptionsFor(newEditor)" :hint="interfaceHintFor(newEditor)" @update:model-value="applyInterface(newEditor, String($event))" />
-          <input v-model="newEditor.base_url" class="form-input" :placeholder="isMinimaxAsr(newEditor) ? 'https://api.minimax.cn' : t('profileByokUi.baseUrlOptional')" />
-          <input v-model="newEditor.value" class="form-input" type="password" autocomplete="new-password" :placeholder="t('profileByokUi.apiKey')" />
-          <ModelPicker v-model="newEditor.model" :models="modelOptions" :offline-models="offlineModels" @open="modelMenuOpen = true" :open="modelMenuOpen && newEditor !== null" :loading="modelLoading" :error="modelError" :placeholder="t('profileByokUi.modelOptional')" @fetch="fetchModels()" @close="modelMenuOpen = false" @select="selectModel" />
+          <div class="byok-field">
+            <label class="field-label">{{ t('profileByokUi.baseUrlLabel') }}</label>
+            <EndpointInput
+              v-model="newEditor.base_url"
+              :presets="endpointPresetsFor(newEditor)"
+              :allow-custom="allowCustomBaseUrlFor(newEditor)"
+              :selected-preset-id="selectedEndpointPresetId(newEditor)"
+              :placeholder="isMinimaxAsr(newEditor) ? 'https://api.minimax.cn' : t('profileByokUi.baseUrlOptional')"
+              :aria-label="t('profileByokUi.baseUrlLabel')"
+              :preset-button-label="t('profileByokUi.presetEndpoints')"
+              @select-preset="applyEndpointPreset(newEditor, $event)"
+            />
+          </div>
+          <div class="byok-field">
+            <label class="field-label">{{ t('profileByokUi.apiKeyLabel') }}</label>
+            <input v-model="newEditor.value" class="form-input" type="password" autocomplete="new-password" :placeholder="t('profileByokUi.apiKey')" :aria-label="t('profileByokUi.apiKeyLabel')" />
+          </div>
+          <div class="byok-field">
+            <label class="field-label">{{ t('profileByokUi.modelLabel') }}</label>
+            <ModelPicker v-model="newEditor.model" :models="modelOptions" :offline-models="offlineModels" @open="modelMenuOpen = true" :open="modelMenuOpen && newEditor !== null" :loading="modelLoading" :error="modelError" :placeholder="t('profileByokUi.modelOptional')" @fetch="fetchModels()" @close="modelMenuOpen = false" @select="selectModel" />
+          </div>
           </template>
           <input v-if="newEditor.capability === 'embedding'" v-model.number="newEditor.dimensions" class="form-input" type="number" min="0" step="1" :placeholder="t('profileByokUi.dimensionsOptional')" />
           <template v-if="newEditor.capability === 'llm'">
@@ -139,8 +176,14 @@
             <div class="byok-subsection">
               <div class="byok-subsection-title">{{ t('profileByokUi.contextBudget') }}</div>
               <div class="byok-budget-grid">
-                <input v-model.number="newEditor.context_tokens" class="form-input" type="number" step="500" :placeholder="t('profileByokUi.inputTokens')" />
-                <input v-model.number="newEditor.max_tokens" class="form-input" type="number" step="100" :placeholder="t('profileByokUi.outputTokens')" />
+                <div class="byok-field">
+                  <label class="field-label">{{ t('profileByokUi.maxContextLabel') }}</label>
+                  <input v-model.number="newEditor.context_tokens" class="form-input" type="number" step="500" :placeholder="t('profileByokUi.inputTokens')" :aria-label="t('profileByokUi.maxContextLabel')" />
+                </div>
+                <div class="byok-field">
+                  <label class="field-label">{{ t('profileByokUi.maxOutputLabel') }}</label>
+                  <input v-model.number="newEditor.max_tokens" class="form-input" type="number" step="100" :placeholder="t('profileByokUi.outputTokens')" :aria-label="t('profileByokUi.maxOutputLabel')" />
+                </div>
               </div>
             </div>
           </template>
@@ -183,6 +226,15 @@ import { seedreamModelLabel } from '@gugu/agent/providers/volcengine/models'
 import ImageGenerationDestination from '@/components/common/models/ImageGenerationDestination.vue'
 import ProviderSelect from '@/components/common/models/ProviderSelect.vue'
 import InterfaceTypeSelect from '@/components/common/models/InterfaceTypeSelect.vue'
+import EndpointInput from '@/components/common/models/EndpointInput.vue'
+import {
+  allowCustomBaseUrlFromSnapshot,
+  endpointPresetForInterface,
+  endpointPresetsFromSnapshot,
+  needsApiKeyReentry,
+  selectedEndpointPresetId as resolveEndpointPresetId,
+  type EndpointPresetOption,
+} from '@/utils/providerEndpoints'
 import MultimodalCapabilities from '@/components/common/controls/MultimodalCapabilities.vue'
 import ToggleSwitch from '@/components/common/controls/ToggleSwitch.vue'
 import { useModelDirectory } from '@/components/common/models/useModelDirectory'
@@ -207,9 +259,7 @@ const groups = [
 ]
 const mediaDimensions = [{ key: 'image', labelKey: 'profileByokUi.image' }, { key: 'video', labelKey: 'profileByokUi.video' }, { key: 'audio', labelKey: 'profileByokUi.audio' }] as const
 const providerChildren: Record<string, Array<{ key: string; labelKey: string }>> = {
-  glm: [{ key: 'general', labelKey: 'profileByokUi.generalApi' }, { key: 'coding', labelKey: 'profileByokUi.codingPlan' }],
   local: [{ key: 'llama.cpp', labelKey: 'profileByokUi.llamaCpp' }, { key: 'vllm', labelKey: 'profileByokUi.vllm' }, { key: 'other', labelKey: 'profileByokUi.otherCompatible' }],
-  ollama: [{ key: 'local', labelKey: 'profileByokUi.localOllama' }, { key: 'cloud', labelKey: 'profileByokUi.ollamaCloud' }],
 }
 const apiFormatLabels: Record<string, string> = {
   anthropic: 'profileByokUi.anthropicCompatible',
@@ -268,10 +318,42 @@ function displayInterfaceFor(item: Pick<Item, 'provider' | 'api_format'>) {
   if (openaiProtocolProviders.has(item.provider)) return 'openai'
   return t('profileByokUi.autoProtocol')
 }
+function endpointPresetsFor(draft: Pick<Editor, 'capability' | 'provider' | 'api_format' | 'base_url'>): readonly EndpointPresetOption[] {
+  return draft.capability === 'llm' ? endpointPresetsFromSnapshot(capabilitySnapshot.value, draft.provider) : []
+}
+function allowCustomBaseUrlFor(draft: Pick<Editor, 'capability' | 'provider'>): boolean {
+  return draft.capability === 'llm' ? allowCustomBaseUrlFromSnapshot(capabilitySnapshot.value, draft.provider) : true
+}
+function selectedEndpointPresetId(draft: Pick<Editor, 'capability' | 'provider' | 'api_format' | 'base_url'>): string {
+  return resolveEndpointPresetId(endpointPresetsFor(draft), draft.base_url, draft.api_format || defaultInterfaceFor(draft.provider))
+}
+function applyEndpointPreset(draft: Editor, preset: EndpointPresetOption) {
+  if (draft.provider === 'glm-coding' && preset.id.startsWith('general-')) draft.provider = 'glm'
+  else if (draft.provider === 'glm' && preset.id.startsWith('coding-')) draft.provider = 'glm-coding'
+  if (draft.provider === 'ollama') {
+    draft.ollama_mode = preset.id === 'cloud' ? 'cloud' : 'local'
+    if (draft.ollama_mode === 'local') draft.value = ''
+  }
+  draft.base_url = preset.url
+  if (preset.protocols?.length) {
+    const current = draft.api_format || defaultInterfaceFor(draft.provider)
+    if (!preset.protocols.includes(current)) {
+      draft.api_format = preset.protocols[0]
+      if (draft.provider === 'ollama') draft.ollama_api_mode = draft.api_format === 'native' ? 'native' : 'openai'
+    }
+  }
+  syncNewWebSearchDefault(draft)
+}
+function needsKeyReentry(item: Item, draft: Editor): boolean {
+  if (!item.has_value || draft.value) return false
+  return needsApiKeyReentry(item, draft, endpointPresetsFor(draft))
+}
 function applyInterface(draft: Editor, value: string) {
   if (draft.provider === 'glm' && draft.base_url.includes('/api/coding/')) draft.provider = 'glm-coding'
   draft.api_format = value
   if (draft.provider === 'ollama') draft.ollama_api_mode = value === 'native' ? 'native' : 'openai'
+  const nextPreset = endpointPresetForInterface(endpointPresetsFor(draft), draft.base_url, value)
+  if (nextPreset) draft.base_url = nextPreset.url
 
   syncNewWebSearchDefault(draft)
 }
@@ -832,6 +914,9 @@ onBeforeUnmount(() => { stopRebuildPolling() })
 .byok-message-dot.is-supported { color: var(--status-success, #5ab899); }
 .byok-message-dot.is-unsupported { color: var(--status-danger, #e07878); }
 .byok-editor-feedback::before { content: ''; display: inline-block; width: 6px; height: 6px; margin: 0 var(--space-xs) 1px 0; border-radius: 50%; background: currentColor; }
+.byok-field { display: flex; flex-direction: column; min-width: 0; }
+.byok-field .form-input { width: 100%; box-sizing: border-box; }
+.byok-key-warning { margin-top: var(--space-xs); color: var(--status-warning, #c89b56); font-size: var(--font-size-xs); line-height: 1.4; }
 .provider-selection-row { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-xs); grid-column:1 / -1; }
 .provider-selection-row--single { grid-template-columns:1fr; }
 .provider-selection-row .provider-select { min-width:0; width:100%; }

@@ -31,7 +31,16 @@
 
   <div class="modal-field">
     <label class="form-field-title">{{ t('llmExtraUi.baseUrl') }}</label>
-    <input v-model="draft.base_url" :placeholder="draft.provider === 'ollama' ? 'http://127.0.0.1:11434/v1' : 'https://…'" class="form-input" />
+    <EndpointInput
+      v-model="draft.base_url"
+      :presets="endpointPresetsFor(draft)"
+      :allow-custom="allowCustomBaseUrlFor(draft)"
+      :selected-preset-id="selectedEndpointPresetIdFor(draft)"
+      :placeholder="draft.provider === 'ollama' ? 'http://127.0.0.1:11434/v1' : 'https://…'"
+      :aria-label="t('llmExtraUi.baseUrl')"
+      :preset-button-label="t('profileByokUi.presetEndpoints')"
+      @select-preset="applyEndpointPreset(draft, $event)"
+    />
     <div v-if="draft.provider === 'qwen'" class="modal-hint">
       {{ t('llmExtraUi.bailianHint', { url: draft.api_format === 'anthropic' ? 'https://{WorkspaceId}.cn-beijing.maas.aliyuncs.com/apps/anthropic' : 'https://{WorkspaceId}.cn-beijing.maas.aliyuncs.com/compatible-mode/v1' }) }}
     </div>
@@ -41,6 +50,7 @@
     <label class="form-field-title">{{ draft.provider === 'ollama' && (draft.ollama_mode || 'local') === 'local' ? t('llmExtraUi.apiKeyOptional') : t('llmExtraUi.apiKey') }}</label>
     <input v-model="draft.api_key" type="password" autocomplete="new-password"
       :placeholder="draft.provider === 'ollama' && (draft.ollama_mode || 'local') === 'local' ? t('llmExtraUi.localOllama') : t('llmExtraUi.keepUnchanged')" class="form-input" />
+    <div v-if="showKeyReentryWarning" class="byok-key-warning" role="alert">{{ t('profileByokUi.apiKeyReentryWarning') }}</div>
   </div>
 
   <div class="modal-field">
@@ -123,6 +133,15 @@ import ModelSettingsDialog from '@/components/common/profile/ModelSettingsDialog
 import ActionButton from '@/components/common/controls/ActionButton.vue'
 import ProviderSelect from '@/components/common/models/ProviderSelect.vue'
 import InterfaceTypeSelect from '@/components/common/models/InterfaceTypeSelect.vue'
+import EndpointInput from '@/components/common/models/EndpointInput.vue'
+import {
+  allowCustomBaseUrlFromSnapshot,
+  endpointPresetForInterface,
+  endpointPresetsFromSnapshot,
+  needsApiKeyReentry,
+  selectedEndpointPresetId,
+  type EndpointPresetOption,
+} from '@/utils/providerEndpoints'
 import { apiFormatsFromSnapshot, defaultApiFormatFromSnapshot, defaultApiFormatForProvider, defaultBaseUrlFromSnapshot, retainApiFormatFromSnapshot, type ProviderApiFormatSnapshot } from '@/utils/modelProviders'
 import LocalCapabilityOverrides from '../../components/LocalCapabilityOverrides.vue'
 import MultimodalCapabilities from '@/components/common/controls/MultimodalCapabilities.vue'
@@ -166,13 +185,9 @@ function capabilityIdentityFor(draft: LlmPresetDraft | null) {
 }
 const providerGroups = computed(() => props.providers.map(provider => ({
   ...provider,
-  children: provider.key === 'glm'
-    ? [{ key: 'general', label: t('adminAgentUi.generalApi') }, { key: 'coding', label: t('adminAgentUi.codingPlan') }]
-    : provider.key === 'local'
-      ? [{ key: 'llama.cpp', label: 'llama.cpp' }, { key: 'vllm', label: 'vLLM' }, { key: 'other', label: t('adminAgentUi.otherCompatible') }]
-      : provider.key === 'ollama'
-        ? [{ key: 'local', label: t('adminAgentUi.localOllama') }, { key: 'cloud', label: 'Ollama Cloud' }]
-      : undefined,
+  children: provider.key === 'local'
+    ? [{ key: 'llama.cpp', label: 'llama.cpp' }, { key: 'vllm', label: 'vLLM' }, { key: 'other', label: t('adminAgentUi.otherCompatible') }]
+    : undefined,
 })))
 const providerOptions = computed(() => providerGroups.value.map(({ children: _children, ...provider }) => provider))
 const providerSelection = computed(() => {
@@ -213,6 +228,46 @@ function interfaceValue(draft: LlmPresetDraft) {
     : null
   return String(draft.api_format || defaultApiFormatFromSnapshot(snapshot, draft.provider) || (draft.provider === 'ollama' && (draft.ollama_api_mode || 'native') === 'native' ? 'native' : defaultApiFormatForProvider(draft.provider)))
 }
+const initialDestination = ref<{ id?: string | number; provider: string; base_url: string } | null>(null)
+watch(() => [props.visible, props.draft?.id], ([visible]) => {
+  if (visible && props.draft && !props.isNew) {
+    initialDestination.value = { id: props.draft.id, provider: props.draft.provider, base_url: props.draft.base_url }
+  } else {
+    initialDestination.value = null
+  }
+}, { immediate: true })
+function endpointPresetsFor(draft: LlmPresetDraft): readonly EndpointPresetOption[] {
+  return endpointPresetsFromSnapshot(capabilitySnapshot.value, draft.provider)
+}
+function allowCustomBaseUrlFor(draft: LlmPresetDraft): boolean {
+  return allowCustomBaseUrlFromSnapshot(capabilitySnapshot.value, draft.provider)
+}
+function selectedEndpointPresetIdFor(draft: LlmPresetDraft): string {
+  return selectedEndpointPresetId(endpointPresetsFor(draft), draft.base_url, interfaceValue(draft))
+}
+function applyEndpointPreset(draft: LlmPresetDraft, preset: EndpointPresetOption) {
+  if (draft.provider === 'glm-coding' && preset.id.startsWith('general-')) draft.provider = 'glm'
+  else if (draft.provider === 'glm' && preset.id.startsWith('coding-')) draft.provider = 'glm-coding'
+  if (draft.provider === 'ollama') {
+    draft.ollama_mode = preset.id === 'cloud' ? 'cloud' : 'local'
+    if (draft.ollama_mode === 'local') draft.api_key = ''
+  }
+  draft.base_url = preset.url
+  if (preset.protocols?.length) {
+    const current = interfaceValue(draft)
+    if (!preset.protocols.includes(current)) {
+      draft.api_format = preset.protocols[0]
+      if (draft.provider === 'ollama') draft.ollama_api_mode = draft.api_format === 'native' ? 'native' : 'openai'
+      $emit('pick-api-format', preset.protocols[0])
+    }
+  }
+}
+const showKeyReentryWarning = computed(() => {
+  const draft = props.draft
+  const stored = initialDestination.value
+  if (!draft || props.isNew || !stored || draft.api_key) return false
+  return needsApiKeyReentry(stored, draft, endpointPresetsFor(draft))
+})
 function pickInterface(draft: LlmPresetDraft, value: string) {
   if (draft.provider === 'ollama') {
     draft.ollama_api_mode = value === 'native' ? 'native' : 'openai'
@@ -220,6 +275,8 @@ function pickInterface(draft: LlmPresetDraft, value: string) {
     return
   }
   draft.api_format = value
+  const nextPreset = endpointPresetForInterface(endpointPresetsFor(draft), draft.base_url, value)
+  if (nextPreset) draft.base_url = nextPreset.url
   $emit('pick-api-format', value)
 }
 watch(
@@ -285,3 +342,6 @@ function forwardCapabilityOverride(key: string, enabled: boolean) {
 </script>
 
 <style scoped src="../../components/model-preset-editor.css"></style>
+<style scoped>
+.byok-key-warning { margin-top: var(--space-xs); color: var(--status-warning, #c89b56); font-size: var(--font-size-xs); line-height: 1.4; }
+</style>

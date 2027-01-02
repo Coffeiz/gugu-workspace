@@ -58,6 +58,7 @@ function measure() {
 }
 
 let ro: ResizeObserver | null = null
+let mo: MutationObserver | null = null
 onMounted(() => {
   nextTick(() => {
     measure()
@@ -67,10 +68,19 @@ onMounted(() => {
     })
   })
   ro = new ResizeObserver(() => measure())
-  if (rootEl.value) ro.observe(rootEl.value)
+  if (rootEl.value) {
+    ro.observe(rootEl.value)
+    // 轨道定宽（stretch）时增删选项不会触发 ResizeObserver，监听子节点变化以重新量测药丸。
+    mo = new MutationObserver(() => nextTick(measure))
+    mo.observe(rootEl.value, { childList: true })
+  }
 })
-onBeforeUnmount(() => ro?.disconnect())
+onBeforeUnmount(() => {
+  ro?.disconnect()
+  mo?.disconnect()
+})
 watch(() => props.activeIndex, () => nextTick(measure))
+defineExpose({ measure })
 </script>
 
 <style scoped>

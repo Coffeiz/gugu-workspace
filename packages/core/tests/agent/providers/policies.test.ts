@@ -313,6 +313,44 @@ describe('公开选择、诊断与兼容协议的旧行为组合', () => {
     expect(compatibleOpenai.policy.reasoningCapabilities(compatibleOpenai.config, 'openai').efforts).toEqual([])
     expect(compatibleOpenai.config).toMatchObject({ thinking: 'adaptive', reasoning_effort: '' })
   })
+  it('能力快照导出官方 endpointPresets 与 allow_custom_base_url，且官方预设互切允许复用已存 Key', async () => {
+    const { canReuseByokKeyForDestination } = await import('../../../src/byok/policy.js')
+    const minimax = capabilitySnapshot({ provider: 'minimax', model: 'MiniMax-M3.1-Flash', api_format: 'anthropic' })
+    expect(minimax.allow_custom_base_url).toBe(false)
+    expect(minimax.endpoint_presets.map(item => item.url)).toEqual([
+      'https://api.minimax.cn/anthropic',
+      'https://api.minimax.cn/v1',
+      'https://api.minimax.io/anthropic',
+      'https://api.minimax.io/v1',
+    ])
+    const glm = capabilitySnapshot({ provider: 'glm', model: 'glm-5.3', api_format: 'openai' })
+    expect(glm.allow_custom_base_url).toBe(false)
+    expect(glm.endpoint_presets.some(item => item.url === 'https://open.bigmodel.cn/api/coding/paas/v4')).toBe(true)
+    const qwen = capabilitySnapshot({ provider: 'qwen', model: 'qwen3.8-max', api_format: 'openai' })
+    expect(qwen.allow_custom_base_url).toBe(true)
+    expect(qwen.endpoint_presets.length).toBeGreaterThanOrEqual(3)
+
+    // MiniMax CN <-> IO 官方预设互切可复用 Key
+    expect(canReuseByokKeyForDestination(
+      { provider: 'minimax', api_format: 'anthropic', base_url: 'https://api.minimax.cn/anthropic', model: 'MiniMax-M3.1-Flash', capability: 'llm' },
+      { provider: 'minimax', api_format: 'openai', base_url: 'https://api.minimax.io/v1', model: 'MiniMax-M3.1-Flash', capability: 'llm' },
+    )).toBe(true)
+    // GLM 通用 <-> Coding Plan 可复用 Key
+    expect(canReuseByokKeyForDestination(
+      { provider: 'glm', api_format: 'openai', base_url: 'https://open.bigmodel.cn/api/paas/v4', model: 'glm-5.3', capability: 'llm' },
+      { provider: 'glm-coding', api_format: 'openai', base_url: 'https://open.bigmodel.cn/api/coding/paas/v4', model: 'glm-5.3', capability: 'llm' },
+    )).toBe(true)
+    // 切换自定义域名必须重新填写 Key
+    expect(canReuseByokKeyForDestination(
+      { provider: 'openai', api_format: 'openai', base_url: 'https://relay-a.example/v1', model: 'gpt-5', capability: 'llm' },
+      { provider: 'openai', api_format: 'openai', base_url: 'https://relay-b.example/v1', model: 'gpt-5', capability: 'llm' },
+    )).toBe(false)
+    // 跨 Provider 必须重新填写 Key
+    expect(canReuseByokKeyForDestination(
+      { provider: 'minimax', api_format: 'anthropic', base_url: 'https://api.minimax.cn/anthropic', model: 'MiniMax-M3.1-Flash', capability: 'llm' },
+      { provider: 'deepseek', api_format: 'anthropic', base_url: 'https://api.deepseek.com/anthropic', model: 'deepseek-flash', capability: 'llm' },
+    )).toBe(false)
+  })
   it.each(['minimax', 'anthropic'])('%s配置残留采样字段也不向Anthropic最终请求发送temperature或top_p', async provider => {
     const selected = providerSelection({ provider, model: provider === 'minimax' ? 'MiniMax-M3' : 'claude-opus-4-8', temperature: 0.7, top_p: 0.4 })
     const f = fakeDependencies([fakeResponse({ type: 'message', content: [{ type: 'text', text: '完成' }], stop_reason: 'end_turn' })])

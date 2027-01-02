@@ -21,6 +21,6 @@ defineEmits<{ 'update:modelValue': [value: string] }>()
 </script>
 
 <style scoped>
-.interface-type-select { display:flex; flex-direction:column; gap:var(--space-sm); margin-bottom:10px; }
+.interface-type-select { display:flex; flex-direction:column; gap:var(--space-sm); }
 .interface-type-hint { color:var(--content-secondary); font-size:var(--font-size-xs); line-height:1.5; }
 </style>

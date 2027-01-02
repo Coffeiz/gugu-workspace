@@ -1,5 +1,6 @@
 <template>
   <SegmentedControl
+    ref="controlRef"
     class="segment-tabs"
     :class="{ stretch, compact: size === 'compact' }"
     :active-index="activeIndex"
@@ -24,7 +25,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import Icon from '../icons/Icon.vue'
 import SegmentedControl from './SegmentedControl.vue'
 
@@ -40,7 +41,9 @@ const props = withDefaults(defineProps<{
 }>(), { ariaLabel: '页面分类', size: 'default' })
 
 const emit = defineEmits<{ (event: 'update:modelValue', value: string): void }>()
+const controlRef = ref<InstanceType<typeof SegmentedControl> | null>(null)
 const activeIndex = computed(() => Math.max(0, props.tabs.findIndex(tab => tab.key === props.modelValue)))
+watch(() => props.tabs.map(tab => `${tab.key}:${tab.label}`).join('|'), () => nextTick(() => controlRef.value?.measure()))
 </script>
 
 <style scoped>
