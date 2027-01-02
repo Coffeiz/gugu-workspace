@@ -23,7 +23,7 @@
 
 - 同一选项切换状态时保持字号和行高。用背景、描边和 medium 区分选中态。未读可用 semibold。紧凑工具栏按钮可用 sm，徽标数字可用 xs medium。700 保留给特殊展示和代码语法强调。
 - 标题用 `--content-heading`，字段及关键值用 `--content-primary`，均为 100%。正文、普通导航用 `--content-body`（80%）。说明用 `--content-secondary`，时间和分组标签用 `--content-tertiary`（60%）。避免额外设置父级 opacity。
-- UI、标题、正文、代码分别用 `--font-family-ui`、`--font-family-heading`、`--font-family-body`、`--font-family-mono`。Markdown 使用共享 markdown.css 的相对标题比例，保留阅读字号、行高和用户缩放。会话名称等单行截断区域可保留更宽松行盒，避免裁掉英文下伸部分。
+- UI、标题、正文、代码分别用 `--font-family-ui`、`--font-family-heading`、`--font-family-body`、`--font-family-mono`。Markdown 使用共享 markdown.css 的相对标题比例，保留阅读字号、行高和用户缩放。单行 UI 标签、按钮、状态文字与时间元信息统一使用 `--line-height-ui`（`1.4`），禁止对含文字的节点写死 `line-height: 1`（尤其搭配 `overflow: hidden` 时会裁掉 `p/g/y/q/j` 下伸部分）；`line-height: 1` 仅用于纯符号、图标容器或大号展示数字。
 - 日历格内标记、文件类型图标、缩略示意图、图表刻度、展示数字与终端由各组件按实际几何约束处理。普通业务文字从表中选取。
 
 ## 根据相邻内容的关系决定间距

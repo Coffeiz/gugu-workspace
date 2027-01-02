@@ -661,9 +661,9 @@ defineExpose({
 }
 /* 让 im 状态 + 按钮组始终靠右，标题按内容收缩；不再用 flex: 1 撑大标题，避免把右侧元素挤变形 */
 .popup-status { margin-left: auto; flex-shrink: 0; white-space: nowrap; }
-.popup-status { font-size: var(--font-size-xs); color: var(--color-success); display: flex; align-items: center; gap: var(--space-xs); line-height: 1; }
+.popup-status { font-size: var(--font-size-xs); color: var(--color-success); display: flex; align-items: center; gap: var(--space-xs); line-height: var(--line-height-ui); }
 .status-dot { display: block; flex: 0 0 6px; width: 6px; height: 6px; border-radius: 50%; background: var(--color-success); transition: background .15s, box-shadow .15s; }
-.popup-status-label { display: inline-flex; align-items: center; line-height: 1; }
+.popup-status-label { display: inline-flex; align-items: center; line-height: var(--line-height-ui); }
 /* 离线：克制的暗示——灰点、弱化文字、可点；只在 hover 才微微亮起（点用暖色 + 细光环），平时不抢眼 */
 .popup-status.is-offline { color: var(--text-secondary); cursor: pointer; opacity: .85; transition: color .15s, opacity .15s; }
 .popup-status.is-offline .status-dot { background: var(--text-secondary); }

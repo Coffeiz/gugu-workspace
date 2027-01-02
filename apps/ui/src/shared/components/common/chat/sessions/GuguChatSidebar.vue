@@ -238,7 +238,7 @@ defineExpose({ imGroupEl: computed(() => imConnectRef.value?.imGroupEl ?? null) 
   opacity: 1;
 }
 :deep(.exp-session-copy) { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: var(--space-xs); }
-:deep(.exp-session-time) { color: var(--content-tertiary); font-size: var(--font-size-xs); line-height: 1; }
+:deep(.exp-session-time) { color: var(--content-tertiary); font-size: var(--font-size-xs); line-height: var(--line-height-ui); }
 :deep(.exp-session-item.active .exp-session-title) { font-weight: var(--font-weight-medium); }
 .is-unread :deep(.exp-session-title) { font-weight:var(--font-weight-semibold); color:var(--content-primary); }
 .session-meta-row { display:flex; align-items:center; gap:var(--space-xs); min-width:0; min-height:12px; padding-right:26px; }

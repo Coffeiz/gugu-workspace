@@ -113,7 +113,7 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  line-height: 1.35;
+  line-height: var(--line-height-ui);
   padding-block: 0;
 }
 
