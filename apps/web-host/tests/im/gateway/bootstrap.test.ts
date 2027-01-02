@@ -238,7 +238,11 @@ for (const {platform,privateStreaming=false,chart=false,flip=false,plainFlip=fal
       assert.ok(streamFrames.every(frame=>frame.msg_seq===streamFrames[0]!.msg_seq))
       assert.equal(streamFrames.at(-1)!.stream_msg_id,'qq_stream_out')
     }
-    if(platform==='qq'&&!privateStreaming)assert.equal(plainMessages.find(message=>JSON.stringify(message).includes(answer))?.msg_id,'qq_101')
+    if(platform==='qq'&&!privateStreaming){
+      const finalPlain=plainMessages.find(message=>JSON.stringify(message).includes(answer))
+      assert.ok(finalPlain,'QQ 非流式最终回复须经普通消息出站')
+      assert.equal(finalPlain.msg_id,undefined,'QQ 最终回复按 ADR-0011 直接主动发送，不携带被动 msg_id')
+    }
     if(platform==='telegram')assert.ok(drafts.length>0,'真实Run token须经生产draft入口')
     if(streamRejected){
       assert.equal(streamAttempts,1);assert.equal(streamFrames.length,1)
