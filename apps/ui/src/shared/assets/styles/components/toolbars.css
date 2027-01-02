@@ -23,8 +23,11 @@
 :is(.page-toolbar, .mail-pane-toolbar, .terminal-main-head) .app-action-button.is-fit {
   height: var(--toolbar-compact-control-height);
   min-height: var(--toolbar-compact-control-height);
-  padding: 0 var(--space-md);
+  padding: 0 var(--space-sm);
   font-size: var(--font-size-sm);
+}
+:is(.page-toolbar, .file-browser-toolbar) .page-toolbar__action.app-action-button.is-fit {
+  min-width: var(--toolbar-action-min-width);
 }
 header.mail-pane-toolbar > .search-input {
   height: var(--toolbar-compact-control-height);

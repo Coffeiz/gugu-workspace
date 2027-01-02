@@ -837,9 +837,9 @@ Object.assign(messages['zh-CN'].viewerUi, { videoPlay: '播放', videoPause: '�
 Object.assign(messages['ja-JP'].viewerUi, { videoPlay: '再生', videoPause: '一時停止', videoProgress: '再生位置', videoVolume: '音量', enterPictureInPicture: 'ピクチャーインピクチャー', exitPictureInPicture: 'ピクチャーインピクチャーを終了' })
 Object.assign(messages['en-US'].viewerUi, { videoPlay: 'Play', videoPause: 'Pause', videoProgress: 'Playback position', videoVolume: 'Volume', enterPictureInPicture: 'Picture in picture', exitPictureInPicture: 'Exit picture in picture' })
 
-Object.assign(messages['zh-CN'], { notificationCenter: { system: '系统通知', unread: '未读通知', markRead: '标为已读', more: '加载更多' } })
-Object.assign(messages['en-US'], { notificationCenter: { system: 'System notifications', unread: 'Unread notifications', markRead: 'Mark as read', more: 'Load more' } })
-Object.assign(messages['ja-JP'], { notificationCenter: { system: 'システム通知', unread: '未読通知', markRead: '既読にする', more: 'もっと見る' } })
+Object.assign(messages['zh-CN'], { notificationCenter: { system: '系统', unread: '未读通知', markRead: '标为已读', more: '加载更多' } })
+Object.assign(messages['en-US'], { notificationCenter: { system: 'System', unread: 'Unread notifications', markRead: 'Mark as read', more: 'Load more' } })
+Object.assign(messages['ja-JP'], { notificationCenter: { system: 'システム', unread: '未読通知', markRead: '既読にする', more: 'もっと見る' } })
 
 Object.assign(messages['zh-CN'], { profileDevices: {
   title: '在线设备', hint: '显示你最近 5 分钟保持连接的设备。', signIn: '登录后可查看账号的在线设备。',

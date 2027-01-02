@@ -46,8 +46,8 @@ withDefaults(defineProps<{
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: var(--space-sm);
-  padding: 0 var(--space-lg);
+  gap: var(--space-xs);
+  padding: 0 var(--space-sm);
   border-radius: var(--radius-xs);
   font: var(--font-weight-medium) var(--font-size-ui)/var(--line-height-ui) var(--font-sans);
   white-space: nowrap;
@@ -67,7 +67,7 @@ withDefaults(defineProps<{
 }
 .app-action-button[data-size="sm"] {
   --action-button-size: var(--control-height-sm);
-  padding-inline: var(--space-md);
+  padding-inline: var(--space-sm);
   font-size: var(--font-size-sm);
 }
 .app-action-button[href] { text-decoration: none; }

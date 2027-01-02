@@ -81,13 +81,13 @@ Desktop、Web、Admin 共用以下规则。高度取 `--control-height-*`，按�
 | 小型关闭、辅助图标 | XS 22px | 纯图标 | 限紧凑辅助操作，提供可访问名称 |
 | 纯图标操作 | SM 30×30 或 MD 36×36 | 图标居中 | `ActionButton icon-only` 零内边距，按同行选择尺寸，提供可访问名称。刷新用 `RefreshButton`，文字加图标仍按文字按钮处理 |
 | 设置区单行输入、下拉触发器、同行按钮 | SM 30px | ui 13px，输入和选择 regular，按钮 medium | 设置容器统一提供高度，同组控件间距 XS 4px |
-| 设置行内连接、查看、解绑等操作 | SM 30px | sm 12px medium | `ActionButton fit size="sm"`，左右 MD 各 12px |
+| 设置行内连接、查看、解绑等操作 | SM 30px | sm 12px medium | `ActionButton fit size="sm"`，图标文字间距 XS 4px，左右 SM 各 8px |
 | 单选胶囊、分段内项 | SM 30px | sm 12px medium | `.choice-chip` 与存量 `.pm-style-chip` 共用规则，分段用 `SegmentedTabs`，左右各 12px |
 | 列表行内图标操作 | SM 30px | 图标 14px | 正方形，保留焦点环与名称 |
-| 普通表单单行输入、日期、下拉触发器 | MD 36px | ui 13px regular | `.form-input`、`SelectPopup`，Admin 通过 `AdminSelect` 复用 |
-| 下拉、右键菜单、普通单行选择列表 | SM 30px | ui 13px regular，选中 medium | `PopupMenu` 的 `.popup-menu-item` 或共享 `.search-list-item`，连续行间距用 `--option-gap` |
+| 普通表单单行输入、日期、下拉触发器 | MD 36px | ui 13px regular | `.form-input`、`SelectPopup`（图标文字与箭头间距 XS 4px，左右 SM 各 8px），Admin 通过 `AdminSelect` 复用 |
+| 下拉、右键菜单、普通单行选择列表 | SM 30px | ui 13px regular，选中 medium | `PopupMenu` 的 `.popup-menu-item`（图标文字间距 XS 4px，左右 SM 各 8px）或共享 `.search-list-item`，连续行间距用 `--option-gap` |
 | 侧栏选择行 | MD 36px | ui 13px，选中 medium | 通过 `--sidebar-tab-height` 引用，双行可增高 |
-| 普通表单同行操作、弹窗底部保存和取消 | MD 36px | ui 13px medium | 默认 `ActionButton`，按内容宽度用 `fit`，左右 LG 各 16px |
+| 普通表单同行操作、弹窗底部保存和取消 | MD 36px | ui 13px medium | 默认 `ActionButton`，按内容宽度用 `fit`，图标文字间距 XS 4px，左右 SM 各 8px；工具栏主新建操作叠加 `.page-toolbar__action`，统一使用 `--toolbar-action-min-width`（96px）避免切页跳宽 |
 | 独立大入口 | LG 42px | 按入口文字角色 | 仅用于已有大尺寸入口，普通设置不使用 |
 
 - Desktop、Web 的个人设置使用 `.pm-content-body`，Admin 设置区和设计样例使用 `.settings-controls`。容器将 `--input-control-height` 设为 `--control-height-sm`，输入行高同步继承。单行输入、下拉、测试、保存和更新等操作统一 30px，控件调换顺序或禁用时尺寸保持一致。窄屏允许整项换行，每一行的控件上下沿都要对齐。不要按相邻关系或组件顺序覆盖高度。

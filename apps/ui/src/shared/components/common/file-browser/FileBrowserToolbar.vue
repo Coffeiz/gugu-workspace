@@ -15,14 +15,14 @@
     </ActionButton>
     <SegmentedTabs v-if="showViewToggle" :model-value="viewMode" :tabs="viewTabs"
       :aria-label="t('navigation.files')" size="compact" icon-only @update:model-value="setViewMode" />
-    <ActionButton v-if="showNewFolderButton && !showNewFolder" variant="secondary" fit @click.stop="emit('update:show-new-folder', true)">
+    <ActionButton v-if="showNewFolderButton && !showNewFolder" variant="secondary" size="sm" fit @click.stop="emit('update:show-new-folder', true)">
       <Icon name="file.folder-add" :size="13" />{{ t('sharedUi.createFolder') }}
     </ActionButton>
     <div v-else-if="showNewFolderButton" class="new-folder-inline" @click.stop>
       <input ref="folderInput" class="new-folder-input" :value="newFolderName" :placeholder="t('sharedUi.folderName')"
         @input="emit('update:new-folder-name', ($event.target as HTMLInputElement).value)"
         v-enter.prevent="() => emit('create-folder')" @keyup.esc="cancelFolder" autofocus />
-      <ActionButton fit :disabled="folderLoading" @click="emit('create-folder')">{{ t('sharedUi.confirm') }}</ActionButton>
+      <ActionButton size="sm" fit :disabled="folderLoading" @click="emit('create-folder')">{{ t('sharedUi.confirm') }}</ActionButton>
       <ActionButton variant="secondary" icon-only size="sm"
         :aria-label="t('common.actions.cancel')" :title="t('common.actions.cancel')" @click="cancelFolder">
         <Icon name="action.close" :size="13" />

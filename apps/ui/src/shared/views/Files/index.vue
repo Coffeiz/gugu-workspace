@@ -59,7 +59,7 @@
     </template>
 
     <template #toolbar-extra>
-      <ActionButton v-if="currentType === 'root'" variant="primary" fit @click="workspaceDirectoryPanel?.openCreate()">
+      <ActionButton v-if="currentType === 'root'" class="page-toolbar__action" variant="primary" fit @click="workspaceDirectoryPanel?.openCreate()">
         <Icon name="admin.stack" :size="13" />{{ t('workspaceUi.createWorkspace') }}
       </ActionButton>
       <FileTrashToolbarActions v-if="currentType === 'trash'"

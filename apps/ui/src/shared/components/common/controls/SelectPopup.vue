@@ -99,8 +99,8 @@ defineExpose({ close, open, show, root: rootRef })
 <style scoped>
 .select-popup { position: relative; display: inline-block; }
 .select-popup-trigger {
-  display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm);
-  width: 100%; min-width: 110px; min-height: var(--input-control-height); box-sizing: border-box; padding: 0 var(--space-md);
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-xs);
+  width: 100%; min-width: 110px; min-height: var(--input-control-height); box-sizing: border-box; padding: 0 var(--space-sm);
   border: 1px solid var(--input-border); border-radius: 9px;
   background: var(--input-bg); color: var(--input-fg);
   font: var(--font-weight-regular) var(--font-size-ui)/var(--line-height-ui) var(--font-sans); text-align: left; cursor: pointer;

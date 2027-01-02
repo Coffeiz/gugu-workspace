@@ -159,7 +159,7 @@
   --popup-item-bg-hover: var(--surface-soft-hover);
   --popup-item-bg-active: var(--selection-bg);
   --popup-item-fg-active: var(--selection-fg);
-  --popup-item-padding: var(--space-xs) var(--space-md);
+  --popup-item-padding: var(--space-xs) var(--space-sm);
   --popup-item-radius: var(--radius-compact);
   --popup-item-danger: var(--status-danger);
   --popup-item-danger-bg-hover: var(--status-danger-bg);

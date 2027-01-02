@@ -26,7 +26,7 @@
   margin-block-start: var(--option-gap);
 }
 .popup-menu-item, .settings-popup .settings-menu-item {
-  display: flex; align-items: center; gap: var(--space-sm);
+  display: flex; align-items: center; gap: var(--space-xs);
   width: 100%; min-height: var(--control-height-sm); box-sizing: border-box; padding: var(--popup-item-padding);
   font: var(--font-weight-regular) var(--font-size-ui)/var(--line-height-ui) var(--font-sans);
   cursor: pointer; text-align: left; white-space: nowrap;

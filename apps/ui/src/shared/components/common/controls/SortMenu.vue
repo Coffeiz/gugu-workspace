@@ -50,6 +50,7 @@ defineExpose({ closeMenu })
   <div class="sort-selector" @click.stop>
     <ActionButton
       variant="secondary"
+      size="sm"
       fit
       @click.stop="openMenu"
       :title="t('filesViewUi.sort')"
@@ -95,7 +96,7 @@ defineExpose({ closeMenu })
 .sort-dir-icon { transition: transform 0.2s; }
 .sort-dir-icon.desc { transform: rotate(180deg); }
 /* 排序弹窗经 ContextMenu(Teleport 到 body) 渲染，外观与右键菜单完全一致 */
-.sort-menu-item { position: relative; justify-content: center; padding-inline: var(--space-xl); }
+.sort-menu-item { position: relative; justify-content: center; padding-inline: var(--space-lg); }
 .sort-check { position: absolute; right: 8px; flex-shrink: 0; color: var(--color-primary); }
 .sort-check.desc { transform: rotate(180deg); }
 </style>
