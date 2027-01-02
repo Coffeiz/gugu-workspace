@@ -86,5 +86,13 @@
     "productionEntry": "packages/gateway/src/runtime/interactions",
     "keyBehavior": "网关确认卡片生命周期与过期清理",
     "ci": "manual"
+  },
+  "packages/model-gateway/tests/sanitize.test.ts": {
+    "domain": "gateway",
+    "layer": "L1",
+    "owner": "packages/model-gateway",
+    "productionEntry": "packages/model-gateway/src/providers/sanitize.ts",
+    "keyBehavior": "剥离 <invoke> 伪工具调用与 <think> 块，支持跨分片流式截断并保留代码围栏及行内代码示例",
+    "ci": "manual"
   }
 }
