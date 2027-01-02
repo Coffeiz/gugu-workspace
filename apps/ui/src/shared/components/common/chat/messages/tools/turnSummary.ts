@@ -140,7 +140,7 @@ export function planTurnWorkSummaries(
     if (finalIndex < 0) return
     const user = rows[start]!
     const end = rows[last]!
-    const elapsedMs = computeTurnElapsedMs(user.timestamp, end.endTimestamp ?? end.timestamp ?? rows[finalIndex]?.timestamp)
+    let boundaryStart = user.timestamp
     let segment = 0
     let from = -1
     for (let i = start + 1; i <= finalIndex; i++) {
@@ -149,13 +149,22 @@ export function planTurnWorkSummaries(
         if (from < 0) from = i
         continue
       }
-      if (from < 0) continue
+      const boundaryEnd = row.endTimestamp ?? row.timestamp
+      if (from < 0) {
+        boundaryStart = boundaryEnd ?? boundaryStart
+        continue
+      }
+      const segmentEnd = i === finalIndex
+        ? (end.endTimestamp ?? end.timestamp ?? row.timestamp)
+        : (boundaryEnd ?? rows[i - 1]?.endTimestamp ?? rows[i - 1]?.timestamp)
+      const elapsedMs = computeTurnElapsedMs(boundaryStart, segmentEnd)
       plans.push({
         key: segment === 0 ? user.key : `${user.key}:${segment}`,
         startIndex: from, endIndex: i - 1, finalIndex, elapsedMs,
       })
       segment++
       from = -1
+      boundaryStart = segmentEnd
     }
   }
 

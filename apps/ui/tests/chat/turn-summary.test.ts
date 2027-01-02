@@ -46,18 +46,30 @@ describe('整轮工作过程折叠计划', () => {
     ])).toEqual([])
   })
 
-  it('白名单保留确认卡与智能体间消息（member）可见，其余步骤分段折叠；普通一问一答不生成摘要行', () => {
+  it('白名单保留确认卡与智能体间消息（member）可见，其余步骤分段折叠并按白名单消息边界分别计算耗时；普通一问一答不生成摘要行', () => {
     expect(planTurnWorkSummaries([
       { key: 'u1', role: 'user', hasText: true, timestamp: '2026-12-29T10:00:00Z' },
       { key: 't0', role: 'tool', hasTools: true },
       { key: 's1', role: 'system', hasText: true },
-      { key: 'm1', role: 'member', hasText: true },
-      { key: 'i1', role: 'interaction' },
+      { key: 'm1', role: 'member', hasText: true, timestamp: '2026-12-29T10:00:04Z' },
+      { key: 'i1', role: 'interaction', timestamp: '2026-12-29T10:00:06Z' },
       { key: 't1', role: 'tool', hasTools: true },
       { key: 'final', role: 'assistant', hasText: true, timestamp: '2026-12-29T10:00:10Z' },
     ])).toEqual([
-      { key: 'u1', startIndex: 1, endIndex: 2, finalIndex: 6, elapsedMs: 10_000 },
-      { key: 'u1:1', startIndex: 5, endIndex: 5, finalIndex: 6, elapsedMs: 10_000 },
+      { key: 'u1', startIndex: 1, endIndex: 2, finalIndex: 6, elapsedMs: 4_000 },
+      { key: 'u1:1', startIndex: 5, endIndex: 5, finalIndex: 6, elapsedMs: 4_000 },
+    ])
+
+    // 中间白名单行与前序步骤均缺少时间戳时，回退为 undefined，不复用整轮耗时
+    expect(planTurnWorkSummaries([
+      { key: 'u1', role: 'user', hasText: true, timestamp: '2026-12-29T10:00:00Z' },
+      { key: 't0', role: 'tool', hasTools: true },
+      { key: 'm1', role: 'member', hasText: true },
+      { key: 't1', role: 'tool', hasTools: true },
+      { key: 'final', role: 'assistant', hasText: true, timestamp: '2026-12-29T10:00:10Z' },
+    ])).toEqual([
+      { key: 'u1', startIndex: 1, endIndex: 1, finalIndex: 4, elapsedMs: undefined },
+      { key: 'u1:1', startIndex: 3, endIndex: 3, finalIndex: 4, elapsedMs: undefined },
     ])
 
     expect(planTurnWorkSummaries([
@@ -122,18 +134,18 @@ describe('整轮工作过程折叠计划', () => {
     ])
   })
 
-  it('生图、看图和发送文件产物（keepVisible）保留在折叠区外可见，前后普通步骤各自折叠', () => {
+  it('生图、看图和发送文件产物（keepVisible）保留在折叠区外可见，前后普通步骤各自折叠并分段计算耗时', () => {
     const plans = planTurnWorkSummaries([
       { key: 'u1', role: 'user', hasText: true, timestamp: '2026-12-29T10:00:00Z' },
       { key: 't1', role: 'tool', hasTools: true },
-      { key: 'img', role: 'tool', hasTools: true, keepVisible: true },
+      { key: 'img', role: 'tool', hasTools: true, keepVisible: true, timestamp: '2026-12-29T10:00:05Z' },
       { key: 't2', role: 'tool', hasTools: true },
-      { key: 'sent', role: 'assistant', hasFiles: true, keepVisible: true },
+      { key: 'sent', role: 'assistant', hasFiles: true, keepVisible: true, timestamp: '2026-12-29T10:00:12Z' },
       { key: 'final', role: 'assistant', hasText: true, timestamp: '2026-12-29T10:00:15Z' },
     ])
     expect(plans).toEqual([
-      { key: 'u1', startIndex: 1, endIndex: 1, finalIndex: 5, elapsedMs: 15_000 },
-      { key: 'u1:1', startIndex: 3, endIndex: 3, finalIndex: 5, elapsedMs: 15_000 },
+      { key: 'u1', startIndex: 1, endIndex: 1, finalIndex: 5, elapsedMs: 5_000 },
+      { key: 'u1:1', startIndex: 3, endIndex: 3, finalIndex: 5, elapsedMs: 7_000 },
     ])
   })
 
@@ -169,16 +181,16 @@ describe('整轮工作过程折叠计划', () => {
     ])
   })
 
-  it('引导消息前保留白名单行可见，且存在流式输出或中断时不提前折叠', () => {
+  it('引导消息前保留白名单行可见，分段计算耗时，且存在流式输出或中断时不提前折叠', () => {
     expect(planTurnWorkSummaries([
       { key: 'u1', role: 'user', hasText: true, timestamp: '2026-12-29T10:00:00Z' },
       { key: 't1', role: 'tool', hasTools: true },
-      { key: 'i1', role: 'interaction' },
+      { key: 'i1', role: 'interaction', timestamp: '2026-12-29T10:00:04Z' },
       { key: 't2', role: 'tool', hasTools: true, endTimestamp: '2026-12-29T10:00:11Z' },
       { key: 'steer1', role: 'user', isSteer: true, hasText: true, timestamp: '2026-12-29T10:00:12Z' },
     ], { active: true })).toEqual([
-      { key: 'u1', startIndex: 1, endIndex: 1, finalIndex: 4, elapsedMs: 11_000 },
-      { key: 'u1:1', startIndex: 3, endIndex: 3, finalIndex: 4, elapsedMs: 11_000 },
+      { key: 'u1', startIndex: 1, endIndex: 1, finalIndex: 4, elapsedMs: 4_000 },
+      { key: 'u1:1', startIndex: 3, endIndex: 3, finalIndex: 4, elapsedMs: 7_000 },
     ])
 
     expect(planTurnWorkSummaries([
