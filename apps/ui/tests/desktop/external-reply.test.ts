@@ -23,7 +23,7 @@ it('外部回复按字素分批淡入，收尾显示完整 Markdown，历史消�
     id: 'first', role: 'assistant', text: '👩‍💻正在整理项目文件', createdAt: '', streaming: true,
   })
   const host = document.createElement('div')
-  const app = createApp(() => h(ExternalReply, { message, hasFollowingMessage: false })).use(createPinia()).use(i18n).provide(mindAccessKey, desktopMindAccess).provide(projectAccessKey, desktopProjectAccess)
+  const app = createApp(() => h(ExternalReply, { message, hasFollowingMessage: false, revealOnArrival: true })).use(createPinia()).use(i18n).provide(mindAccessKey, desktopMindAccess).provide(projectAccessKey, desktopProjectAccess)
   const original = Object.getOwnPropertyDescriptor(Element.prototype, 'animate')
   const animate = vi.fn()
   Object.defineProperty(Element.prototype, 'animate', { value: animate, configurable: true })

@@ -266,7 +266,7 @@ watch([() => props.detail, isBusy, () => props.detailFromCache], ([detail], [pre
   }
   if (nextLiveTools) liveToolIds.value = nextLiveTools
   const last = detail.messages.at(-1)
-  if (last?.role === 'assistant' && last.text && !last.streaming && !previous.messages.some(m => m.id === last.id))
+  if (last?.role === 'assistant' && last.text && !previous.messages.some(m => m.id === last.id))
     arrivingReplyId.value = last.id
 })
 
