@@ -422,11 +422,28 @@ export function sessionQueries(db: Kysely<any>, backend: 'postgres' | 'sqlite',
         return { ...sessionEntry({ ...session, summary: null }, phase), ...page, snapshot, messages: [], has_more: !!page.next_cursor }
       }
       let can_wake=false
-      if(snapshot && !external && identity.sessionId && identity.runId &&
-         (input.run_id||input.delivery_id) && snapshot.run_id && !snapshot.stale){
-        can_wake = await canRegisterPeerWait(db, identity, backend)
+      let wake_blocked_reason: 'wake_turn' | 'external' | 'missing_run_ref' | 'stale_snapshot' | 'subagent_source' | undefined
+      if (snapshot) {
+        if (external) wake_blocked_reason = 'external'
+        else if (!input.run_id && !input.delivery_id) wake_blocked_reason = 'missing_run_ref'
+        else if (!snapshot.run_id || snapshot.stale) wake_blocked_reason = 'stale_snapshot'
+        else if (identity.sessionId && identity.runId) {
+          can_wake = await canRegisterPeerWait(db, identity, backend)
+          if (!can_wake) {
+            const ownerKeyVal = ownerKey(identity.ownerId, backend)
+            const { rows: wakeRows } = await sql`SELECT 1 FROM agent_messages m
+              WHERE m.session_id=${Number(identity.sessionId)} AND m.run_id=${identity.runId}
+                AND m.role='system' AND CAST(m.content_json AS text) LIKE '%subagent_background_wake%' LIMIT 1`.execute(db)
+            if (wakeRows.length) wake_blocked_reason = 'wake_turn'
+            else {
+              const { rows: srcRows } = await sql`SELECT 1 FROM agent_sessions s
+                WHERE s.user_id=${ownerKeyVal} AND s.id=${Number(identity.sessionId)} AND s.source='subagent' LIMIT 1`.execute(db)
+              if (srcRows.length) wake_blocked_reason = 'subagent_source'
+            }
+          }
+        }
       }
-      const extra=snapshot?{snapshot:{...snapshot,can_wake},...(input.include_tools?{tools:[...snapshot.active_tools,...snapshot.recent_tools]}:{})}:{}
+      const extra=snapshot?{snapshot:{...snapshot,can_wake,...(wake_blocked_reason?{wake_blocked_reason}:{})},...(input.include_tools?{tools:[...snapshot.active_tools,...snapshot.recent_tools]}:{})}:{}
       if(input.view==='status'||input.run_id||input.delivery_id)return {...sessionEntry({...session,summary:null},phase),...extra,messages:[],has_more:false}
       const limit = input.limit
       const role = input.role ?? 'all'

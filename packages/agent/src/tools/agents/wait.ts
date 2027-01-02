@@ -57,10 +57,13 @@ export function waitState(
   return expired ? 'timed_out' : null
 }
 
+type WakeBlockedReason = 'wake_turn' | 'external' | 'missing_run_ref' | 'stale_snapshot' | 'subagent_source'
+
 type Snapshot = {
   code?: string
   failure?: unknown
   can_wake?: boolean
+  wake_blocked_reason?: WakeBlockedReason
   status: string
   run_id?: string | null
   delivery_id?: string | null
@@ -106,7 +109,7 @@ export async function waitForAgents(
           : item.code === 'delivery_not_found' || item.code === 'target_unavailable' ||
             item.code === 'stale_target' || item.code === 'reference_mismatch' ? item.code : 'outcome_unknown'
         const failure = status === 'failed' && publicRunFailure(item.failure)
-        return { ...w, ...(execution && { run_id: execution }), can_wake: item.can_wake, status, ...(failure && { failure }), ...(status === 'unknown' && { code }) }
+        return { ...w, ...(execution && { run_id: execution }), can_wake: item.can_wake, ...(item.wake_blocked_reason && { wake_blocked_reason: item.wake_blocked_reason }), status, ...(failure && { failure }), ...(status === 'unknown' && { code }) }
       }),
     )
     signal.throwIfAborted()
@@ -116,7 +119,7 @@ export async function waitForAgents(
       code: unavailable.code, target: unavailable.target,
       error: unavailable.code === 'delivery_not_found' ? '当前会话中找不到对应的执行记录，请核对会话和执行编号' : '目标会话不可见，请核对会话目录',
     }
-    const results = values.filter((v) => v !== null).map(({ can_wake, ...result }) => result)
+    const results = values.filter((v) => v !== null).map(({ can_wake, wake_blocked_reason, ...result }) => result)
     const pending = targets.filter((_, index) => !isWaitTerminal(results[index]!.status))
     const state = waitState(results, mode, on_interaction, false)
     if (state)
@@ -131,8 +134,20 @@ export async function waitForAgents(
       }
     if (!canWake)
       return { error: '当前会话不支持后台唤醒，请用 agent_read 查看进度。', code: 'unsupported' }
-    if (!values.every(item => item && (isWaitTerminal(item.status) || item.can_wake)))
-      return { error: '目标不支持后台唤醒，请用 agent_read 查看进度。', code: 'unsupported' }
+    if (!values.every(item => item && (isWaitTerminal(item.status) || item.can_wake))) {
+      const blocked = values.find(item => item && !isWaitTerminal(item.status) && !item.can_wake)
+      const reason = blocked?.wake_blocked_reason
+      const message = reason === 'wake_turn'
+        ? '当前运行本身是由后台唤醒触发的，为避免连锁递归，本轮不能再次登记后台等待（会话本身支持后台唤醒）。请用 agent_read 查看进度，或等待下一条用户消息后再登记。'
+        : reason === 'stale_snapshot'
+          ? '目标执行快照已过期，无法登记后台唤醒；请先用 agent_read 获取最新 run_id 后重试。'
+          : reason === 'missing_run_ref'
+            ? '登记后台唤醒需要提供具体的 run_id 或 delivery_id，请先用 agent_read 查询。'
+            : reason === 'subagent_source'
+              ? '子智能体会话不能登记跨会话后台等待，请用 agent_read 查看进度。'
+              : '目标不支持后台唤醒，请用 agent_read 查看进度。'
+      return { error: message, code: 'unsupported', ...(reason && { reason }) }
+    }
     return {
       wait_id,
       deadline: new Date(deadlineMs).toISOString(),
