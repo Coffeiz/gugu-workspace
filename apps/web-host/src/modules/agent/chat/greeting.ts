@@ -81,14 +81,8 @@ async function readGreetingProfile(root: string, ownerId: string) {
   } catch { return null }
 }
 
-function readStance(root: string, ownerId: string): Promise<{ value: string; updatedAt: Date | null } | null> {
-  return readMemoryFile(root, ownerId, 'stance.json').then(raw => {
-    if (!raw) return null
-    const value: unknown = JSON.parse(raw)
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return null
-    const record = value as Record<string, unknown>
-    return typeof record.stance === 'string' ? { value: record.stance, updatedAt: typeof record.ts === 'number' ? new Date(record.ts * 1000) : null } : null
-  }).catch(() => null)
+function readStance(_root: string, _ownerId: string): Promise<{ value: string; updatedAt: Date | null } | null> {
+  return Promise.resolve(null)
 }
 
 /** 通过已验证的 owner 读取 PostgreSQL 和本机记忆，各类问候上下文独立处理读取失败。 */

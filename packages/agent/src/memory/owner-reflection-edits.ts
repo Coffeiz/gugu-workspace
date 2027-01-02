@@ -9,7 +9,6 @@ const edits = z.object({
   pattern_remove: z.array(note).default([]),
   summary: z.string().trim().default(''),
   daily: z.string().trim().default(''),
-  perception: z.object({ intent: z.enum(['执行', '推进', '记录', '查询', '决策', '反思', '情绪', '陪伴', '闲聊']) }).optional(),
 })
 
 // 压缩候选来自旧回合，只能追加记忆；摘要和姿态属于当前会话状态。
@@ -76,7 +75,6 @@ export function planOwnerReflectionEdits(current: OwnerReflectionFiles, output: 
     const previous = current['summary.json']?.trim() ? record(JSON.parse(current['summary.json'])) : {}
     if (edit.summary !== previous.text) store('summary.json', { text: edit.summary, ts: now })
   }
-  if (edit.perception) store('stance.json', { stance: edit.perception.intent, ts: now })
   if (edit.daily) {
     const previous = current['daily.md'] ?? ''
     const heading = `## ${date}\n`, line = `- ${edit.daily.replace(/\s*\r?\n\s*/gu, ' ')}\n`

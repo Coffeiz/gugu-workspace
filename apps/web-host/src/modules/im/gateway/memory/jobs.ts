@@ -576,7 +576,7 @@ export function createImReflectionService(options:ImReflectionServiceOptions):Im
             if(!targets.length)throw new Stale()
             const{current}=await files.read(currentJob)
             const instruction=currentJob.scope.type==='owner'
-              ?'只维护owner自己的记忆。增量JSON字段profile_add/profile_remove/pattern_add/pattern_remove/daily/summary/lens_hint/perception；稳定画像和阶段事件分开。群聊只学习owner原话及其私人工具结果，不学习群助手回复。'
+              ?'只维护owner自己的记忆。增量JSON字段profile_add/profile_remove/pattern_add/pattern_remove/daily/summary/lens_hint；稳定画像和阶段事件分开。群聊只学习owner原话及其私人工具结果，不学习群助手回复。'
               :currentJob.scope.type==='group'?'只维护本群公开记忆，禁止提取成员个人画像。JSON字段profile_add/profile_remove/daily/summary。'
                 :'只维护此平台用户在此群或私聊scope的个人记忆，不能跨群或学习其他发言人。JSON字段profile/pattern/daily/summary。'
             const delta=stableJson({current, target_scope:currentJob.scope, messages:targets})

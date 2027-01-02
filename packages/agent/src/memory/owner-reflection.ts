@@ -52,8 +52,6 @@ export function applyOwnerReflectionOutput(input:{current:Readonly<Record<string
   let daily=text(out.daily);const stagedNew=staged.filter(value=>!daily.includes(value));if(stagedNew.length)daily=[daily,...stagedNew].filter(Boolean).join('；')
   if(daily){const old=typeof current.daily==='string'?current.daily:'',heading=`## ${input.date}`
     result.daily=old.trimStart().startsWith(heading)?`${heading}\n- ${daily}\n${old.trimStart().slice(heading.length).trimStart()}`:`${heading}\n- ${daily}\n${old.trim()?`\n${old.trim()}\n`:''}`}
-  const perception=object(out.perception)?out.perception:{}
-  if(text(perception.intent))result.stance={stance:text(perception.intent),ts:input.now}
   const lens=object(current.lens)?current.lens:{},rules=list(lens.rules).filter(object).filter(r=>number(r.confidence,0)*.5**(Math.max(0,input.now-number(r.last_seen,input.now))/86400/30)>=.25)
   const candidates=list(lens.candidates).filter(object).filter(c=>(input.now-number(c.last_seen,input.now))/86400<=21),hint=text(out.lens_hint)
   if(hint&&Array.from(norm(hint)).length>=4){

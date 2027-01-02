@@ -248,15 +248,7 @@ export async function prepareContext(input: PrepareContextInput, ports: Preparat
   } => entry.message != null)
   const messageAssemblyStarted = observeAssembly ? performance.now() : 0
   const prefix = withToolReminder(buildFixedRequestPrefix(input), input.toolReminder)
-  const previous = persistedStance(input.history, ports) ?? input.previousStanceDigest ?? ''
-  const stance = input.stance?.trim() ?? ''
-  const stanceDigest = stance ? ports.digest(stance) : ''
   const entries: EntryInput[] = []
-  if (stance && stanceDigest !== previous)
-    entries.push({
-      source: 'stance', persistencePolicy: 'commit_on_success',
-      message: { role: 'user', content: [{ type: 'stance-context', digest: stanceDigest, text: `[system-reminder]\n${input.stance}\n[/system-reminder]` }] }
-    })
   for (const message of rag.tail) {
     const persistencePolicy = blocks(message.content).some(isOwnerMemoryRecall) ? 'request_only' : 'commit_on_success'
     entries.push({ message, source: 'rag', persistencePolicy })
@@ -316,7 +308,7 @@ export async function prepareContext(input: PrepareContextInput, ports: Preparat
     ? [{ role: 'user', content: `[system-reminder]\n${input.extraReminder}\n[/system-reminder]` }] : []
   area.setDynamicTail(dynamicTail)
   const result = {
-    area, rag: copy(rag), stanceToPersist: stanceDigest !== previous ? input.stance ?? null : null,
+    area, rag: copy(rag), stanceToPersist: null,
     protectedHistoryStart: area.protectedHistoryStart,
   }
   if (replayedIdsByDigest?.size) {

@@ -2,7 +2,7 @@ import { sql, type Kysely } from 'kysely'
 import type { Database } from '../data/schema.js'
 import type { GreetingProject } from '@gugu/agent/scenes/greeting/index'
 import { createGreetingScene, type GreetingSourceId } from '@gugu/agent/scenes/greeting/index'
-import { readAgentMemoryDaily, readAgentMemoryProfile, readAgentMemoryStance, readAgentMemorySummary, type AgentMemoryContextStorage } from '@gugu/agent/memory/context'
+import { readAgentMemoryDaily, readAgentMemoryProfile, readAgentMemorySummary, type AgentMemoryContextStorage } from '@gugu/agent/memory/context'
 import { dataContext } from '../contracts/index.js'
 import { readSqliteGreetingMemoryTarget } from '../memory/agent-sqlite.js'
 import type { DesktopMemoryFiles } from '../memory/agent-desktop-files.js'
@@ -62,10 +62,8 @@ export async function buildDesktopGreetingPrompt(db: Kysely<Database>, ownerId: 
       const daily = await readAgentMemoryDaily(storage, ownerId, sourceSignal)
       return { memory: { daily: parseOwnerDailyEntries(daily).map(([date, note]) => ({ date, note })) } }
     },
-    async 'greeting.recent-stance'(_, sourceSignal) {
-      const storage = await readTarget('stance', sourceSignal)
-      const stance = await readAgentMemoryStance(storage, ownerId, sourceSignal)
-      return { stance: stance.stance ? { value: stance.stance, updatedAt: timestamp(stance.ts) } : null }
+    async 'greeting.recent-stance'() {
+      return { stance: null }
     },
   }, timezone, selected)
   return scene.preparePrompt(ownerId, locale, () => new Date(), signal)

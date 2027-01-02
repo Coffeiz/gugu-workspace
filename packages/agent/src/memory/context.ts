@@ -253,10 +253,8 @@ export async function readAgentMemorySummary(storage: AgentMemoryContextStorage,
   return { text: (legacyText ?? '').trim(), ts: finite((legacyTs ?? '').trim()) }
 }
 
-export async function readAgentMemoryStance(storage: AgentMemoryContextStorage, ownerId: string, signal?: AbortSignal) {
-  const value = parse(await read(storage, ownerId, 'stance.json', 100_000, signal))
-  const row = object(value) ? value : null
-  return { stance: String(row?.stance ?? '').trim() || null, ts: finite(row?.ts) }
+export async function readAgentMemoryStance(_storage: AgentMemoryContextStorage, _ownerId: string, _signal?: AbortSignal) {
+  return { stance: null, ts: null }
 }
 
 /** 记忆读取的 Web snapshot 路径；只读当前 owner 的记忆文件。 */
