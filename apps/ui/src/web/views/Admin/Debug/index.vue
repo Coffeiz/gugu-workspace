@@ -351,8 +351,8 @@ onUnmounted(() => {
 .debug-search::placeholder { font-family: var(--font-sans); }
 
 .icon-btn.active { background: var(--status-success-bg); border-color: var(--status-success); color: var(--status-success); }
-.page-nav { display: flex; align-items: center; gap: var(--space-sm); }
-.page-btn { height: var(--control-height-md); padding: 0 10px; border: 1px solid rgba(255,255,255,0.12); border-radius: 8px; background: rgba(255,255,255,0.04); color: var(--content-body); font-size: var(--font-size-sm); cursor: pointer; white-space: nowrap; }
+.page-nav { display: flex; align-items: center; gap: var(--space-xs); }
+.page-btn { height: var(--control-height-sm); padding: 0 var(--space-sm); border: 1px solid rgba(255,255,255,0.12); border-radius: 8px; background: rgba(255,255,255,0.04); color: var(--content-body); font-size: var(--font-size-sm); cursor: pointer; white-space: nowrap; }
 .page-btn:disabled { opacity: 0.4; cursor: default; }
 .page-label { min-width: 48px; text-align: center; font-size: var(--font-size-sm); color: var(--content-secondary); white-space: nowrap; }
 

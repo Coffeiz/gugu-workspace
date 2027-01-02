@@ -39,14 +39,15 @@
    固定不收缩，让溢出交给滚动而非挤压内容。 */
 .sidebar-nav > * { flex-shrink: 0; }
 .nav-group-label {
-  font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); letter-spacing: 0.08em;
-  color: var(--content-muted); text-transform: uppercase;
-  padding: 0 10px; margin-bottom: var(--space-xs);
+  font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); letter-spacing: 0.04em;
+  color: var(--content-tertiary); text-transform: uppercase;
+  padding: 0 var(--space-sm); margin-bottom: var(--space-xs); line-height: var(--line-height-ui);
 }
 .nav-item {
-  display: flex; align-items: center; gap: var(--space-md);
-  padding: 9px 10px; border-radius: var(--radius-xs);
-  font-size: var(--font-size-ui); color: var(--content-body);
+  display: flex; align-items: center; gap: var(--space-sm);
+  min-height: var(--sidebar-tab-height); box-sizing: border-box;
+  padding: var(--space-xs) var(--space-sm); border-radius: var(--radius-xs);
+  font-size: var(--font-size-ui); line-height: var(--line-height-ui); color: var(--content-body);
   text-decoration: none; cursor: pointer;
   border: 1px solid transparent;
   transition: all 0.15s;
@@ -79,11 +80,11 @@
   width: 32px; height: 32px; border-radius: 50%;
   background: var(--avatar-fallback-bg, var(--action-primary));
   display: flex; align-items: center; justify-content: center;
-  font-size: var(--font-size-md); font-weight: var(--font-weight-medium); color: var(--content-on-accent); flex-shrink: 0;
+  font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); color: var(--content-on-accent); flex-shrink: 0;
 }
 .user-info { flex: 1; min-width: 0; overflow: hidden; }
 .user-name {
-  font-size: var(--font-size-md); font-weight: var(--font-weight-medium); color: var(--content-secondary);
+  font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); line-height: var(--line-height-ui); color: var(--content-secondary);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   padding-bottom: 2px; margin-bottom: -2px;
 }

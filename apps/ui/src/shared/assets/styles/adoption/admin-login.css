@@ -51,7 +51,11 @@
   text-align: center;
 }
 
-.admin-login .field { margin-bottom: 14px; }
+.admin-login .field { display: flex; flex-direction: column; gap: var(--space-xs); margin-bottom: var(--space-md); }
+.admin-login .field label {
+  color: var(--content-heading);
+  font: var(--font-weight-semibold) var(--font-size-sm)/var(--line-height-ui) var(--font-sans);
+}
 .admin-login .field input {
   width: 100%;
   padding: 0 var(--space-md);

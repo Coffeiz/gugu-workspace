@@ -5,7 +5,7 @@
   --admin-page-bottom: var(--admin-page-top);
   --admin-page-header-gap: var(--space-lg);
   --admin-page-body-gap: var(--space-md);
-  --admin-page-panel-gap: var(--page-panel-gap);
+  --admin-page-panel-gap: var(--page-panel-gap, var(--space-md));
 }
 
 .admin-main :deep(.page-header) {
@@ -92,9 +92,9 @@
 .admin-main :deep(.card-head h3) {
   margin: 0;
   color: var(--content-heading);
-  font-size: var(--font-size-lg);
+  font-size: var(--font-size-md);
   font-weight: var(--font-weight-semibold);
-  line-height: var(--line-height-tight);
+  line-height: var(--line-height-ui);
 }
 .admin-main :deep(.card-head p) {
   margin: var(--space-xs) 0 0;
