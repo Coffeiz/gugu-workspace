@@ -107,7 +107,7 @@ import type { CalendarRenderItem } from '../domain/calendarTypes'
 
 import CalendarIcsImport from './CalendarIcsImport.vue'
 
-const access = inject(calendarSyncAccessKey)
+const access = inject(calendarSyncAccessKey, null)
 const api = access?.api
 const live = useLiveStore()
 const connections = ref<Awaited<ReturnType<CalendarSyncAccess['api']['connections']>>>([])
