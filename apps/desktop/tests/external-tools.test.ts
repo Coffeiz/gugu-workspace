@@ -25,8 +25,15 @@ it('按授权目录搜索原名，拒绝额外参数，六类查询按同一契�
   const agentSchemas = JSON.stringify(catalog.filter(tool => tool.name.startsWith('agent_')))
   expect(agentSchemas).not.toMatch(/subagent|child:|agent_id|resource_refs|allow_background_report/)
   for (const name of ['agent_create', 'agent_list']) {
-    const schema = catalog.find(tool => tool.name === name)?.inputSchema
-    expect(schema?.properties).not.toHaveProperty('type')
+    const schema = catalog.find(tool => tool.name === name)?.inputSchema as {
+      properties?: Record<string, unknown>
+      anyOf?: Array<{ properties?: Record<string, unknown> }>
+    } | undefined
+    expect(schema).toBeDefined()
+    expect(schema?.properties?.type).toBeUndefined()
+    for (const branch of schema?.anyOf ?? []) {
+      expect(branch.properties?.type).toBeUndefined()
+    }
     expect(tools.collaboration?.(name, { type: 'session' })).toBeNull()
   }
   expect(tools.collaboration?.('agent_list', { type: 'subagent' })).toBeNull()
