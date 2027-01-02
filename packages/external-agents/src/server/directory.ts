@@ -39,7 +39,8 @@ export interface LocalTools {
   readResource?: McpAccess['readResource']
   resolve(input: Frame): { name: string; args: Frame }
   catalog(platforms: string[], externalWake?: boolean): McpTool[]
-  listPage?(input:Frame,source:string,drivers:readonly string[],read:(limit:number)=>Promise<{session_id:number,updated_at:string}[]>,create?:'allow'|'confirm'|'deny'):Promise<unknown>
+  listModels?(driver:string):Promise<{default_model_id:string|null;available_models:readonly {id:string;name:string;reasoning_efforts:readonly string[]}[]}|null>
+  listPage?(input:Frame,source:string,drivers:readonly string[],read:(limit:number)=>Promise<{session_id:number,updated_at:string}[]>,create?:'allow'|'confirm'|'deny',models?:(driver:string)=>Promise<{default_model_id:string|null;available_models:readonly {id:string;name:string;reasoning_efforts:readonly string[]}[]}|null>):Promise<unknown>
   wait?(args:Frame,source:number,read:(watch:WaitRef)=>Promise<{
     status:string; code?:string; run_id?:string; delivery_id?:string; can_wake?:boolean; stale?:boolean
   }|null>,signal:AbortSignal):Promise<unknown>
@@ -1147,7 +1148,8 @@ ${summary}
             }), { ...args, limit })
           }
           if(args.unified&&this.local.listPage)return project(await this.local.listPage(args,JSON.stringify([id,b.instance,b.mcpGeneration]),this.platforms(),readPage,
-            this.service.runMode(b) && this.service.runMode(b) !== 'confirm' ? 'allow' : 'confirm'))
+            this.service.runMode(b) && this.service.runMode(b) !== 'confirm' ? 'allow' : 'confirm',
+            args.include_creators && args.include_models === true && this.local.listModels ? driver => this.local.listModels!(driver) : undefined))
           return project({sessions:await readPage(Number(args.limit))})
         }
         if(action==='readSessionHistory'){

@@ -102,11 +102,18 @@ export interface SessionRenameResult {
   title_sync: 'local' | 'synced' | 'pending'
 }
 
+export interface CreatorModelCatalog {
+  readonly default_model_id: string | null
+  readonly available_models: readonly { id: string; name: string; reasoning_efforts: readonly string[] }[]
+}
+
 /** 历史读取、列表与定位由可信 Host 提供；owner 只取运行身份，模型参数不能指定归属。 */
 export interface SessionDirectoryPort {
   /** 限当前主人，仅定位可读会话，不授予消息投递或配置写入权限。 */
   lookup?(ownerId: string, id: number, signal: AbortSignal): Promise<SessionDirectoryEntry | null>
   creationPermission?(identity: RunIdentity, signal: AbortSignal): Promise<'allow' | 'confirm' | 'deny'>
+  /** 按需返回指定驱动的可用模型目录（仅在 include_creators + include_models 为 true 时调用）。 */
+  listModels?(identity: RunIdentity, driver: string, signal: AbortSignal): Promise<CreatorModelCatalog | null>
   control?(input:ControlRequest,scope:Parameters<ToolDefinition['execute']>[1],call:Parameters<ToolDefinition['execute']>[2]):Promise<ToolResult>
   drivers?: readonly string[]
   interact?(
@@ -168,7 +175,8 @@ export interface SessionSendGatePort {
 // 游标只保留已授权结果前缀的指纹。每次翻页重新查询，避免缓存正文或沿用被撤销的权限。
 const pages=new Map<string,{key:string,offset:number,digest:string,expires:number}>()
 export async function listPage<T extends {session_id?:number,childId?:string,updated_at:string}>(input:Record<string,unknown>,source:string,
-  drivers:readonly string[],read:(limit:number)=>Promise<T[]>, create: 'allow' | 'confirm' | 'deny' = 'confirm'){
+  drivers:readonly string[],read:(limit:number)=>Promise<T[]>, create: 'allow' | 'confirm' | 'deny' = 'confirm',
+  models?: (driver: string) => Promise<CreatorModelCatalog | null>){
   const {cursor,limit=20,...filter}=input
   const key=createHash('sha256').update(JSON.stringify([source,filter,drivers])).digest('hex')
   const start=cursor?pages.get(String(cursor)):undefined
@@ -185,14 +193,28 @@ export async function listPage<T extends {session_id?:number,childId?:string,upd
     if(pages.size>=512)pages.delete(pages.keys().next().value!)
     pages.set(next_cursor,{key,offset:end,digest:digest(end),expires:Date.now()+300000})
   }
-  return {sessions:rows.slice(offset,end),observed_at,next_cursor,...(input.include_creators?{creators:drivers.map(driver=>({
-    driver,type: 'session',available:true,workspace_required:driver!=='gugu',accepts_task:true,create
-  }))}:{})}
+  const creators = input.include_creators ? await Promise.all(drivers.map(async driver => {
+    const catalog = input.include_models === true && models ? await models(driver) : null
+    return {
+      driver,
+      type: 'session',
+      available: true,
+      workspace_required: driver !== 'gugu',
+      accepts_task: true,
+      create,
+      ...(catalog ? {
+        default_model_id: catalog.default_model_id,
+        available_models: catalog.available_models,
+      } : {}),
+    }
+  })) : undefined
+  return {sessions:rows.slice(offset,end),observed_at,next_cursor,...(creators?{creators}:{})}
 }
 const sessionListSchema = z.strictObject({
   unified:z.literal(true).optional(),
   persistent_only:z.literal(true).optional(),
   include_creators:z.boolean().optional(),
+  include_models:z.boolean().optional(),
   cursor:z.string().max(256).optional(),
   driver: z.string().default('all'),
   query: collaborationText(200).optional(),
@@ -258,7 +280,7 @@ function sessionListDefinition(drivers: readonly string[]): PreparedToolDefiniti
           additionalProperties: false,
           properties: {
             limit: { type: 'integer', minimum: 1, maximum: 50, default: 20 },
-            unified:{type:'boolean'}, persistent_only:{type:'boolean'}, include_creators:{type:'boolean'}, cursor:{type:'string'},
+            unified:{type:'boolean'}, persistent_only:{type:'boolean'}, include_creators:{type:'boolean'}, include_models:{type:'boolean'}, cursor:{type:'string'},
             driver: { type: 'string', enum: ['all', ...drivers], default: 'all' },
             query: { type: 'string', description: '按会话标题筛选' },
             status: { type: 'string', enum: ['all', 'idle', 'running', 'waiting_confirmation', 'waiting_input', 'queued', 'stopping', 'unknown', 'failed'], default: 'all' },
@@ -293,7 +315,10 @@ export function createSessionListTool(port: SessionDirectoryPort): ToolDefinitio
               &&(parsed.status==='all'||parsed.status===c.status))
               .map(c=>({...c,title:c.agentId,source:'subagent',updated_at:c.updatedAt}))
             return [...rows,...children].sort((a,b)=>Date.parse(b.updated_at)-Date.parse(a.updated_at))
-          }, parsed.include_creators && port.creationPermission ? await port.creationPermission(identity, signal) : 'confirm')
+          }, parsed.include_creators && port.creationPermission ? await port.creationPermission(identity, signal) : 'confirm',
+          parsed.include_creators && parsed.include_models === true && port.listModels
+            ? driver => port.listModels!(identity, driver, signal)
+            : undefined)
         signal.throwIfAborted()
         return {kind:'completed',successful:!('error' in page),mutated:false,value:page}
       }

@@ -26,7 +26,22 @@ export async function planInitialSessionSettings(db: Db, backend: Backend, owner
   if (!ports) return { code: 'unsupported', error: '当前宿主不支持创建时选择模型' } as const
   const catalog = await ports.models()
   const candidates = catalog.items.filter(item => item.id === (input.model_id ?? catalog.defaultId))
-  if (candidates.length !== 1) return { code: 'not_found', error: '指定模型不可用' } as const
+  if (candidates.length !== 1) {
+    const available_models = catalog.items.map(item => ({
+      id: item.id,
+      name: item.model ?? item.id,
+      reasoning_efforts: item.reasoningEfforts ?? [],
+    }))
+    return {
+      code: candidates.length > 1 ? 'ambiguous' : 'not_found',
+      error: candidates.length > 1
+        ? '指定模型匹配到多个项，请改用唯一的完整 id'
+        : '指定模型不可用（未找到匹配的 model_id）',
+      default_model_id: catalog.defaultId ?? null,
+      available_models,
+      usage_hint: '请从 available_models 中选择完整 id 作为 model_id，或省略 model_id 使用默认模型。',
+    } as const
+  }
   const item = candidates[0]!
   const effort = input.reasoning_effort
   if (effort && effort !== 'default' && !item.reasoningEfforts?.includes(effort))

@@ -31,6 +31,7 @@ const filter = {
     .enum(['all', 'idle', 'running', 'queued', 'waiting_input', 'waiting_confirmation', 'stopping', 'unknown', 'failed'])
     .optional(),
   include_creators: z.boolean().optional(),
+  include_models: z.boolean().optional(),
 }
 const waitExample = { targets: [{ target: 'session:42', delivery_id: '<投递编号>' }] }
 const waitBatch = { targets: [...waitExample.targets, { target: 'session:42', delivery_id: '<另一投递编号>' }], mode: 'all' }
@@ -41,7 +42,7 @@ const about = {
   agent_create: '创建智能体，批量持久会话用 type=session 和 items（1–8 项），省略 driver 时使用咕咕。子任务按目录 agent_id 委派，resource_refs 使用本轮用户附带的文件引用键，不能用裸路径或会话 ID，独立后台报告可设 allow_background_report。',
   agent_send: `向智能体派单或回报。${transferDescription}，任一不可用则不发送。回报用 if_busy=queue。reported 仅表示内部收件，无需等待。回报仅交给派单会话，由咕咕汇总，不直接发送到 IM。派单后需要结果用 agent_wait 登记后台等待；要对方主动回报，在 message 里写明回报方式。`,
   agent_read: '只查待答用 target 和 view=interaction，不带分页参数。待答看 pending_interaction，status 表示运行状态。按轮次分页读取历史、状态和交互（内置咕咕、外部会话和 child: 子智能体均统一返回 rounds 与 tool_summary，limit 计轮次数，默认 5、上限 20；每轮含 messages 与 tool_summary，不逐条返回工具；单条正文上限 4000 字）。所有时间字段（created_at/sent_at/updated_at/observed_at/started_at/ended_at）均为 UTC（ISO 8601 Z），展示给用户前请按本地时区换算。tool_summary 中 elapsed_ms（累计）、wall_ms（墙钟）与 started_at/ended_at 仅在有实测数据时返回，缺失时省略（不以 0 冒充）。失败时查看 failure；session: 目标单查某轮时传 target 和 delivery_id 或 run_id，child: 目标可传可选 run_id 过滤指定执行（查不到时返回 stale: true）。cursor 只传返回的 next_cursor（更早轮次）或 next_content_cursor（同一条外部消息的后续正文）。content_tail 为末尾预览。',
-  agent_list: listGuide + '子任务只传 type=subagent 和可选 include_creators、limit、cursor，按返回的 status 判断失败。',
+  agent_list: listGuide + '传 include_creators=true 查看可创建驱动，叠加 include_models=true 按需返回各驱动的 default_model_id 与 available_models。子任务只传 type=subagent 和可选 include_creators、limit、cursor，按返回的 status 判断失败。',
   agent_wait: '登记后台等待（1–8 个 target，mode=any/all）后回执标明已登记：请直接向用户汇报当前进展并结束本轮回复，不要再次调用 agent_wait 或 agent_read 查看同一目标；回执到达后自动唤醒续跑。目标已结束或需审批时直接返回当前结果。不等就结束本轮则对方产出不会自动回到本会话。无法登记时用 agent_read 查询。内置空对象用于等待后台收件箱。',
   agent_cancel: '必填 target。会话另传 delivery_id 撤回排队项，或传 run_id 停止运行，二选一：撤回排队项返回 state: removed，此前已结束返回 state: already_terminal。子任务传 run_id 请求停止当前执行，回执返回 status: cancelling，需再用 agent_read 核对最终 status: cancelled。',
   agent_respond: '用 agent_read 中 can_respond=true 的 request_id 提交答复。普通问答遵循来源权限，权限请求须经主人确认。response 仅选一种：权限用 decision，文本用 text，choice 每步只给一个当前编号，multi_choice 可给多个，均用 option_ids，多题用 answers 数组，按原顺序每题传 question_id 和 option_ids 或 text。按 response_format 作答，逐步选择后查看新请求，结果未知不重发。',

@@ -60,6 +60,18 @@ export function localTools(
     inheritedApproval: inheritedSessionApproval,
     ordinaryQuestion: isOrdinarySessionQuestion,
     merge: mergeSessionDirectory,listPage,
+    async listModels(driver: string) {
+      if (driver !== 'gugu') return null
+      const catalog = await models.listForChat()
+      return {
+        default_model_id: catalog.defaultId ?? null,
+        available_models: catalog.items.map((item) => ({
+          id: item.id,
+          name: item.model,
+          reasoning_efforts: item.reasoningEfforts ?? [],
+        })),
+      }
+    },
     project: projectToolResult,
     search: searchExternalTools,
     resources: externalGuideResources(),
