@@ -1,5 +1,5 @@
 import { sql, type Kysely } from 'kysely'
-import { CoreError, dataContext } from '@gugu/agent/shared/core-contracts'
+import { dataContext } from '@gugu/agent/shared/core-contracts'
 import { databaseTime } from '@gugu/agent/shared/timestamps'
 import type { Database } from '@gugu/database/schema'
 import type { RunIdentity } from '@gugu/agent/models'
@@ -49,7 +49,8 @@ export async function readDesktopImDelivery(db: Kysely<Database>, ownerId: strin
       AND d.dispatch='reported'
       AND trim(m.content, char(9,10,13,32))=${finalText.trim()} LIMIT 1`.execute(db)).rows.length) return null
   const event = await originalDesktopImEvent(db, owner, sessionId, runId, binding)
-  if (!event) throw new CoreError('invalid_request', 'IM 唤醒缺少原消息')
+  // 唤醒链若未回溯到 IM 入站消息（如桌面端发起的唤醒），跳过 IM 回推而不报错或借用最近发言。
+  if (!event) return null
   return { kind: 'wake' as const, event }
 }
 
