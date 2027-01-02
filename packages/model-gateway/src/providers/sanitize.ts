@@ -46,6 +46,7 @@ export class PseudoToolCallFilter {
   #atLineStart = true
   #fenceChar = ''
   #fenceLen = 0
+  #fenceLine = ''
   #inlineTicks = 0
   #droppedNewlineAfterHidden = false
   #dropLeadingNewline = false
@@ -105,16 +106,19 @@ export class PseudoToolCallFilter {
       if (this.#fenceChar) {
         const nl = this.#pending.indexOf('\n')
         if (nl < 0) {
-          if (this.#atLineStart && this.#couldStartFenceClose(this.#pending)) break
+          // 围栏代码块内容原样透传，只缓存当前行用于判断关闭围栏，避免截断或延迟输出收尾 ```。
+          this.#fenceLine += this.#pending
           output += this.#pending
-          this.#atLineStart = false
           this.#pending = ''
+          this.#atLineStart = false
           break
         }
-        const line = this.#pending.slice(0, nl + 1)
-        output += line
+        const chunk = this.#pending.slice(0, nl + 1)
+        const line = this.#fenceLine + chunk
+        this.#fenceLine = ''
+        output += chunk
         this.#pending = this.#pending.slice(nl + 1)
-        if (this.#atLineStart && this.#isFenceClose(line)) {
+        if (this.#isFenceClose(line)) {
           this.#fenceChar = ''
           this.#fenceLen = 0
         }
@@ -153,6 +157,7 @@ export class PseudoToolCallFilter {
         if (match) {
           this.#fenceChar = match[1]![0]!
           this.#fenceLen = match[1]!.length
+          this.#fenceLine = ''
           output += line
           this.#pending = this.#pending.slice(nl + 1)
           this.#atLineStart = true
@@ -176,6 +181,7 @@ export class PseudoToolCallFilter {
         output += plain
         this.#atLineStart = plain.endsWith('\n')
         this.#pending = this.#pending.slice(nextIdx)
+        continue
       }
 
       if (this.#pending[0] === '`') {
@@ -292,17 +298,6 @@ export class PseudoToolCallFilter {
     return count >= 3
   }
 
-  #couldStartFenceClose(value: string): boolean {
-    let i = 0
-    while (i < value.length && i < 3 && value[i] === ' ') i++
-    if (i === value.length) return true
-    if (value[i] !== this.#fenceChar) return false
-    let count = 0
-    while (i + count < value.length && value[i + count] === this.#fenceChar) count++
-    if (i + count === value.length) return true
-    return count >= this.#fenceLen
-  }
-
   #isFenceClose(line: string): boolean {
     const pattern = new RegExp(`^ {0,3}${this.#fenceChar === '~' ? '~' : '`'}{${this.#fenceLen},}[ \\t]*\\r?\\n?$`)
     return pattern.test(line)
@@ -343,7 +338,7 @@ export class ProviderStreamSanitizer {
       const output = this.#pending.slice(0, Math.min(...positions))
       this.#pending = ''
       this.#cut = true
-      return this.#pseudoTools.feed(this.#thinking.feed(output))
+      return this.#pseudoTools.feed(this.#thinking.feed(output) + this.#thinking.flush()) + this.#pseudoTools.flush()
     }
     let hold = 0
     for (const marker of this.markers) for (let length = 1; length < marker.length && length <= this.#pending.length; length++)

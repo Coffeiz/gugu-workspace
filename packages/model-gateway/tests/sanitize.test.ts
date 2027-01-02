@@ -47,3 +47,12 @@ test('stripThinking 与 ProviderStreamSanitizer 同时剥离 <think> 与 <invoke
   const sanitizer = new ProviderStreamSanitizer([']<]minimax'])
   assert.equal((sanitizer.feed(input) + sanitizer.flush()).trim(), '正文')
 })
+
+test('ProviderStreamSanitizer 遇到厂商尾标记截断时保留代码块收尾围栏 ```', () => {
+  const input = '示例：\n```ts\nconst a = 1\n```]<]minimax-tail'
+  const sanitizer = new ProviderStreamSanitizer([']<]minimax'])
+  let out = ''
+  for (const ch of input) out += sanitizer.feed(ch)
+  out += sanitizer.flush()
+  assert.equal(out, '示例：\n```ts\nconst a = 1\n```')
+})
