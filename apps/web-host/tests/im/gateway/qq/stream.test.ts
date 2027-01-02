@@ -37,7 +37,17 @@ function memory(){
 test('QQ 流式任务结束后单独发送合并回执，重放终态不重复发送', async () => {
   const p = platform(), m = memory()
   try {
-    const tool = { ...target, processNotice: { kind: 'tool' as const, receivedAtMs: Date.now() - 3_600_000 } }
+    const tool = { ...target, processNotice: { kind: 'tool' as const, receivedAtMs: Date.now() } }
+    // 先模拟一次真实 40034128 被动拒收以触发降级主动，再清空拒收记录后统计主动合并回执。
+    let rejectedOnce = false
+    p.setHandler(() => {
+      if (!rejectedOnce) {
+        rejectedOnce = true
+        p.requests.length = 0
+        return response({ code: 40034128, message: 'passive exhausted' }, 400)
+      }
+      return undefined
+    })
     for (let i = 0; i < 19; i++) await p.sender.text(tool, '✅ 查看智能体')
     const stream = createPersistentQqProjection({
       identity, target, policyVersion: 'v1', receipts: m.receipts, sender: p.sender, authorize: p.authorize,

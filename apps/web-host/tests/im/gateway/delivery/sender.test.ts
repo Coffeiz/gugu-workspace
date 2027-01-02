@@ -67,7 +67,8 @@ test('四平台真实sender保留原生回复目标、微信冻结context_token�
         const notice = await sender.toolNotice!({ identity: c.identity, deliveryId: 'long-tool', text: '合成工具回执' })
         assert.equal(deliveryOutcome(notice), 'accepted')
         const receipt = body(wire.requests.at(-1)!.body)
-        assert.equal(receipt.msg_id, undefined)
+        // 未遭平台被动拒收时仍优先保持被动回复，携带原消息 ID。
+        assert.equal(receipt.msg_id, qqPrivateReply.originalMessageId)
         assert.equal(receipt.markdown.content, '合成工具回执')
       }
       const before = wire.requests.length; allowed = false
