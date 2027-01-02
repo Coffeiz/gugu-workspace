@@ -40,7 +40,7 @@ Desktop 和 Web 共用[回执转换](../agents/receipt.ts)。八个公开工具�
 
 | 工具 | 典型参数 | 执行边界 |
 | --- | --- | --- |
-| `agent_list` | `{"include_creators":true,"limit":20}` | 持久会话默认每页 10 条，limit 可选 1–50。按 driver、source、query、status 过滤并用 cursor 翻页。只查子任务传 type=subagent，支持 limit（1–50，默认 32）、cursor 和 include_creators |
+| `agent_list` | `{"include_creators":true,"include_models":true,"limit":20}` | 持久会话默认每页 10 条，limit 可选 1–50。按 driver、source、query、status 过滤并用 cursor 翻页。传 `include_creators:true` 返回创建目录，叠加 `include_models:true`（默认 false）按需返回各驱动的 `default_model_id` 与 `available_models`。只查子任务传 type=subagent，支持 limit（1–50，默认 32）、cursor 和 include_creators |
 | `agent_create` | `{"type":"subagent","agent_id":"builtin:searcher","task":"核对已授权的资料"}` | 子任务的 resource_refs 使用本轮用户附带的文件引用键。持久创建按来源权限决策 |
 | `agent_send` | `{"target":"session:42","message":"核对待办"}` | 持久消息最多 4000 码点。禁止向自身发送，子任务只可用 parent 回报 |
 | `agent_read` | `{"target":"session:42","limit":5}` | 按轮次返回 `rounds` 与 `tool_summary`，`limit` 计轮次（默认 5、上限 20），使用 `cursor` 向前翻页 |
@@ -86,7 +86,7 @@ Desktop 和 Web 共用[回执转换](../agents/receipt.ts)。八个公开工具�
 
 ### 读取、等待和恢复
 
-- 会话列表只提供摘要。用 `target` 定位，`driver` 区分智能体，`source` 和 `chat_type` 区分消息来源。结合 `phase`、`queued_count` 及 `capabilities` 中的发送与排队能力判断是否可派单。用 `agent_read` 查消息，`agent_set({"target":"session:42"})` 查设置，按需传 `list_models:true`。只有显式传 `include_creators:true` 才请求创建目录。
+- 会话列表只提供摘要。用 `target` 定位，`driver` 区分智能体，`source` 和 `chat_type` 区分消息来源。结合 `phase`、`queued_count` 及 `capabilities` 中的发送与排队能力判断是否可派单。用 `agent_read` 查消息，`agent_set({"target":"session:42"})` 查设置，按需传 `list_models:true`。只有显式传 `include_creators:true` 才请求创建目录，叠加 `include_models:true` 才按需附带可用模型目录（`default_model_id` 与 `available_models`）。创建时 `model_id` 未命中或存在歧义会区分 `not_found` / `ambiguous`，并返回 `available_models` 与 `usage_hint`。
 - 单任务也要传 `targets` 数组。多任务示例为 `{"targets":[{"target":"session:42","delivery_id":"a"},{"target":"session:42","delivery_id":"b"}],"mode":"all"}`。请替换为真实回执。若把执行引用放到顶层，按 `tool_input_invalid` 中的 `usage_hint` 和 `example` 修正等待参数，不要重新派单。
 - `agent_list({"type":"session","status":"failed"})` 仅筛选最近一轮失败的会话。外部会话会附带最近失败的 `delivery_id`。当前空闲和上次运行失败可以同时成立。不会列出最新运行已成功的历史失败项。
 - 精确查询接受客户端附带的合法 `limit`，只查状态，不能带 `cursor`。外部目标不可见时，读取和等待返回 `target_unavailable`。目标可见但查不到指定轮次时返回 `delivery_not_found`。等待读到其他编号时标记 `reference_mismatch`，已知投递的结果无法确认时标记 `outcome_unknown`。`stale_target` 用于操作所依赖的版本或绑定已变化。先核对目录和原始回执，勿重复派单。
