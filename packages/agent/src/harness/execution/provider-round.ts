@@ -239,15 +239,17 @@ export async function* runProviderRound<C>(scope: ActiveRound<C>): RoundStep {
         yield* flushPendingToken(pendingTokenCursor)
         const tail = sanitizer.flush()
         sanitizerFlushed = true
-        if (!item.calls.length && sanitizer.sawPseudoToolCall && (scope.state.pseudoToolRetries ?? 0) < 1 && ports.context.appendReminder && scope.state.context) {
-          logRun(identity, 'warn', 'agent.provider.pseudo_tool_retry', scope.state.round, { attempt: 1 })
+        if (!item.calls.length && (item.sawPseudoToolCall || sanitizer.sawPseudoToolCall) && !scope.state.pseudoToolRetryPending && (scope.state.pseudoToolRetries ?? 0) < 3 && ports.context.appendReminder && scope.state.context) {
+          const attempt = (scope.state.pseudoToolRetries ?? 0) + 1
+          logRun(identity, 'warn', 'agent.provider.pseudo_tool_retry', scope.state.round, { attempt })
           const corrected = await ports.context.appendReminder(
             scope.state.context,
             '上一条回复把工具调用输出成了文本 XML（<invoke>），系统未执行任何工具。请直接通过结构化工具调用（tool_use / tool_calls）重新发起需要执行的工具，不要在正文里写 <invoke> 标签。',
           )
           await commit({
             context: corrected,
-            pseudoToolRetries: (scope.state.pseudoToolRetries ?? 0) + 1,
+            pseudoToolRetries: attempt,
+            pseudoToolRetryPending: true,
             phase: 'idle',
             text: '',
             providerCursor: null,
@@ -357,6 +359,7 @@ export async function* runProviderRound<C>(scope: ActiveRound<C>): RoundStep {
           ...streamPatch(),
           replyChoice: gate.choice,
           roundRequiresTools: item.requiresTools ?? calls.length > 0,
+          ...(calls.length && scope.state.pseudoToolRetryPending ? { pseudoToolRetryPending: false } : {}),
           replyState: calls.length ? toolReplyProgress(scope.state.replyState) : scope.state.replyState,
           ...partition, toolsDispatched: false, queuedInteractions: [], replayCall: null,
           roundTexts: text && !buffered ? [...scope.state.roundTexts, text] : scope.state.roundTexts,

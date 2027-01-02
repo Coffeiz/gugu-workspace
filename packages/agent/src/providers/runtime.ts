@@ -16,7 +16,7 @@ import type { PrefixCoordinator } from '@gugu/model-gateway/providers/cache'
 import { streamWithRetry } from '@gugu/model-gateway/providers/retry'
 import type { RetryClock } from '@gugu/model-gateway/providers/retry'
 import { ProviderClientPool, providerConfigKey } from '@gugu/model-gateway/providers/client-pool'
-import { stripThinking, ProviderStreamSanitizer, sanitizeProviderText } from '@gugu/model-gateway/providers/sanitize'
+import { stripThinking, ProviderStreamSanitizer } from '@gugu/model-gateway/providers/sanitize'
 import { normalizedApiKey } from '@gugu/model-gateway/providers/diagnostics'
 import { RequestProbe, credentialFree, providerCacheDiagnostics } from '@gugu/model-gateway/providers/cache-probe'
 import type { ProviderProbeSink } from '@gugu/model-gateway/providers/cache-probe'
@@ -508,7 +508,11 @@ export class ProviderRuntime implements ProviderPort<CanonicalRunContext> {
           if (tail && attemptTiming) attemptTiming.firstVisibleTokenMs ??= performance.now() - attemptStarted
           finishTiming('completed')
           if (tail) yield { type: 'token', text: tail }
-          yield { ...event, text: sanitizeProviderText(event.text, markers), ...(actualCacheAnchor === undefined ? {} : { cacheAnchor: actualCacheAnchor }),
+          const completeFilter = new ProviderStreamSanitizer(markers)
+          const sanitizedText = completeFilter.feed(event.text) + completeFilter.flush()
+          const sawPseudoToolCall = filter.sawPseudoToolCall || completeFilter.sawPseudoToolCall
+          yield { ...event, text: sanitizedText, ...(sawPseudoToolCall ? { sawPseudoToolCall: true } : {}),
+            ...(actualCacheAnchor === undefined ? {} : { cacheAnchor: actualCacheAnchor }),
             ...(initialImages.length ? { consumedInitialMedia: { expectedRevision: area.revision, entryIds: initialImages } } : {}) }
         } else {
           if (event.type === 'usage') usage = event.usage

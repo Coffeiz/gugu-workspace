@@ -98,6 +98,7 @@ export type ProviderEvent = {
   readonly finishReason?: string | null
   readonly incompleteReason?: string | null
   readonly requiresTools?: boolean
+  readonly sawPseudoToolCall?: boolean
 } | {
   readonly type: 'error'
   readonly error: unknown
