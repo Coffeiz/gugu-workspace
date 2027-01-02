@@ -12,30 +12,35 @@
     <template v-else>
       <div v-if="error && !selected" class="terminal-page-error" role="alert">{{ error }}</div>
       <aside class="terminal-list terminal-panel glass-card">
-        <div v-for="item in terminals" :key="item.id" class="terminal-item selectable-list-card"
-          :class="{ selected: item.id === selectedId }" @click="select(item.id)">
-          <button type="button" class="terminal-item-icon" :aria-label="item.name" :aria-pressed="item.id === selectedId">
-            <Icon name="admin.terminal" :size="15" />
-          </button>
-          <div class="terminal-item-copy">
-            <SessionTitleEdit :title="item.name" :max-length="200" :on-rename="renameHandler(item.id)" />
-            <small>
-              <OverflowFadeText :title="terminalDescription(item)">{{ terminalDescription(item) }}</OverflowFadeText>
-            </small>
+        <header class="mail-pane-toolbar terminal-list-head">
+          <h2>{{ t('navigation.terminals') }}</h2>
+          <ActionButton class="terminal-add" icon-only size="sm" :aria-label="t('terminals.add')" :title="t('terminals.add')" :disabled="!ptyEnabled" @click="createTerminal">
+            <Icon name="action.add" :size="15" />
+          </ActionButton>
+        </header>
+        <div class="terminal-list-scroll scroll-surface">
+          <div v-for="item in terminals" :key="item.id" class="terminal-item selectable-list-card"
+            :class="{ selected: item.id === selectedId }" @click="select(item.id)">
+            <button type="button" class="terminal-item-icon" :aria-label="item.name" :aria-pressed="item.id === selectedId">
+              <Icon name="admin.terminal" :size="15" />
+            </button>
+            <div class="terminal-item-copy">
+              <SessionTitleEdit :title="item.name" :max-length="200" :on-rename="renameHandler(item.id)" />
+              <small>
+                <OverflowFadeText :title="terminalDescription(item)">{{ terminalDescription(item) }}</OverflowFadeText>
+              </small>
+            </div>
+            <span class="terminal-status" :class="item.status"></span>
+            <button type="button" class="terminal-toggle" :class="{ 'is-start': stopped(item) }"
+              :disabled="toggleDisabled(item)" :aria-busy="pending.has(item.id)"
+              :title="toggleLabel(item)" :aria-label="toggleLabel(item) + ' ' + item.name"
+              @mousedown.prevent @click.stop="toggleTerminal(item)">
+              <Icon :name="pending.has(item.id) ? 'status.loading' : stopped(item) ? 'action.play' : 'action.stop'" :size="12" />
+            </button>
+            <button type="button" class="exp-session-del" :title="t('terminals.delete')" :aria-label="t('terminals.deleteTitle') + ' ' + item.name"
+              @click.stop="deleteTerminal(item)"><Icon name="action.delete" :size="12" /></button>
           </div>
-          <span class="terminal-status" :class="item.status"></span>
-          <button type="button" class="terminal-toggle" :class="{ 'is-start': stopped(item) }"
-            :disabled="toggleDisabled(item)" :aria-busy="pending.has(item.id)"
-            :title="toggleLabel(item)" :aria-label="toggleLabel(item) + ' ' + item.name"
-            @mousedown.prevent @click.stop="toggleTerminal(item)">
-            <Icon :name="pending.has(item.id) ? 'status.loading' : stopped(item) ? 'action.play' : 'action.stop'" :size="12" />
-          </button>
-          <button type="button" class="exp-session-del" :title="t('terminals.delete')" :aria-label="t('terminals.deleteTitle') + ' ' + item.name"
-            @click.stop="deleteTerminal(item)"><Icon name="action.delete" :size="12" /></button>
         </div>
-        <ActionButton class="terminal-add" variant="secondary" fit :disabled="!ptyEnabled" @click="createTerminal">
-          <Icon class="terminal-add-icon" name="action.add" :size="20" />{{ t('terminals.add') }}
-        </ActionButton>
       </aside>
       <main class="terminal-main terminal-panel glass-card">
         <div v-if="selected" class="terminal-main-head">
@@ -561,7 +566,7 @@ onUnmounted(() => {
 <style scoped>
 .terminals-page:has(.terminal-page-error):not(:has(.terminal-state)) { grid-template-rows:auto minmax(0, 1fr); }
 .terminal-state, .terminal-page-error { grid-column:1 / -1; }
-.terminal-list .terminal-item, .terminal-list .terminal-add {
+.terminal-list .terminal-item {
   width:100%;
   height:auto;
   min-height:50px;
@@ -574,24 +579,6 @@ onUnmounted(() => {
   --row-action-space:calc(3 * var(--action-width) + var(--space-xs) - var(--status-dot) - var(--space-sm));
   display:flex; align-items:center; gap:var(--space-sm); padding:var(--space-sm);
 }
-.terminal-add {
-  gap:var(--space-sm);
-  font-size:var(--font-size-sm);
-  font-weight:var(--font-weight-medium);
-}
-.terminal-add.app-action-button.is-secondary {
-  border:1px solid var(--inline-action-border);
-  border-radius:var(--radius-sm);
-  background:var(--inline-action-bg);
-  color:var(--inline-action-fg);
-}
-.terminal-add.app-action-button.is-secondary:hover:not(:disabled) {
-  border-color:var(--inline-action-border-hover);
-  background:var(--inline-action-bg-hover);
-  color:var(--inline-action-fg-hover);
-  filter:none;
-}
-.terminal-add-icon { opacity:.5; }
 .terminal-item-icon { border:0; padding:0; cursor:pointer; display:grid; place-items:center; width:28px; height:28px; flex:none; border-radius:var(--radius-compact); background:var(--surface-soft); color:var(--selection-fg); }
 .terminal-item-copy { position:static; min-width:0; flex:1; display:flex; flex-direction:column; gap:var(--space-xs); }
 .terminal-item-copy :deep(.exp-session-title) { font-weight:var(--font-weight-medium); }
