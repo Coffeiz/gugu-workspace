@@ -2,7 +2,7 @@
   <div>
     <div class="pm-section">
       <p v-if="saas" class="pm-field-hint pm-sync-hint">{{ t('preferences.accountSyncHint') }}</p>
-      <div class="pm-section-label">{{ t('common.language') }}</div>
+      <div class="pm-section-label">{{ t('preferences.languageAndRegion') }}</div>
       <div class="pm-field-row"><div class="pm-field-desc"><span class="pm-field-name">{{ t('common.language') }}</span><span class="pm-field-hint">{{ t('common.languageHint') }}</span></div><div class="pm-style-group"><button v-for="item in languages" :key="item.value" class="pm-style-chip" :class="{ active: currentLocale === item.value }" @click="prefsStore.saveLocale(item.value)">{{ item.label }}</button></div></div>
       <div class="pm-field-row pm-timezone-row">
         <div class="pm-field-desc"><span class="pm-field-name">{{ t('preferences.timezone') }}</span><span class="pm-field-hint">{{ t('preferences.timezoneHint') }}</span></div>

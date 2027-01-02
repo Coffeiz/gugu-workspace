@@ -52,6 +52,7 @@ export const sharedUiMessages = {
     preferences: {
       accountSyncHint: '登录同一账号后，通用设置自动同步。',
       appearance: '外观',
+      languageAndRegion: '语言和地区',
       theme: '主题',
       appearanceMode: '明暗模式',
       appearanceModeHint: '固定亮色 / 暗色，或跟随系统',
@@ -215,6 +216,7 @@ export const sharedUiMessages = {
     preferences: {
       accountSyncHint: '同じアカウントでログインすると、一般設定が自動で同期されます。',
       appearance: '外観',
+      languageAndRegion: '言語と地域',
       theme: 'テーマ',
       appearanceMode: '明暗モード',
       appearanceModeHint: 'ライト / ダーク、またはシステムに従う',
@@ -378,6 +380,7 @@ export const sharedUiMessages = {
     preferences: {
       accountSyncHint: 'General settings sync automatically when you sign in with the same account.',
       appearance: 'Appearance',
+      languageAndRegion: 'Language & Region',
       theme: 'Theme',
       appearanceMode: 'Light/dark mode',
       appearanceModeHint: 'Light, dark, or follow system',
