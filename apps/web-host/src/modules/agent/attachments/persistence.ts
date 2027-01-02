@@ -7,12 +7,13 @@ import path from 'node:path'
 import { tmpdir } from 'node:os'
 import type { Pool, PoolClient, QueryResultRow } from 'pg'
 import { imageSizeFromFile } from 'image-size/fromFile'
+import { removeChatImageFile } from '@gugu/core/host/tools'
 import { CoreError } from '@gugu/core'
 import { removeLocalTree } from '@gugu/fs/node'
-import { assertChatAttachmentCapacity, chatAttachmentStorageKey, CHAT_ATTACHMENT_STAGING_BYTES, classifyChatAttachment, planChatAttachmentProcessing } from '@gugu/core/agent/attachments/staging'
+import { assertChatAttachmentCapacity, chatAttachmentStorageKey, CHAT_ATTACHMENT_STAGING_BYTES, classifyChatAttachment, planChatAttachmentProcessing } from '@gugu/agent/attachments/staging'
 import type { AgentAttachmentUploadOperations, AgentAttachmentUploadInput } from './upload.js'
-import type { ChatAttachmentDraftDeletePorts } from '@gugu/core/agent/attachments/delete-draft'
-import type { ChatAttachmentDraftClearPorts } from '@gugu/core/agent/attachments/clear-drafts'
+import type { ChatAttachmentDraftDeletePorts } from '@gugu/agent/attachments/delete-draft'
+import type { ChatAttachmentDraftClearPorts } from '@gugu/agent/attachments/clear-drafts'
 import { normalizeFileOwnerId } from '../../files/store.js'
 
 export async function copyOldWebChatAttachmentFiles(storageRoot: string) {
@@ -126,7 +127,7 @@ export function createPostgresAgentAttachmentUploadOperations(pool: Pick<Pool, '
   async function usedBytes(owner: string, client?: PoolClient): Promise<number> {
     const query = client ?? pool
     const result = await query.query<UsedBytesRow>(`SELECT COALESCE(SUM(size),0)::bigint AS used FROM chat_attachments
-      WHERE user_id=$1 AND state IN ('draft','attached')`, [owner])
+      WHERE user_id=$1 AND state IN ('draft','attached') AND extra->>'viewMedia' IS NULL`, [owner])
     const used = Number(result.rows[0]?.used ?? 0)
     if (!Number.isSafeInteger(used) || used < 0) throw new Error('附件暂存容量记录无效')
     return used
@@ -257,7 +258,9 @@ export function createPostgresChatAttachmentDraftDeletePorts(
           WHERE user_id=$1 AND storage_key=$2 LIMIT 1`, [owner, storageKey])
         const unreferenced = !referenced.rowCount
         if (unreferenced) {
-          try { await removeLocalTree(storageRoot, storageKey) } catch {
+          try {
+            if (!await removeChatImageFile(storageRoot, storageKey)) await removeLocalTree(storageRoot, storageKey)
+          } catch {
             // 持久回收队列必须感知失败才能保留重试；既有交互删除仍保持best-effort。
             if(options.strictCleanup)throw new Error('聊天附件物理清理未完成')
           }

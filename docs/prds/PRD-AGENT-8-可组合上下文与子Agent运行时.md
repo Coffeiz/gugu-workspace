@@ -2,13 +2,19 @@
 
 > 状态：🟡 部分完成。公共片段组装器已接入 Greeting、主会话、定时任务和现有反思链路。Searcher 已接入 Web 和 Desktop 持久化委派。稳定子会话已接入跨父 Run 续聊。普通调度切换和旧路径下线待实施。
 > 创建：2026-11-17
-> 最近更新：2026-12-26
+> 最近更新：2026-12-30
 > 关联模块：`packages/core/src/agent/context/`、`apps/web-host/src/modules/agent/`、`apps/desktop/src/main/modules/agent/`
-> 背景参考：[Gugu 2.0 架构说明](../refactor/Gugu-2.0-架构说明.md)、[PRD-AGENT-7 目标任务生命周期与续跑](PRD-AGENT-7-目标任务生命周期与续跑.md)
+> 背景参考：[Gugu 2.0 架构说明](../refactor/archived/%5B已归档%5DGugu-2.0-架构说明.md)、[PRD-AGENT-7 目标任务生命周期与续跑](PRD-AGENT-7-目标任务生命周期与续跑.md)
 
-本需求负责父子会话的委派、收件箱、确认和恢复。[交付存储](../../packages/core/src/agent/subagent/delivery-store.ts) 与 [Searcher](../../packages/core/src/agent/subagent/searcher/) 已有实现，自定义定义管理和完整双端确认仍须验收。[AGENT-11](PRD-AGENT-11-Agent解耦与桌面智能体接入.md) 负责运行时拆包和外部智能体，不重复维护这些产品行为。
+本需求负责父子会话的委派、收件箱、确认和恢复。[交付存储](../../packages/subagent-store/src/delivery-store.ts) 与 [Searcher](../../packages/agent/src/subagent/searcher) 已有实现，自定义定义管理和完整双端确认仍须验收。[AGENT-11](completed/%5B已完成%5DPRD-AGENT-11-Agent解耦与桌面智能体接入.md) 负责运行时拆包和外部智能体，不重复维护这些产品行为。
+
+> 现行架构：[子 Agent 运行架构](../agent/13-SUBAGENT.md) · [协作与等待](../agent/15-AGENT-COLLABORATION.md)
 
 ## 0. 实际状态
+
+**2026-12-30 进度**　[AGENT-13 最终验收](completed/%5B已完成%5DPRD-AGENT-13-统一智能体协作与运行控制.md#最终验收记录)已覆盖持久会话的内部回报、同目标多投递等待和来源会话唤醒。AGENT8-012、013 复用的收件箱与等待机制已有实测依据。持久会话与子任务绑定不同，双端父子任务跨重启续跑、消费幂等及取消后不唤醒仍按本页清单验收。自定义定义、普通调度接管和旧路径下线继续跟踪。
+
+父子消息、后台等待和持久会话派单回报共用 `AgentInbox` 的加密、顺序读取、检查点消费和唤醒。父子工具继续校验绑定关系。持久会话通过已登记的派单关系确定原运行，不能冒充子任务。桌面四种原生驱动也复用收件箱。内置运行按轮次消费，原生目标等到空闲后按冻结批次投递，恢复时以原生账本判断是否已经发送。父子授权不由跨会话回报继承。收件箱属于运行时内部接口，不新增可调用工具。回报合并和多轮协作验收归 [AGENT-13](completed/%5B已完成%5DPRD-AGENT-13-统一智能体协作与运行控制.md)。
 
 | 能力/结果 | 状态 | 说明 |
 | --- | --- | --- |
@@ -166,7 +172,7 @@ type SubagentPreset = {
 
 子会话绑定到创建它的主会话。运行时从可信上下文核验 owner、父会话和当前工具授权。`subagent.catalog` 与派单使用同一可用定义目录，首期只允许主 Agent 向其直接子会话派单。
 
-- `agent_message({ action: "spawn", … })` 从可信父 Run 身份解析定义，固定修订号，创建独立子 Run。用父 Run ID 和委派工具调用 ID 保证重试幂等。记录归属父会话的稳定子会话、输入引用、执行预算和独立运行状态。默认无固定轮次上限。
+- `agent_create({ type: "subagent", … })` 从可信父 Run 身份解析定义，固定修订号，创建独立子 Run。用父 Run ID 和委派工具调用 ID 保证重试幂等。记录归属父会话的稳定子会话、输入引用、执行预算和独立运行状态。默认无固定轮次上限。
 - 有效工具范围取场景所选工具与公共常驻工具的并集，再与父 Run 可委派范围及 Host 当前授权取交集。模型可见 Schema 和实际执行都经现有工具注册表检查。上下文、附件及产物引用额外做 owner 和资源范围校验。父 Run 仅传显式选择的材料。
 - 首期一层委派。派单立即返回，父 Agent 可继续回复或委派其他子 Agent。父 Agent 显式等待时，持久化等待并释放执行槽。子 Agent 复用父会话的读写授权、自动模式和确认门。父执行取消时取消它发起且仍在运行的任务，保留子会话。恢复不得重复创建已登记的执行。
 - 运行时按 §3.5.4 交付子 Run 的 final 消息及获授权的产物引用。写操作需在确认展示与恢复链路接通后开放，结果未知的副作用沿用现有防重放规则。
@@ -180,6 +186,10 @@ type SubagentPreset = {
 每个内置子 Agent 放在 `subagent/[agentname]/`，目录中存放提示词、场景定义和该预设的组装模块。程序直接调用与主 Agent 委派都解析同一个定义。程序调用使用可信 scope，委派从父 Run 派生 scope，两者执行相同的授权规则。
 
 首个实验预设为 `searcher`，配置文件搜索、网络搜索和抓取网页。运行时通过公共 meta tool 策略提供 Shell。Searcher 读取明确的研究问题、搜索范围与交付要求，在授权范围内多轮搜集证据。运行中发布简短阶段状态，收尾提交带文件引用或网页链接的报告和未解决问题。父 Agent 收到 Searcher 的最终回复和可选报告引用。预算耗尽时可交付标明范围的部分报告。
+
+**Shell 模式继承。** 桌面普通会话和已验证主人 IM 私聊的子运行复用父会话的本机或隔离模式及有效批准模式。Web Host 复用父会话的 Shell 授权入口，system 权限继续由管理员和用户配置共同决定。两端执行前复核工作区与父子运行授权。显式文件委派继续通过只读引用 Shell 限定可读文件，文件范围与父会话所选模式分别校验。
+
+**Web Host 集成验收。** 隔离 Linux 环境使用临时 PostgreSQL、Redis 和实际 Bubblewrap 执行 `searcher.integration.test.ts`，11 项通过，无跳过。隔离与 system Shell 均验证了父会话选择覆盖账号默认值、自动批准直接执行和请求确认等待父会话批准。个人文件和工作区路径引用均验证只读取显式委派的文件，未委派文件无法读取。
 
 **Shell 是所有 AgentLoop 场景的常驻 meta tool。** 主 Agent、内置子 Agent 和自定义子 Agent 的运行时均默认注入 Shell。Shell 由公共 meta tool 策略统一提供，预设和用户配置仅选择业务工具。仍由 Host 当前授权、父 Run 可委派范围、沙箱能力和现有确认策略共同决定本次是否向模型暴露 Shell Schema 以及是否允许执行。权限或沙箱不足时清楚反馈原因。单次完成场景沿用现有无工具执行方式。
 
@@ -195,164 +205,18 @@ Skill 的 `related_tools` 和 `get_tool_schema` 可用于按需发现工具 Sche
 
 ### 3.5.4 子 Agent 通信工具 Schema
 
-具备委派权限且至少有一个可委派绑定的父 Agent，在新 Run 启动时由 AgentLoop 自动获得四个常驻通信工具。首期子 Run 沿用一层委派限制。工具 Schema 集合在同一 Run 内保持稳定，恢复时沿用该 Run 已绑定的集合。绑定移除或子 Agent 停用后，`agent_message(spawn)` 按当前绑定和授权拒绝新派单。父 Agent 仍可在现有父子关系及当前权限范围内等待、查看或取消已创建的子 Run。目录由上下文 IR 组装，通信工具由运行时注入。
+协作契约的结项范围见 [AGENT-13](completed/%5B已完成%5DPRD-AGENT-13-统一智能体协作与运行控制.md)。以[共享目录](../../packages/agent/src/tools/agents/directory.ts)按角色和授权生成的 Schema 为准，参数和错误处理见[工具手册](../../packages/agent/src/tools/sessions/README.md)。本节只约束父子运行关系。
 
-下列类型描述模型可见的请求与回执，Web 和 Desktop 使用同一套校验。所有请求对象禁止额外字段。联合类型的分支互斥，Provider Schema 适配和 Core 校验均须保留字段依赖。
-
-#### 请求
-
-```ts
-type ChildId = string // ^[0-9a-f]{8}$
-
-type AgentMessageInput =
-  | {
-      action: 'start'
-      agentId: string
-      task: string
-      resourceRefs?: string[]
-      allowBackgroundReport?: boolean
-    }
-  | {
-      action: 'send'
-      childId: ChildId
-      message: string
-    }
-
-  | { action: 'send'; target: 'parent'; message: string }
-
-type AgentWaitInput = { childId: ChildId } | Record<string, never>
-type AgentCancelInput = { childId: ChildId }
-
-type AgentInspectInput =
-  | Record<string, never>
-  | { childId: ChildId; round?: number }
-```
-
-`agentId` 使用目录中的稳定 ID，例如 `builtin:searcher`。`task` 和 `message` 去除首尾空白后须非空，资料引用由可信 Host 解析与授权。`allowBackgroundReport` 默认为 `false`，只控制父 Run 正常结束后的新汇报 Run。运行时须把该选项与委派一同持久化，重试沿用原委派的选项。试验工具和加密派单已经保存该选项，实际汇报调度待接线。`round` 是从 1 开始的安全整数，指定轮次时必须提供 `childId`。
-
-运行时为子会话生成 UUID v4，取前 8 位作为 `childId`。`(ownerId, parentSessionId, childId)` 唯一，碰撞时重新生成 UUID。每次执行生成独立内部 Run ID，用于租约、重启恢复与交付去重。四个通信工具只接受稳定短 ID，从可信执行上下文解析父会话归属。创建与发送按内部发送方执行身份和工具调用 ID 去重，重试返回原回执。
-
-#### 通用状态与三个控制工具
-
-```ts
-type ActiveStatus = 'queued' | 'running' | 'cancelling'
-type TerminalStatus = 'completed' | 'partial' | 'failed' | 'cancelled'
-type RunStatus = ActiveStatus | TerminalStatus
-
-type RunSummary = {
-  childId: ChildId
-  agentId: string
-  status: RunStatus
-  updatedAt: string
-}
-
-type FinalDelivery = {
-  finalMessage: string
-  reportRef?: string
-  limitations?: string[]
-}
-
-type RunOutcome =
-  | ({ status: 'completed' | 'partial' } & FinalDelivery)
-  | {
-      status: 'failed' | 'cancelled'
-      reasonCode: string
-      partialResult?: FinalDelivery
-    }
-
-type AgentMessageOutput =
-  | { action: 'start'; run: RunSummary }
-  | { action: 'send'; childId: ChildId; messageId: string }
-  | { action: 'send'; childId: ChildId; started: true }
-
-type AgentWaitOutput = { childId: ChildId } & (RunOutcome | { status: TerminalStatus; alreadyDelivered: true })
-type AgentCancelOutput = { childId: ChildId; status: RunStatus }
-```
-
-| 工具 | 返回时机与状态 |
-| --- | --- |
-| `agent_message` | `spawn` 在子 Run 和父子关联提交后立即返回。 `send` 在消息持久化入队后立即返回，子 Agent 在下一轮开始前接收。子会话空闲时原子登记新执行，继续使用自身历史与压缩基线 |
-| `agent_wait` | 登记时固定对应执行。有终态立即返回持久结果，否则挂起并在终态到达后续跑原父 Run。重试和重启沿用原绑定 |
-| `agent_cancel` | 请求持久化后返回当前状态，子 Run 实际退出后进入 `cancelled`。重复取消幂等。空闲时返回最近任务终态，保留子会话 |
-
-`finalMessage` 就是子 Agent 正常结束时的最终回复。运行时随终态保存并自动交付，即使子 Agent 没有调用任何工具也生效。失败或取消仅在已有持久化部分结果时附上 `partialResult`。`reportRef` 指向经授权的报告或产物。日期时间字段使用 ISO 8601，耗时字段使用毫秒。
-
-#### 查看 Run 和轮次
-
-```ts
-type TaskActivity =
-  | { kind: 'queued' }
-  | { kind: 'model_running'; round: number; elapsedMs: number }
-  | {
-      kind: 'tool_running'
-      round: number
-      tools: Array<{ name: string; elapsedMs: number }>
-    }
-  | { kind: 'waiting_for_input'; round: number }
-  | { kind: 'retry_wait'; round: number }
-
-type StepStatus = 'running' | 'completed' | 'failed' | 'cancelled'
-
-type RoundDetail = {
-  number: number
-  status: StepStatus
-  modelCall?: {
-    status: StepStatus
-    elapsedMs: number
-    usage?: {
-      inputTokens: number
-      outputTokens: number
-      cacheReadTokens?: number
-    }
-    reasonCode?: string
-  }
-  toolCalls: Array<{
-    name: string
-    status: StepStatus
-    elapsedMs: number
-    artifactRefs?: string[]
-    reasonCode?: string
-  }>
-  reasonCode?: string
-}
-
-type InspectResult =
-  | { status: 'completed' | 'partial'; reportRef?: string }
-  | {
-      status: 'failed' | 'cancelled'
-      reasonCode: string
-      reportRef?: string
-    }
-
-type AgentInspectOutput =
-  | { view: 'list'; runs: RunSummary[] }
-  | {
-      view: 'run'
-      run: RunSummary
-      activity?: TaskActivity
-      progress?: { text: string; updatedAt: string }
-      model: { id: string; selection: 'inherited' | 'preset' }
-      context: { moduleIds: string[]; inputRefCount: number }
-      tools: string[]
-      budget: { roundsUsed: number; maxRounds: number | null }
-      result?: InspectResult
-    }
-  | { view: 'round'; run: RunSummary; round: RoundDetail }
-```
-
-`agent_inspect({})` 列出当前父会话的子 Agent。提供 `childId` 时返回当前或最近一次执行的状态，追加 `round` 时同时返回整个 Run 的状态和指定轮次的模型及工具记录。尚未开始或不存在的轮次返回 `ROUND_NOT_FOUND`。
-
-`activity` 和轮次状态从持久化 checkpoint 及运行时事件读取。子 Agent 未主动发布文字进度时仍能查看运行活动。`progress` 仅在有已保存的文字进度时返回。上下文摘要包含实际组装的模块 ID 和输入引用数量，工具名来自已解析的有效工具集合。轮次详情仅披露状态、耗时、已记录的用量、授权产物引用和脱敏错误码。完整 final 通过主动投递或 `agent_wait` 交付。
-
-#### 错误回执
-
-四个工具共用 `{ error: { code, message } }`。首期工具错误码包括 `INVALID_INPUT`、`AGENT_UNAVAILABLE`、`RUN_NOT_FOUND`、`ROUND_NOT_FOUND`。不存在或无权访问的子会话均返回 `RUN_NOT_FOUND`。子 Run 自身执行失败通过终态回执的 `reasonCode` 表达。
+- 父级使用 `agent_list` 查询可委派角色，按目录的 `agent_id` 调用 `agent_create`。首次提交固定角色修订和执行身份，父 Run 与工具调用号共同防重。停用角色后拒绝新委派，不丢弃既有交付。
+- 每个子会话以父会话内稳定的 `child:` 引用寻址。通过 `agent_send` 追加指令或续聊，子级只能向 `parent` 回报，首期不允许递归委派。每次启动独立执行，沿用该子会话历史与压缩基线。
+- `agent_read` 查看已持久化状态和可见历史，不消费报告。等待绑定指定执行，恢复不重新选取最新运行。取消必须核对目标与运行，受理取消不代表已经停止。
+- 正常结束时自动保存并交付最终回复。失败和取消只能展示已持久化的部分结果。状态、工具摘要和错误按权限披露，不因查询泄露未授权的子会话内容。
 
 ### 3.5.5 子 Run 消息回收与结果保留
 
 父会话和子会话均持有持久收件箱。父子消息加密保存，按内部发送执行身份和工具调用 ID 幂等。每次子执行的 final 复用交付规则，按内部执行身份去重。正文在下一次安全的模型调用边界进入接收方上下文，checkpoint 提交时确认消费。
 
-`agent_wait({ childId })` 等指定子终态，`agent_wait({})` 等普通消息、子终态或当前 Run 用户追加输入。两者均挂起并续跑原 Run。Web 通过 PostgreSQL dispatch 和 Redis 通知，Desktop 通过 SQLite 和本机 Worker 调度。后台汇报仅在父 Run 正常结束且明确允许时创建，新派单与原终态认领须同事务按子 Run ID 去重。
+`agent_wait({targets:[{target:"child:0123abcd"}]})` 等指定子终态，`agent_wait({})` 等普通消息、子终态或当前 Run 用户追加输入。前台等待按原 Run 恢复，后台等待按宿主能力登记。Web 通过 PostgreSQL dispatch 和 Redis 通知，Desktop 通过 SQLite 和本机 Worker 调度。后台汇报仅在父 Run 正常结束且明确允许时创建，新派单与原终态认领须同事务按子 Run ID 去重。
 
 子会话独立维护历史、摘要与压缩基线，单次执行由自己的 checkpoint 恢复。子会话压缩摘要与新基线成功持久化后，才回收覆盖的原始消息。保留新摘要、基线之后的消息、未消费的收件箱内容，以及恢复和重试仍依赖的工具回执与产物引用。压缩失败或事务回滚时保留原消息。清理以已提交基线为准，可安全重试，父会话压缩无需参与这一过程。
 
@@ -400,7 +264,7 @@ type AgentInspectOutput =
 │   │   │   │   └── sqlite.ts                   【修改】增加按目标读取的 SQLite 端口
 │   │   │   ├── memory/reflection.ts           【修改】反思分支接入场景并保留原生投影
 │   │   │   ├── greeting.ts                      【修改】保留问候缓存及互斥，接入新场景
-│   │   │   ├── tools/subagent.ts               【新增】四个通信工具的 Schema 与接线
+│   │   │   ├── tools/agents/directory.ts       【共享】协作工具的 Schema 与接线
 │   │   │   ├── tools/meta.ts                  【修改】Shell 常驻 meta tool 策略
 │   │   │   ├── tools/registry.ts                【修改】接入有效工具范围
 │   │   │   └── run/history-compaction.ts        【不改】历史压缩基线规则
@@ -483,7 +347,7 @@ LoopScope 记录场景 ID、模块 ID、区域、顺序、耗时、指纹、快�
 - [ ] `AGENT8-008` Core 与两端 Host 将子 Agent 目录作为主场景 system 模块接入。验收覆盖实际 Provider 请求位置、空目录、稳定顺序、单个或多个父 Agent 绑定以及越权与停用项过滤、快照命中时更新、旧 Run 前缀恢复及委派时重新授权。
 
 - [ ] `AGENT8-009` 公共 AgentLoop 工具策略提供常驻 Shell meta tool。验收覆盖主 Agent、内置及自定义子 Agent 在实际 Provider 请求中默认获得授权的 Shell Schema，修改上下文模块列表不影响工具注入，同时验证撤权、无可用沙箱和现有确认规则。
-- [ ] `AGENT8-010` 🟡 实验 Searcher 预设支持程序调用与主 Agent 委派。Core 同进程试验已通过程序直调、Canonical Runner 调用四个通信工具、短 ID、按轮查看、追加消息、去重、取消和自动 final 交付。模型与资料使用合成端口。跨端 Host 持久化接线、真实 Provider 与搜索、完整或部分报告及跨进程恢复仍需验收。
+- [ ] `AGENT8-010` 🟡 实验 Searcher 预设支持程序调用与主 Agent 委派。Core 同进程试验已通过程序直调、早期 Canonical Runner 通信工具调用、短 ID、按轮查看、追加消息、去重、取消和自动 final 交付。模型与资料使用合成端口。跨端 Host 持久化接线、真实 Provider 与搜索、完整或部分报告及跨进程恢复仍需验收。
 
 - [ ] `AGENT8-011` 🟡 Core 与两端持久化适配器实现 §3.5.5 的回收规则。验收覆盖压缩成功后仅回收已覆盖消息、压缩失败保留原文、回收后可从新基线恢复、父 Run 未持久化消费时可重复领取同一 final，以及消费后按父会话保留策略清理。
   - 交付存储已接入显式试验协调器。SQLite 重开后 `agent_wait` 读取原 final，隔离 PostgreSQL 重连验证短 ID 和终态回放。交付回收接口验证消费事务回滚时保留原 final。
@@ -511,7 +375,7 @@ LoopScope 记录场景 ID、模块 ID、区域、顺序、耗时、指纹、快�
   - Desktop Searcher 可按 resourceRefs 在父 Run 本轮显式委派的文件中搜索、读取摘录。每次读取复核父 Run 引用与宿主文件身份，未委派的键无法读取。Desktop 生产路径已用真实临时文件和合成 Provider 验证授权与拒绝。
   - Web Searcher 可搜索和读取本轮显式委派的文件库文件及工作区文件。授权按父 Run 的用户消息锚点和文件所有者复核。工作区引用使用共享引用键，实际打开时复核目录和文件身份。测试环境的 Linux HTTP 集成使用实际临时文件、隔离 PostgreSQL 和 Redis 及合成 Provider，验证两类授权文件均可搜索和读取，同一用户未委派的文件不出现在搜索结果中且读取被拒绝。
   - 同一 Linux 集成套件通过指定子终态唤醒原父 Run、父取消经 Redis 停止子 Run，以及强制退出后续跑原子 Run 并只消费一次 final 的回归。
-  - agent_inspect 可从持久记录查看子 Run 列表、终态与已有轮次，省略未持久化字段及子 final 正文。
+  - `agent_list` 与 `agent_read` 可从持久记录查看子 Run 列表、终态与可见历史，省略未持久化字段及子 final 正文。
 
 - [ ] `AGENT8-014` 将所有子 Run 确认接到父 Session。Web 和 Desktop 验收同一共享确认卡、刷新和重启后恢复、确认或拒绝只续跑原子 Run、并发确认互不覆盖、重复提交只消费一次，以及取消、撤权、过期和换目标后的拒绝。使用 Shell 与至少一个非 Shell 确认门验证通用路由。普通和自动模式分别对照同宿主父 Agent 的允许、确认与拒绝结果，并验证运行中切换模式和撤权。
   - Core 已提供父 Run 到等待中子 Run 的持久化查询和释放租约后的交互恢复入口。Core 使用合成 Shell 与文件读取确认验证回执只进入原子 Run，SQLite 验证错误的父 Run 和取消后的父 Run 无法解析待确认提示。

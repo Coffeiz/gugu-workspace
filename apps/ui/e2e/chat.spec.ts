@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, type Locator, type Page } from '@playwright/test'
 
 /**
  * CI 关键路径之三：GuguChat 悬浮窗——发消息收到回复、大窗会话列表、
@@ -9,16 +9,16 @@ import { test, expect } from '@playwright/test'
  * 快，回复内容也不确定，但"发了消息、收到回复"这个核心行为一样能测）。
  *
  * 打开对话框自带一条默认问候（打字机动画的那条 AI 消息），所以不能直接
- * 断言"存在 .msg.ai"——发消息前后要用消息数量变化来确认收到的是新回复。
+ * 断言"存在 .msg.ai"。等待请求完成并查找本条用户消息后面的回复。
  *
  * 不覆盖附件/语音/IM 扫码连接——这些要么需要真实文件系统之外的设备权限
  * （录音），要么依赖 IM 平台绑定（测试账号没有），硬造出来的用例大概率
  * 靠 test.skip() 兜底、又是一条"全绿但没测什么"的假绿灯，不接入 CI。
- * 这几项仍按 docs/refactor/_archive/[已完成]GuguChat组件拆分重构方案.md 第九节的验收清单
+ * 这几项仍按 docs/refactor/completed/[已完成]GuguChat组件拆分重构方案.md 第九节的验收清单
  * 人工过一遍。
  *
  * 选择器注意：不能直接用 `.msg.ai .msg-bubble` 断言"收到 AI 回复"——生成中的
- * 思考/工具状态气泡（GuguChatMessageList.vue 里 `v-if="statusKind"` 那个
+ * 思考/工具状态气泡（ChatMessageList.vue 里 `v-if="statusKind"` 那个
  * `class="msg ai"` 元素）也匹配这个选择器，会导致断言在真正的回复到达之前
  * 就"假绿"通过。真实的历史消息渲染在虚拟列表的 `.msg-virtual-row` 里，状态
  * 气泡是虚拟列表外的兄弟节点，用 AI_REPLY 这个更窄的选择器排除掉它。
@@ -27,6 +27,25 @@ import { test, expect } from '@playwright/test'
 const AI_REPLY = '.msg-virtual-row .msg.ai .msg-bubble'
 const remoteE2e = Boolean(process.env.PLAYWRIGHT_BASE_URL && !/localhost|127\.0\.0\.1/.test(process.env.PLAYWRIGHT_BASE_URL))
 const aiReplyTimeout = remoteE2e ? 300000 : 15000
+
+// 问候语会异步出现，停止生成按钮也沿用发送按钮的样式。两者都不能证明本轮已完成。
+async function sendAndReadReply(page: Page, chat: Locator, text: string) {
+  await chat.locator('.chat-input-editor .ProseMirror').fill(text)
+  const started = page.waitForResponse(response =>
+    response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/v1/agent/chat',
+  { timeout: aiReplyTimeout })
+  await chat.locator('.send-btn').click()
+  await expect(chat.locator('.msg.user .msg-bubble', { hasText: text })).toBeVisible()
+  const response = await started
+  expect(response.ok()).toBe(true)
+  const reply = chat.locator('.msg-virtual-row:has(.msg.user) ~ .msg-virtual-row .msg.ai').last()
+  await expect(reply.locator('.msg-bubble')).toHaveText(/\S/, { timeout: aiReplyTimeout })
+  // 客户端收到终态会主动关闭 SSE。等待终止入口消失，再核对持久化。
+  await expect(chat.getByRole('button', { name: '终止任务', exact: true })).toBeHidden({ timeout: aiReplyTimeout })
+  // 收到终态时文字可能仍在逐字呈现。用持久化 ID 比较，避免把动画中途的前缀当成全文。
+  await expect(reply).toHaveAttribute('data-db-id', /^\d+$/, { timeout: aiReplyTimeout })
+  return reply.getAttribute('data-db-id')
+}
 
 test.describe('GuguChat 悬浮窗', () => {
   // devserver 使用当前配置的真实模型，慢响应时队列用例需要等待两轮回复。
@@ -39,24 +58,16 @@ test.describe('GuguChat 悬浮窗', () => {
     const chatWindow = page.locator('.chat-window')
     await expect(chatWindow).toBeVisible()
 
-    const aiBubblesBefore = await chatWindow.locator(AI_REPLY).count()
     const text = `e2e-chat-${Date.now()}`
-    await chatWindow.locator('.chat-input-editor .ProseMirror').fill(text)
-    await chatWindow.locator('.send-btn').click()
+    const reply = await sendAndReadReply(page, chatWindow, text)
 
-    await expect(chatWindow.locator('.msg.user .msg-bubble', { hasText: text })).toBeVisible()
-    await expect(chatWindow.locator(AI_REPLY)).toHaveCount(aiBubblesBefore + 1, { timeout: aiReplyTimeout })
-    await expect(chatWindow.locator(AI_REPLY).last()).not.toBeEmpty()
-
-    // 流式输出首次渲染时可能仍未收到会话确认，等待发言结束后刷新。
-    await expect(chatWindow.locator('.send-btn')).toBeVisible({ timeout: aiReplyTimeout })
     // 会话 id 存在 sessionStorage，刷新同一标签页应该接续，不是新对话——
     // 用户消息和 AI 回复都要落库持久化，不能只验证用户那一半。
     await page.reload()
     await expect(page.locator('.ai-fab')).toBeVisible()
     await page.locator('.ai-fab').click()
     await expect(page.locator('.chat-window .msg.user .msg-bubble', { hasText: text })).toBeVisible({ timeout: remoteE2e ? 30000 : 15000 })
-    await expect(page.locator('.chat-window').locator(AI_REPLY).last()).not.toBeEmpty()
+    await expect(chatWindow.locator(`.msg.ai[data-db-id="${reply}"] .msg-bubble`)).toHaveText(/\S/)
   })
 
   test('展开大窗后会话列表显示当前会话，新建会话清空消息区', async ({ page }) => {
@@ -65,11 +76,7 @@ test.describe('GuguChat 悬浮窗', () => {
     const chatWindow = page.locator('.chat-window')
     await expect(chatWindow).toBeVisible()
 
-    const aiBubblesBefore = await chatWindow.locator(AI_REPLY).count()
-    const text = `e2e-chat-expand-${Date.now()}`
-    await chatWindow.locator('.chat-input-editor .ProseMirror').fill(text)
-    await chatWindow.locator('.send-btn').click()
-    await expect(chatWindow.locator(AI_REPLY)).toHaveCount(aiBubblesBefore + 1, { timeout: aiReplyTimeout })
+    await sendAndReadReply(page, chatWindow, `e2e-chat-expand-${Date.now()}`)
 
     await chatWindow.locator('.popup-icon-btn[title="展开"]').click()
     const sidebar = page.locator('.exp-sidebar')
@@ -153,7 +160,7 @@ test.describe('GuguChat 悬浮窗', () => {
     // 不等第一条回复完成，立刻发第二条——streaming 标志在 fetch 发出前就已同步置位，
     // 这条必然会走排队分支，不依赖真实模型/mock 回复有多快。注意这里必须用回车提交，
     // 不能点发送按钮：生成中 .send-btn 会切换成"停止生成"，点它会中止流式而不是排队
-    // （排队入口是 GuguChatComposer.vue 的 v-enter，无论是否在生成中都调 onSend()）。
+    // （排队入口是 ChatComposer.vue 的 v-enter，无论是否在生成中都调 onSend()）。
     const queuedText = `e2e-queue-should-not-leak-${Date.now()}`
     await textarea.fill(queuedText)
     // ProseMirror 的 DOM 变更经 MutationObserver 异步落成事务；不等文本落地就按
@@ -274,6 +281,7 @@ test.describe('GuguChat 悬浮窗', () => {
     const session = { id, title: '后台等待会话', source: 'web', chatType: 'private', updatedAt: createdAt, createdAt }
     const reply = { kind: 'assistant', runId, roundId: 'round-1', eventId: 'synthetic-reply',
       messageId: 2, text: '合成后台结果', sequence: 1, timelineOrder: '2000000', createdAt, updatedAt: createdAt }
+    let awake = false
     let complete = false
     let publishWake!: () => void
     const opened = new Promise<void>(resolve => { publishWake = resolve })
@@ -292,13 +300,18 @@ test.describe('GuguChat 悬浮窗', () => {
     })
     await page.route(`**/api/v1/agent/sessions/${id}/interactions`, route => route.fulfill({ json: { items: [] } }))
     await page.route(`**/api/v1/agent/sessions/${id}/pins`, route => route.fulfill({ json: { items: [] } }))
+    await page.route(`**/api/v1/agent/sessions/${id}/state`, route => route.fulfill({ json: {
+      active: awake && !complete, executionState: awake && !complete ? 'running' : 'idle', pendingMessageCount: 0,
+    } }))
     await page.route('**/api/v1/live/stream', async route => {
       await opened
       const event = { protocol_version: 'live-event-v1', event_id: 'evt-background-start',
         type: 'agent.run.changed', session_id: id, run_id: runId, status: 'running', created_at: createdAt }
       await route.fulfill({ contentType: 'text/event-stream', body: `data: ${JSON.stringify(event)}\n\n` })
     })
-    await page.route(`**/api/v1/agent/sessions/${id}/stream?run_id=${runId}`, route => {
+    const isResumeUrl = (url: URL) => url.pathname === `/api/v1/agent/sessions/${id}/stream`
+      && (!url.searchParams.has('run_id') || url.searchParams.get('run_id') === runId)
+    await page.route(isResumeUrl, route => {
       complete = true
       const events = [
         { type: 'display_event', item: reply },
@@ -313,7 +326,8 @@ test.describe('GuguChat 悬浮窗', () => {
     await chatWindow.locator('.popup-icon-btn[title="展开"]').click()
     await page.locator(`.exp-session-item[data-session-id="${id}"] .exp-session-title`).click()
     await expect(chatWindow.getByText('合成等待请求')).toBeVisible()
-    const resumed = page.waitForRequest(request => request.url().includes(`/sessions/${id}/stream?run_id=${runId}`))
+    const resumed = page.waitForRequest(request => isResumeUrl(new URL(request.url())))
+    awake = true
     publishWake()
     await resumed
     await expect(chatWindow.locator(AI_REPLY).filter({ hasText: '合成后台结果' })).toHaveCount(1)

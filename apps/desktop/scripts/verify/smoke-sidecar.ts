@@ -23,7 +23,7 @@ const root =
     ? resolve(process.argv[rootIndex + 1])
     : resolve(fileURLToPath(new URL(process.platform === 'win32' ? '../../resources/core-sidecar-sea/' : '../../resources/core-sidecar/', import.meta.url)))
 const manifest = JSON.parse(readFileSync(join(root, 'manifest.json'), 'utf8'))
-const workerEntry = manifest.workerEntry ?? 'host/dist/runtime/worker.js'
+const workerEntry = manifest.workerEntry ?? 'host/dist/desktop/worker.js'
 const agentRuntimeModule = manifest.agentRuntimeModule
 assert.equal(agentRuntimeModule, 'host/agent/runtime.mjs')
 assert.equal(manifest.platform, process.platform)

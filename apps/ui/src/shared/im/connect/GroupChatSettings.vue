@@ -187,8 +187,8 @@ const toolOptions = [
   padding: 0 var(--space-xs);
   margin: 0;
   cursor: pointer;
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
   color: var(--action-primary);
   text-align: center;
   text-decoration: none;
@@ -206,7 +206,7 @@ const toolOptions = [
 .pm-help-toggle:focus-visible { outline: 2px solid var(--action-outline); outline-offset: 2px; border-radius: 2px; }
 .pm-help-toggle:active { transform: none; opacity: 1; }
 .pm-help-pop { width: max-content; max-width: 300px; padding: var(--space-sm) var(--space-md); color: var(--popup-item-fg); }
-.pm-help-pop-title { font-size: 12px; font-weight: 700; color: var(--content-primary); margin-bottom: var(--space-xs); }
-.pm-help-pop-step { font-size: 12px; color: var(--content-secondary); line-height: 1.7; }
-.pm-help-pop-note { margin-top: var(--space-xs); font-size: 11px; color: var(--popup-item-fg-muted); border-top: 1px solid var(--popup-divider); padding-top: var(--space-xs); line-height: 1.6; }
+.pm-help-pop-title { font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); color: var(--content-primary); margin-bottom: var(--space-xs); }
+.pm-help-pop-step { font-size: var(--font-size-sm); color: var(--content-secondary); line-height: 1.7; }
+.pm-help-pop-note { margin-top: var(--space-xs); font-size: var(--font-size-xs); color: var(--popup-item-fg-muted); border-top: 1px solid var(--popup-divider); padding-top: var(--space-xs); line-height: 1.6; }
 </style>

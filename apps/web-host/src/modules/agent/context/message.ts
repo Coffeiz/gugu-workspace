@@ -1,6 +1,7 @@
-import { parseAgentCommand } from '@gugu/core/agent/commands/menu'
-import type { CurrentTurnSources, Json, RunIdentity } from '@gugu/core/agent'
-import { resolveCurrentTurnTextAttachments } from '@gugu/core/agent'
+import { transferTurn } from '@gugu/agent/attachments/transfer'
+import { parseAgentCommand } from '@gugu/agent/commands/menu'
+import type { CurrentTurnSources, Json, RunIdentity } from '@gugu/agent/models'
+import { resolveCurrentTurnTextAttachments } from '@gugu/agent/attachments/current-turn'
 import type { Pool } from 'pg'
 import type { OwnedCurrentMessage } from './source.js'
 import { createCurrentMessageAttachmentReader, type CurrentMessageAttachmentReaderOptions } from './attachments.js'
@@ -56,6 +57,12 @@ export async function materializeOwnedWebMessage(
   if (Array.isArray(structured) && structured.length === 2 && structured[0]?.type === 'agent-message'
     && Number.isSafeInteger(structured[0].from_session_id) && structured[0].from_session_id > 0
     && structured[1]?.type === 'text' && structured[1].text === stored.content) {
+    if (Array.isArray(stored.files) && stored.files.length) {
+      const resolved = await readAttachments(stored.files)
+      if (resolved.attachments.length !== stored.files.length) throw new UnsupportedWebAgentMessageError('attachment')
+      const content = await transferTurn(structured[0], stored.content, resolved.attachments, resolved.readText)
+      return { currentUser: { persistedMessageId: messageId, message: { role: 'user', content } } }
+    }
     return { currentUser: { persistedMessageId: messageId, message: { role: 'user', content: structured as Json } } }
   }
   if (parseAgentCommand(stored.content)?.recognized) throw new UnsupportedWebAgentMessageError('command')

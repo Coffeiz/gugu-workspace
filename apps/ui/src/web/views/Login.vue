@@ -7,12 +7,12 @@
 
       <form @submit.prevent="handleLogin">
         <div class="field">
-          <label>{{ t('auth.usernameOrEmail') }}</label>
+          <label class="form-field-title">{{ t('auth.usernameOrEmail') }}</label>
           <input v-model="form.username" type="text" :placeholder="t('auth.usernamePlaceholder')"
             autocomplete="username" :disabled="loading" />
         </div>
         <div class="field">
-          <label>{{ t('auth.password') }}</label>
+          <label class="form-field-title">{{ t('auth.password') }}</label>
           <input v-model="form.password" type="password" placeholder="••••••••"
             autocomplete="current-password" :disabled="loading" />
         </div>
@@ -90,7 +90,7 @@ async function handleLogin() {
   text-align: right; margin: -4px 0 14px;
 }
 .forgot-row a {
-  font-size: 12px; color: var(--content-secondary); text-decoration: none;
+  font-size: var(--font-size-sm); color: var(--content-secondary); text-decoration: none;
 }
 .forgot-row a:hover { color: var(--action-primary); }
 </style>

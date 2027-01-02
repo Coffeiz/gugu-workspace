@@ -140,8 +140,8 @@ async function removeSkill(skill: UserSkillItem) {
 .skills-actions { display: flex; width: 100%; box-sizing: border-box; align-items: center; justify-content: space-between; gap: var(--space-md); }
 .skills-home { min-height:0; height:100%; display:flex; flex-direction:column; }
 .skill-group + .skill-group { margin-top:var(--space-xl); padding-top:var(--space-lg); border-top:1px solid var(--content-divider); }
-.skill-group-title { margin:0 0 var(--space-md); color:var(--text-primary); font-size:14px; font-weight:600; }
+.skill-group-title { margin:0 0 var(--space-md); color:var(--text-primary); font-size:var(--font-size-md); font-weight:var(--font-weight-semibold); }
 .skill-group-grid :deep(.skill-card) { height:100%; }
-.error-banner { padding:var(--space-sm) var(--space-md); border-radius:var(--radius-xs); color:var(--danger-fg); background:var(--danger-bg); font-size:12px; margin-bottom:var(--space-md); }
+.error-banner { padding:var(--space-sm) var(--space-md); border-radius:var(--radius-xs); color:var(--danger-fg); background:var(--danger-bg); font-size:var(--font-size-sm); margin-bottom:var(--space-md); }
 .error-banner button { margin-left:var(--space-sm); border:0; background:transparent; color:inherit; cursor:pointer; }
 </style>

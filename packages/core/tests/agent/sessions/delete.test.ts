@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { test } from 'vitest'
-import { createAgentSessionDeleter } from '../../../src/agent/sessions/delete.js'
+import { createAgentSessionDeleter } from '@gugu/agent/sessions/delete'
 
 test('会话删除只有提交成功后清理未引用附件，并继续处理其他附件', async () => {
   const owner = randomUUID()

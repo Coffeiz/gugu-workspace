@@ -52,15 +52,12 @@ export interface RedisEventPublisher {
   publishAuthStateChanged(userId: string): Promise<boolean>
   bumpContextRevision(userId: string, resource: string): Promise<boolean>
   publishResourceChanged(input: ResourceChangedInput): Promise<boolean>
-  publishAgentRunChanged(input: { ownerId: string; sessionId: number; runId: string; status: 'running' | 'waiting' | 'completed' | 'failed' }): Promise<boolean>
+  publishAgentRunChanged(input: { ownerId: string; sessionId: number; runId: string; status: 'running' | 'waiting' | 'completed' | 'failed'; notification?: 'reply' | 'none' }): Promise<boolean>
 
 }
 
-export interface RedisAgentCancellationCommands {
-  get(key: string): Promise<string | null>
-  set(key: string, value: string, ttlSeconds: number): Promise<boolean>
-  publish(channel: string, value: string): Promise<number>
-}
+import type { RedisAgentCancellationCommands } from '@gugu/agent-host/postgres/transport'
+export type { RedisAgentCancellationCommands } from '@gugu/agent-host/postgres/transport'
 
 const contextRevisionResources = new Set([
   'projects', 'calendar', 'files', 'memory', 'preferences', 'timezone', 'im_channels',
@@ -631,6 +628,7 @@ export function createRedisEventPublisher(
           session_id: input.sessionId,
           run_id: input.runId,
           status: input.status,
+          ...(input.status === 'completed' ? { notification: input.notification ?? 'none' } : {}),
           created_at: now().toISOString(),
         })))
         return true

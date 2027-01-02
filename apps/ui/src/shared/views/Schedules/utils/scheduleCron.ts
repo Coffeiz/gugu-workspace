@@ -99,10 +99,9 @@ export function parseCron(cron: string): ParsedCron {
   return { mode: 'daily', time }
 }
 
-/** 将 API 返回的 UTC 时间转换为定时任务表单使用的项目时区（Asia/Shanghai）。 */
-export function splitScheduleDateTime(iso: string | null | undefined): ScheduleDateTimeParts {
-  if (!iso) return { date: '', time: '' }
-  const date = new Date(iso)
+/** 将时间戳转换为定时任务表单使用的项目时区（Asia/Shanghai）日期与时间。 */
+export function formatScheduleDateTime(ms: number): ScheduleDateTimeParts {
+  const date = new Date(ms)
   if (Number.isNaN(date.getTime())) return { date: '', time: '' }
   const parts = new Intl.DateTimeFormat('en-GB', {
     timeZone: SCHEDULE_TIME_ZONE,
@@ -114,6 +113,12 @@ export function splitScheduleDateTime(iso: string | null | undefined): ScheduleD
     date: `${values.year}-${values.month}-${values.day}`,
     time: `${values.hour}:${values.minute}`,
   }
+}
+
+/** 将 API 返回的 UTC 时间转换为定时任务表单使用的项目时区（Asia/Shanghai）。 */
+export function splitScheduleDateTime(iso: string | null | undefined): ScheduleDateTimeParts {
+  if (!iso) return { date: '', time: '' }
+  return formatScheduleDateTime(new Date(iso).getTime())
 }
 
 /** API 接收的是不带时区的本地 ISO；后端按 Asia/Shanghai 解释后保存为 UTC。 */

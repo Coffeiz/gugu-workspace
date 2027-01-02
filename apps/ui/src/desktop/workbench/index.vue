@@ -135,11 +135,11 @@ onMounted(async () => {
   margin-bottom: var(--space-md);
 }
 .dev-workspace-header h1 {
-  margin: 0 0 4px;
-  font-size: 24px;
-  font-weight: 650;
+  margin: 0 0 var(--space-xs);
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-semibold);
 }
-.core-status { color: var(--text-secondary); font-size: 13px; }
+.core-status { color: var(--text-secondary); font-size: var(--font-size-ui); }
 .dev-tool-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
@@ -156,11 +156,11 @@ onMounted(async () => {
   border-radius: var(--radius-md);
   background: var(--surface-card-solid);
 }
-.dev-tool h2 { margin: 0; font-size: 15px; font-weight: 650; }
+.dev-tool h2 { margin: 0; font-size: var(--font-size-lg); font-weight: var(--font-weight-semibold); }
 .dev-tool p {
   margin: 0;
   color: var(--text-secondary);
-  font-size: 13px;
+  font-size: var(--font-size-ui);
   line-height: 1.6;
   overflow-wrap: anywhere;
 }

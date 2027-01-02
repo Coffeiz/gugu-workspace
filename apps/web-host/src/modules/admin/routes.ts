@@ -31,10 +31,6 @@ import { registerLlmCapabilityOverrideRoute } from './llm-probe.js'
 import { registerLlmPresetMutationRoutes } from './llm-settings.js'
 import { createImagePresetStore } from '../agent/tools/image-presets.js'
 import { registerModelDirectoryRoutes } from './llm.js'
-import { registerAdminRecentMisreadRoute } from './perception.js'
-import { registerAdminPerceptionExportRoute } from './perception.js'
-import { registerAdminMisreadExportRoute } from './perception.js'
-import { registerAdminPerceptionStatsRoute } from './perception.js'
 import { registerAdminOpsSummaryRoute } from './runtime.js'
 import { registerEmbeddingProbeRoute } from './embedding-probe.js'
 import { registerAdminMediaProbePreviewRoute } from './llm-probe.js'
@@ -171,10 +167,6 @@ export function registerAdminRoutes(app: FastifyInstance, options: WebUiOptions)
     ...options.modelDirectory, requireAdmin: options.adminAuth.requireAdmin,
     imagePresets: options.adminConfig && createImagePresetStore(options.adminConfig.path, options.adminConfig.env),
   })
-  if (options.adminAuth && options.adminRecentMisread) registerAdminRecentMisreadRoute(app, { ...options.adminRecentMisread, requireAdmin: options.adminAuth.requireAdmin })
-  if (options.adminAuth && options.adminPerceptionExport) registerAdminPerceptionExportRoute(app, { ...options.adminPerceptionExport, requireAdmin: options.adminAuth.requireAdmin })
-  if (options.adminAuth && options.adminMisreadExport) registerAdminMisreadExportRoute(app, { ...options.adminMisreadExport, requireAdmin: options.adminAuth.requireAdmin })
-  if (options.adminAuth && options.adminPerceptionStats) registerAdminPerceptionStatsRoute(app, { ...options.adminPerceptionStats, requireAdmin: options.adminAuth.requireAdmin })
   if (options.adminAuth && options.adminOpsSummary) registerAdminOpsSummaryRoute(app, { ...options.adminOpsSummary, requireAdmin: options.adminAuth.requireAdmin })
   if (options.adminAuth && options.adminEmbeddingProbe) registerEmbeddingProbeRoute(app, { ...options.adminEmbeddingProbe, requireAdmin: options.adminAuth.requireAdmin })
   if (options.adminAuth && options.adminMediaProbePreview) registerAdminMediaProbePreviewRoute(app, { ...options.adminMediaProbePreview, requireAdmin: options.adminAuth.requireAdmin })

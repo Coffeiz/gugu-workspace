@@ -1,14 +1,14 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createToolRegistry } from '../../../src/agent/tools/registry.js'
-import type { ToolDefinition } from '../../../src/agent/tools/contracts.js'
+import { createToolRegistry } from '@gugu/agent/tools/registry'
+import type { ToolDefinition } from '@gugu/agent/tools/contracts'
 import type { SqlDataRuntime } from '../../../src/data/runtime.js'
-import { createTimeTool } from '../../../src/agent/tools/time/index.js'
-import { createUseSkillTool } from '../../../src/agent/tools/meta/index.js'
-import { createSkillRegistry } from '../../../src/agent/skills/registry.js'
-import { createClientTools } from '../../../src/agent/tools/clients/index.js'
-import { createListProjectsTool, createGetProjectTool } from '../../../src/agent/tools/projects/index.js'
-import { createProjectTool } from '../../../src/agent/tools/projects/index.js'
-import { createProjectMutationTools } from '../../../src/agent/tools/projects/index.js'
+import { createTimeTool } from '@gugu/agent/tools/time/index'
+import { createUseSkillTool } from '@gugu/agent/tools/meta/index'
+import { createSkillRegistry } from '@gugu/agent/skills/registry'
+import { createClientTools } from '../../../src/clients/agent-tools.js'
+import { createListProjectsTool, createGetProjectTool } from '../../../src/projects/agent-index.js'
+import { createProjectTool } from '../../../src/projects/agent-index.js'
+import { createProjectMutationTools } from '../../../src/projects/agent-index.js'
 
 const identity = { ownerId: 'owner-a', sessionId: 'session-a', runId: 'run-a' }
 function tool(name = 'example'): ToolDefinition {

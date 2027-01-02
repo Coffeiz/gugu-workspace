@@ -10,6 +10,8 @@ LoopScope 是 Gugu 的 AgentLoop 开发观测工具。它不参与业务决策�
 - 某个 Prompt、Memory、RAG、Schema 或历史包装来自哪里，改动后是否进入了本轮？
 - 一个问题是在 Agent 内部发生，还是在渠道、事件、数据库或外部 Provider 边界发生？
 
+用 [milestones.ts](../../packages/agent/src/harness/observation/milestones.ts) 的 `run.finalization_started`、`run.committed`、`run.published` 或 `run.publish_failed`、`notification.decided` 和 `notification.requested` 区分提交、发布与宿主请求。投递另查 `effects.claimed` 和 `effects.settled`。只记类型、版本、原因、年龄与重试计数。可听时间需要客户端测量。
+
 ## 一次工具调用的观测路径
 
 ```mermaid
@@ -326,7 +328,7 @@ Run 支持多选导出。导出保留原始 Span，并附加按 Round 组织的�
 
 ## 9. 现有实现与目录
 
-- [Core 观测端口](../../packages/core/src/agent/observation.ts)提供运行、模型与工具事件。Web Host 和桌面宿主选择是否装配观测接收方。
+- [Core 观测端口](../../packages/agent/src/observation.ts)提供运行、模型与工具事件。Web Host 和桌面宿主选择是否装配观测接收方。
 - [共享桥接包](../../packages/loopscope/)负责连接观测事件与 Collector。[Web Host 模块](../../apps/web-host/src/modules/loopscope/)处理开发入口的请求。
 - [LoopScope](../../loopscope/README.md)包含 TypeScript Collector、SQLite 存储和 Vue 前端，有独立的启动步骤。开发时按该文档核对 `LOOPSCOPE_ENABLED` 与 `LOOPSCOPE_ENDPOINT`。
 
@@ -398,4 +400,4 @@ Prefix Diff 相关回归至少覆盖：
 
 先查观测端口和运行侧采集位置。
 
-[`observation.ts`](../../packages/core/src/agent/observation.ts) → [`runner/observation.ts`](../../packages/core/src/agent/runner/observation.ts)
+[`observation.ts`](../../packages/agent/src/observation.ts) → [`harness/observation/lifecycle.ts`](../../packages/agent/src/harness/observation/lifecycle.ts)

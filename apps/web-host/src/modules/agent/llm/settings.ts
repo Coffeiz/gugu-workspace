@@ -1,6 +1,6 @@
-import { readAgentPromptSet } from '@gugu/core/agent/context/prompts'
+import { readAgentPromptSet } from '@gugu/agent/context/prompts'
 import { capabilitySnapshot } from '@gugu/model-gateway/providers'
-import type { RunIdentity } from '@gugu/core/agent'
+import type { RunIdentity } from '@gugu/agent/models'
 import { resolveHostEffectiveModelConfiguration } from './resolve.js'
 import { resolvePlatformModelSettings } from './platform.js'
 import { readConfiguredByokMasterKeys, decryptByokCredential } from '../../byok/crypto.js'

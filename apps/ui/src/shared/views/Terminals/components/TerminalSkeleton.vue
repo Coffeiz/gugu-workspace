@@ -9,15 +9,18 @@ const { t } = useI18n()
 <template>
   <div class="terminals-page terminal-skeleton" role="status" :aria-label="t('common.status.loading')">
     <div class="terminal-list terminal-panel glass-card" aria-hidden="true">
-      <div v-for="item in showContent ? 2 : 0" :key="item" class="terminal-skeleton-row">
+      <div v-if="showContent" class="mail-pane-toolbar terminal-list-head">
+        <SkeletonBlock style="--skeleton-width: 72px; --skeleton-height: 16px" />
         <SkeletonBlock class="terminal-skeleton-icon" />
-        <div class="terminal-skeleton-copy">
-          <SkeletonBlock style="--skeleton-width: 76%" />
-          <SkeletonBlock style="--skeleton-width: 50%; --skeleton-height: 8px" />
-        </div>
       </div>
-      <div v-if="showContent" class="terminal-skeleton-row terminal-skeleton-add">
-        <SkeletonBlock style="--skeleton-width: 76px" />
+      <div class="terminal-list-scroll">
+        <div v-for="item in showContent ? 2 : 0" :key="item" class="terminal-skeleton-row">
+          <SkeletonBlock class="terminal-skeleton-icon" />
+          <div class="terminal-skeleton-copy">
+            <SkeletonBlock style="--skeleton-width: 76%" />
+            <SkeletonBlock style="--skeleton-width: 50%; --skeleton-height: 8px" />
+          </div>
+        </div>
       </div>
     </div>
     <div class="terminal-main terminal-panel glass-card" aria-hidden="true">
@@ -55,7 +58,6 @@ const { t } = useI18n()
   border: 1px solid var(--content-divider);
   border-radius: var(--radius-xs);
 }
-.terminal-skeleton-add { justify-content: center; }
 .terminal-skeleton-icon { --skeleton-width: 28px; --skeleton-height: 28px; flex: none; }
 .terminal-skeleton-copy { flex: 1; }
 .terminal-skeleton-title { display: flex; align-items: center; gap: var(--space-sm); }

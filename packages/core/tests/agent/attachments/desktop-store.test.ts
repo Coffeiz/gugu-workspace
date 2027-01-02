@@ -1,20 +1,23 @@
+import { sweepViewedImages } from '../../../src/attachments/viewed-image-retention.js'
+import { createViewedImageCache } from '../../../src/attachments/viewed-image.js'
 import { initializeSchema } from '../../../../database/src/migrations/baseline/sqlite.js'
 import { logicalMigrations } from '../../../../database/src/migrations/catalog.js'
 import { migrateSqliteLogical } from '../../../../database/src/sqlite/logical-migrations.js'
-import { withVoiceHistory } from '../../../src/agent/attachments/current-turn.js'
+import { withVoiceHistory } from '@gugu/agent/attachments/current-turn'
 import SQLite from 'better-sqlite3'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { sql } from 'kysely'
 import { expect, it } from 'vitest'
 import { initializeSqlite, openSqliteRuntime } from '../../../src/data/sqlite.js'
-import { claimDesktopChatAttachments, createDesktopChatAttachmentStore } from '../../../src/agent/attachments/desktop-store.js'
+import { claimDesktopChatAttachments, createDesktopChatAttachmentStore } from '../../../src/attachments/desktop-store.js'
 import { renderOpenaiHistory } from '@gugu/model-gateway/providers/openai/history'
-import { restoreHistoryForRequest } from '../../../src/agent/context/history/ordering.js'
-import { createSqliteAgentSessionSource } from '../../../src/agent/context/sqlite-source.js'
-import { createSqliteAgentAdmission } from '../../../src/agent/run/sqlite-admission.js'
-import { createDesktopAgentSession, readDesktopAgentMessages } from '../../../src/agent/sessions/desktop.js'
+import { restoreHistoryForRequest } from '@gugu/agent/context/history/ordering'
+import { createSqliteAgentSessionSource } from '@gugu/agent-host/sqlite/source'
+import { createSqliteAgentAdmission } from '@gugu/agent-host/sqlite/admission'
+import { createDesktopAgentSession } from '../../../src/sessions/desktop.js'
+import { readDesktopAgentMessages } from '@gugu/agent-host/sessions/desktop'
 
 it('本机附件暂存后随消息原子认领、历史可重读且重复消息不会重复消费', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-desktop-attachment-'))
@@ -158,4 +161,72 @@ it('历史已包含语音正文时不重复拼接，引用语音保留来源', (
   expect(withVoiceHistory('user', '回答这条', undefined, [{ ...file, quoted: true }])).toEqual([
     { type: 'text', text: '回答这条' }, { type: 'text', text: '（引用消息的语音内容：）' + transcript },
   ])
+})
+
+it('查看图片缓存随运行绑定，重复查看复用且不混入用户发送的附件', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'gugu-view-image-'))
+  const path = join(root, 'core.db')
+  try {
+    await initializeSqlite(path)
+    const { runtime, ownerId } = await openSqliteRuntime(path)
+    try {
+      const session = await runtime.db.transaction().execute(tx => createDesktopAgentSession(tx, ownerId, '图片预览'))
+      const { identity } = await createSqliteAgentAdmission(runtime.db).prepare(ownerId, {
+        session_id: session.id, message: '查看图片', client_message_id: 'client:view', attachments: [], references: [],
+      })
+      const cache = createViewedImageCache(runtime.db, root, 'sqlite')
+      const image = { bytes: Buffer.from('synthetic'), width: 12, height: 6, mime: 'image/jpeg' }
+      const signal = new AbortController().signal
+      await expect(cache({ ...identity, sessionId: String(session.id + 1) }, image, signal)).rejects.toThrow()
+      const id = await cache(identity, image, signal)
+      expect(await cache(identity, image, signal)).toBe(id)
+      const store = createDesktopChatAttachmentStore(runtime.db)
+      const row = await store.download(ownerId, id)
+      expect(await readFile(join(root, row.storageKey))).toEqual(image.bytes)
+      await expect(store.download('ffffffff-ffff-4fff-8fff-ffffffffffff', id)).rejects.toMatchObject({ code: 'not_found' })
+      expect(JSON.stringify(await readDesktopAgentMessages(runtime.db, ownerId, session.id))).not.toContain(id)
+    } finally { await runtime.close() }
+  } finally { await rm(root, { recursive: true, force: true }) }
+})
+
+it('工具图片按访问顺序淘汰，满 30 天失效，只回收有标记的孤立文件', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'gugu-image-retention-'))
+  const path = join(root, 'core.db')
+  try {
+    await initializeSqlite(path)
+    const { runtime, ownerId } = await openSqliteRuntime(path)
+    try {
+      const { db } = runtime
+      const session = await db.transaction().execute(tx => createDesktopAgentSession(tx, ownerId, '预览回收'))
+      const { identity } = await createSqliteAgentAdmission(db).prepare(ownerId, {
+        session_id: session.id, message: '查看图片', client_message_id: 'client:preview', attachments: [], references: [],
+      })
+      const cache = createViewedImageCache(db, root, 'sqlite')
+      const save = (text: string) => cache(identity, { bytes: Buffer.from(text), width: 2, height: 3, mime: 'image/jpeg' }, new AbortController().signal)
+      const store = createDesktopChatAttachmentStore(db)
+      const first = await save('first'), second = await save('second')
+      const dir = join(root, '.chat_attachments')
+      // 仅扩展合成账面大小，避免在测试机写入数百 MB。
+      await sql`UPDATE chat_attachments SET size=268435456,attached_at=datetime('now','-1 day')`.execute(db)
+      await store.download(ownerId, first)
+      const third = await save('third')
+      await expect(readFile(join(dir, second))).rejects.toMatchObject({ code: 'ENOENT' })
+      expect(await readFile(join(dir, first), 'utf8')).toBe('first')
+      await sql`UPDATE chat_attachments SET created_at=datetime('now','-31 days') WHERE attach_id=${first}`.execute(db)
+      await expect(store.download(ownerId, first)).rejects.toMatchObject({ code: 'not_found' })
+      const ordinary = 'c'.repeat(32)
+      await store.stage(ownerId, { attachId: ordinary, name: '附件', ext: 'jpg', mime: 'image/jpeg', size: 6, voice: false })
+      await writeFile(join(dir, ordinary), 'upload')
+      await sql`UPDATE chat_attachments SET created_at=datetime('now','-40 days') WHERE attach_id=${ordinary}`.execute(db)
+      await sql`DELETE FROM chat_attachments WHERE attach_id=${third}`.execute(db)
+      await sweepViewedImages(db, root, 'sqlite')
+      await expect(readFile(join(dir, first))).rejects.toMatchObject({ code: 'ENOENT' })
+      expect(await readFile(join(dir, third), 'utf8')).toBe('third')
+      await utimes(join(dir, '.view-media-' + third), 1, 1)
+      await sweepViewedImages(db, root, 'sqlite')
+      await expect(readFile(join(dir, third))).rejects.toMatchObject({ code: 'ENOENT' })
+      expect(await readFile(join(dir, ordinary), 'utf8')).toBe('upload')
+      expect(await store.download(ownerId, ordinary, true)).toMatchObject({ size: 6 })
+    } finally { await runtime.close() }
+  } finally { await rm(root, { recursive: true, force: true }) }
 })

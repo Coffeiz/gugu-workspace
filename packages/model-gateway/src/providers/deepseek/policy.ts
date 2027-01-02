@@ -13,6 +13,11 @@ export const deepseekPolicy = createPolicy('deepseek', {
   supportedApiFormats: () => ['openai', 'responses', 'anthropic'],
   protocol: config => shared.protocol(config),
   baseUrl: config => shared.baseUrl(config, shared.protocol(config) === 'anthropic' ? 'https://api.deepseek.com/anthropic' : 'https://api.deepseek.com'),
+  allowCustomBaseUrl: () => false,
+  endpointPresets: () => [
+    { id: 'openai', label: '官方 API（OpenAI）', url: 'https://api.deepseek.com', protocols: ['openai', 'responses'] },
+    { id: 'anthropic', label: '官方 API（Anthropic）', url: 'https://api.deepseek.com/anthropic', protocols: ['anthropic'] },
+  ],
   explicitCache: () => false,
   reasoningCapabilities: deepseekReasoningCapabilities,
   parameters: (config, format): JsonObject => {

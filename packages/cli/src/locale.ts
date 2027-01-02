@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 const translations = {
+  "智能体": ["Agents", "エージェント"],
+  "创建会话需用 --yes 确认整批操作，附任务可能产生费用。": ["Use --yes to confirm the entire batch. Tasks may incur charges.", "一括作成は --yes で確認します。タスクには料金が発生する場合があります。"],
   "列出记录": ["List records", "レコードを一覧表示"],
   "新建记录": ["Create a record", "レコードを作成"],
   "修改指定记录": ["Update a record", "レコードを更新"],

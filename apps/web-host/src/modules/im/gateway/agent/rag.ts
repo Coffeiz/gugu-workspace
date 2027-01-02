@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto'
 import type { Pool } from 'pg'
 import { automaticRagSources, prepareAutomaticRagCorpus, createScopedRagSearch, createSqlMemoryScopeStateReader, createSqlRagPersistentIndexReader, prepareMemory,
-  type AuthorizedMemoryScope, type RagDocument, type RagSearchScope } from '@gugu/core/agent/rag'
-import type { ContextSourceSelection, HistoryIdentity, PersistedHistoryRow, RagContext } from '@gugu/core/agent'
+  type AuthorizedMemoryScope, type RagDocument, type RagSearchScope } from '@gugu/core/rag'
+import type { ContextSourceSelection, HistoryIdentity, PersistedHistoryRow, RagContext } from '@gugu/agent/models'
 import type { SqlDataRuntime } from '@gugu/core/data'
 import { type ImActor, type ImBotAccess } from '@gugu/core/im/access'
-import { imCanUseGroupOwnerMemory, imContextPolicy } from '@gugu/core/agent/scenes/im'
-import { agentDispatchSource, type AgentDispatchLease } from '../../../agent/run/dispatch.js'
+import { imCanUseGroupOwnerMemory, imContextPolicy } from '@gugu/agent/scenes/im/index'
+import { agentDispatchSource, type AgentDispatchLease } from '@gugu/agent-store/run/postgres/dispatch'
 import { createLocalAgentMemoryRagStore } from '../../../agent/rag/memory.js'
 import type { createPostgresImAccess } from '../inbound/access.js'
 

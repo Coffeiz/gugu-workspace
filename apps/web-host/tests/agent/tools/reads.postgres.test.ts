@@ -2,6 +2,7 @@ import { providerToolPayload } from '../../helpers/provider-tool-payload.js'
 import { calendarSync } from '../../../../../packages/database/src/migrations/0059_calendar_sync.js'
 import { applyAgentBaseMigration } from '@gugu/database/postgres/migrations/0001_initialize'
 import { scheduledTaskMode } from '@gugu/database/postgres/migrations/0022_scheduled_task_mode'
+import { createConfirmationGate, type ConfirmationIntent } from '@gugu/agent/tools/confirmation'
 import { createNoteLifecyclePort } from '@gugu/core/tools'
 import { createCanvasCreationPort, createCanvasEditPort } from '@gugu/core/tools'
 import { createAgentPlaceableSearch } from '@gugu/core/mind'
@@ -14,8 +15,10 @@ import { createAgentWorkspaceQueries, dataContext } from '@gugu/core'
 import { createKyselyAgentWorkspaceReader } from '@gugu/core/workspaces'
 import { createPostgresRuntime } from '@gugu/core/data'
 import type { SqlDataRuntime } from '@gugu/core/data'
-import { createCanonicalSourceLoader, stableJson } from '@gugu/core/agent'
-import type { CanonicalContextPorts, CanonicalRunContext, AgentRunnerPorts, RunCheckpoint, RunEvent } from '@gugu/core/agent'
+import { createCanonicalSourceLoader } from '@gugu/agent/context/prepare'
+import { stableJson } from '@gugu/agent/context/history/canonical-history'
+import type { CanonicalContextPorts, AgentRunnerPorts } from '@gugu/agent/ports'
+import type { CanonicalRunContext, RunCheckpoint, RunEvent } from '@gugu/agent/models'
 import { createDurableProjectMutationPort, createWorkspaceMutationPort } from '@gugu/core/tools'
 import { createAgentCalendarReader, createKyselyCalendarAgentReadPort } from '@gugu/core/calendar'
 import { mkdtemp, mkdir, rename, rm, writeFile, readFile } from 'node:fs/promises'
@@ -25,7 +28,7 @@ import { createPostgresProjectUpdateRuntime } from '../../../src/modules/project
 import { ProviderStreamSanitizer, stripThinking } from '@gugu/model-gateway/providers'
 import { createAgentMindReader, createSqlMindCanvasReader } from '@gugu/core/mind'
 import { tablesSql } from '@gugu/core/data'
-import { createAgentRuntime } from '@gugu/core/agent'
+import { createAgentRuntime } from '@gugu/agent/runtime'
 import { createAgentToolRegistry } from '../../../src/modules/agent/tools/registry.js'
 import { agentContextAccessScope } from '../../../src/modules/agent/llm/access.js'
 import { bindProviderSelection } from '../../../src/modules/agent/llm/bind.js'
@@ -44,6 +47,7 @@ type RuntimePorts = Omit<AgentRunnerPorts<CanonicalRunContext>, 'context' | 'exe
 async function runReadRound(core: SqlDataRuntime, ownerId: string, timezone: string, reject = false, custom?: {
   registry: ReturnType<typeof createAgentToolRegistry>
   names: string[]
+  confirm?: boolean
   calls: Array<{ id: string; name: string; input: unknown }>
 }) {
   const identity = { ownerId, sessionId: '1', runId: randomUUID() }
@@ -128,6 +132,12 @@ async function runReadRound(core: SqlDataRuntime, ownerId: string, timezone: str
   const events: RunEvent[] = []
   try {
     for await (const event of instance.harness.start(identity)) events.push(event)
+    if (custom?.confirm) {
+      assert.ok(events.some(event => event.type === 'interaction_required'))
+      for await (const event of instance.harness.resume(identity, {
+        interactionId: 'note-confirm', receiptId: 'note-approved', status: 'confirmed', value: null,
+      })) events.push(event)
+    }
     if (providerAssertion) throw providerAssertion
     assert.equal(requests, 2, JSON.stringify(events.at(-1)?.payload))
     assert.equal(events.at(-1)?.payload.status, 'completed', JSON.stringify(events.at(-1)?.payload))
@@ -171,9 +181,27 @@ test('独立Host runtime→真实registry→隔离PG只读工具→Provider续�
     assert.deepEqual((fixed.wireResults.get('clients') as Array<{ name: string }>).map(item => item.name), ['合成联系人甲'])
     const denied = await runReadRound(core, owner, 'Asia/Shanghai', true)
     assert.ok((denied.wireResults.get('clients') as { error: unknown }).error)
-    assert.ok((denied.wireResults.get('projects') as { error: unknown }).error)
+    const invalid = denied.wireResults.get('projects') as { error: string; issues: { allowed: string[] }[] }
+    assert.equal(invalid.error, 'tool_input_invalid')
+    assert.deepEqual(invalid.issues[0]!.allowed, ['pending', 'active', 'done'])
+    assert.ok(!JSON.stringify(invalid).includes('非法状态'))
     assert.equal(denied.events.filter(event => event.type === 'tool_done' && event.payload.status === 'error').length, 2)
     assert.deepEqual({ clients: (await pool.query('SELECT * FROM clients ORDER BY id')).rows, projects: (await pool.query('SELECT * FROM projects ORDER BY id')).rows }, before)
+    await core.transaction(dataContext(owner), async data => {
+      for (const name of ['项目丙', '项目丁']) await data.projects.create({ name })
+    })
+    const projected = await runReadRound(core, owner, 'UTC')
+    const message = (projected.continuationMessages as { tool_call_id?: string; content: string | { text: string }[] }[])
+      .find(entry => entry.tool_call_id === 'projects')!
+    const wire = typeof message.content === 'string' ? message.content : message.content[0]!.text
+    const [, label, header, ...lines] = wire.split('\n')
+    const records = projected.wireResults.get('projects') as Record<string, unknown>[]
+    assert.equal(label, '[items:3]')
+    assert.equal(lines.length, 3)
+    assert.deepEqual(header!.split('|').sort(), Object.keys(records[0]!).sort())
+    assert.deepEqual(lines, records.map(row => header!.split('|').map(key => String(row[key])).join('|')))
+    assert.ok(wire.includes('合成项目甲') && wire.includes('项目丙') && wire.includes('项目丁'))
+    assert.ok(!wire.includes('合成项目乙'))
   } finally {
     await core.close(); await pool.end()
     await admin.query(`DROP SCHEMA "${schema}" CASCADE`)
@@ -289,10 +317,10 @@ test('新增八工具经Host runtime和隔离PG续轮：阶段顺序修改、笔
     {id:'schema',name:'search_tools',input:{names:['note_search','note_get','add_stage','missing']}},
     {id:'search',name:'note_search',input:{query:'重构'}},{id:'note',name:'note_get',input:{node_id:1}},
   ]})
-  const discovery = reads.wireResults.get('schema') as { results: Array<{ name: string }>; rejected: string[]; schema_in_context: boolean }
+  const discovery = reads.wireResults.get('schema') as { results: Array<{ name: string; parameters: { type: string } }>; rejected: string[] }
   assert.deepEqual(discovery.results.map(tool => tool.name), ['note_search','note_get','add_stage'])
   assert.deepEqual(discovery.rejected, ['missing'])
-  assert.equal(discovery.schema_in_context, true)
+  assert.ok(discovery.results.every(item => item.parameters.type === 'object'))
   assert.match(JSON.stringify(reads.continuationMessages), /工具名：note_get/u)
   assert.deepEqual((reads.wireResults.get('search') as {matches:Array<{node_id:number;captured_at:string}>}).matches.map(row=>[row.node_id,row.captured_at]),[[1,'2026-11-15T00:00:00.000001+00:00']])
   const note=reads.wireResults.get('note') as {related:Array<{node:{node_id:number}}>;references:unknown[]}
@@ -382,7 +410,7 @@ test('工作区更新和画布列表经真实Host续轮与隔离PG，目录显�
   assert.equal(snapshot.pagination.total,2);assert.equal(snapshot.relation_audit[0]!.status,'incomplete')
   const search=result.wireResults.get('search-canvas') as {count:number;truncated:boolean;matches:Array<{node_id:number}>}
   assert.equal(search.count,2);assert.equal(search.truncated,true);assert.equal(search.matches[0]!.node_id,2)
-  assert.equal((result.wireResults.get('focus-canvas') as {focus_link:string}).focus_link,'gugu://focus-canvas/1/2')
+  assert.equal((result.wireResults.get('focus-canvas') as {node_id:number}).node_id,2)
   assert.equal(canvases.total,1);assert.equal(canvases.canvases[0]!.canvas_id,1)
   assert.equal(canvases.canvases[0]!.updated_at,'2026-11-15T00:00:00.000001+00:00')
   assert.deepEqual(canvases.canvases[0]!.view,{camera:{x:false},viewport:{width:800},last_viewed_at:null})
@@ -541,12 +569,29 @@ test('笔记删除/恢复/撤销经真实Host与PG续轮，owner/类型边界及
   const stamp='2026-11-15 00:00:00.123456+00'
   for(const [id,user,kind,origin,created] of [[1,owner,'note','user','2026-11-15 20:00:00+00'],[2,owner,'note','gugu','2026-11-15 01:00:00+00'],[3,owner,'note','gugu','2026-11-15 02:00:00+00'],[4,other,'note','gugu','2026-11-15 21:00:00+00'],[5,owner,'canvas_note','gugu','2026-11-15 22:00:00+00']] as const)
    await pool.query("INSERT INTO mind_nodes(id,user_id,kind,title,content_md,content_plain,origin,version,captured_at,created_at,updated_at) VALUES($1,$2,$3,'标题','# 正文','正文',$4,3,$5,$6,$5)",[id,user,kind,origin,stamp,created])
-  const options={core,noteLifecycle:createNoteLifecyclePort(core,async()=>{events++}),authorize:async(identity:{ownerId:string},name:string)=>allowed&&identity.ownerId===owner&&names.includes(name)}
+  let intent: ConfirmationIntent | null = null
+  const gate = createConfirmationGate({
+    now: () => 0,
+    authorize: async binding => binding.ownerId === owner ? 'note-test-epoch' : null,
+    async prepare(binding, targets) {
+      intent = { schemaVersion: 2, binding, intentId: 'note-intent', operationId: 'note-operation',
+        interactionId: 'note-confirm', purpose: 'action', action: 'note_delete', authorizationEpoch: 'note-test-epoch',
+        expiresAt: 60_000, targetsDigest: targets.targetsDigest, versionsDigest: targets.versionsDigest }
+      return intent
+    },
+    async inspect() { return intent },
+    async load() {
+      return intent && { intent, receipt: { schemaVersion: 2, binding: intent.binding,
+        intentId: intent.intentId, interactionId: intent.interactionId, receiptId: 'note-approved',
+        purpose: intent.purpose, action: intent.action, expiresAt: intent.expiresAt, status: 'approved' } }
+    },
+  }, { purpose: 'action', action: 'note_delete' })
+  const options={core,noteLifecycle:createNoteLifecyclePort(core,async()=>{events++},{gate,async claim(){return true}}),authorize:async(identity:{ownerId:string},name:string)=>allowed&&identity.ownerId===owner&&names.includes(name)}
   const registry=createAgentToolRegistry(options)
   const calls=[{id:'delete-note',name:'note_delete',input:{node_id:1}},{id:'restore-note',name:'note_restore',input:{node_id:1}},{id:'undo-note',name:'note_undo',input:{}}]
   // 同轮工具按既有计划并发；删除→恢复存在依赖，应由独立用户Run依次完成。
   const rounds=[]
-  for(const call of calls)rounds.push(await runReadRound(core,owner,'UTC',false,{registry,names,calls:[call]}))
+  for(const call of calls)rounds.push(await runReadRound(core,owner,'UTC',false,{registry,names,calls:[call],confirm:call.name==='note_delete'}))
   const result={identity:rounds[2]!.identity,wireResults:new Map(rounds.flatMap(round=>[...round.wireResults]))}
   assert.deepEqual(result.wireResults.get('delete-note'),{deleted_node_id:1,can_restore:true})
   assert.deepEqual(result.wireResults.get('undo-note'),{deleted_node_id:3,can_restore:true})

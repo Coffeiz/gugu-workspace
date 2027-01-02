@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { matchesImInteractionScope, readImReceivedInteraction, type ImConnectionIdentity } from '@gugu/gateway'
+import { submitImChoice, matchesImInteractionScope, readImReceivedInteraction, type ImConnectionIdentity } from '@gugu/gateway'
 import type { IpcHost } from '../../../../adapters/ipc/types.js'
 import type { createDesktopAgentModelService } from '../../../agent/model.js'
 
@@ -13,6 +13,7 @@ export function createDesktopImCallback(host: IpcHost, model: Pick<ReturnType<ty
     }) || !await authorize()) return { accepted: false }
     const target = await host.request<{ sessionId: number; runId: string } | null>('im.inbox.prompt', {
       action: 'lookup', platform: connection.platform, connectionId, promptId: action.promptId, messageId: action.messageId,
+      ...(typeof action.token === 'string' && action.token ? { token: action.token } : {}),
       ...(groupId ? { initiator: action.operator } : {}),
     })
     if (!target) return { accepted: false }
@@ -24,8 +25,13 @@ export function createDesktopImCallback(host: IpcHost, model: Pick<ReturnType<ty
     const { sessionId: id, runId } = target
     const modelId = await host.request<string | null>('agent.sessions.runModel', { id, runId })
     const config = await model.resolveRunModel(modelId ?? undefined)
-    if (!await authorize()) return { accepted: false }
-    const result = await host.request<{ awaitingText: boolean }>('agent.sessions.respond', { id, runId, eventId, promptId: action.promptId, token: action.token, model: config })
-    return { accepted: true, awaitingText: result?.awaitingText === true }
+    const outcome = await submitImChoice({ sessionId: id, promptId: action.promptId }, authorize, async () => {
+      const result = await host.request<{ runId: string; awaitingText: boolean; replayed?: boolean }>(
+        'agent.sessions.respond', { id, runId, eventId, promptId: action.promptId, token: action.token, model: config })
+      const valid = result?.runId === runId && typeof result.awaitingText === 'boolean'
+      return { session_id: id, prompt_id: action.promptId, duplicate: result?.replayed,
+        result: { status: !valid ? 'error' : result.awaitingText ? 'awaiting_text' : 'selected' } }
+    })
+    return { accepted: !!outcome?.accepted, awaitingText: !!outcome?.awaitingText && !outcome.replayed }
   }
 }

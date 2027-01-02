@@ -9,10 +9,12 @@ import { sql } from 'kysely'
 import { dataContext } from '@gugu/core'
 import { createKyselyProjectCreateRuntime } from '@gugu/core/project-create-data'
 import { databaseTime, initializeSqlite, openSqliteRuntime, projectRecord } from '@gugu/core/data'
-import { createConfirmationGate, createProjectDeleteTool, type ConfirmationIntent, type ProjectDeleteRuntime } from '@gugu/core/tools'
-import type { InteractionResolution } from '@gugu/core/agent'
+import { createConfirmationGate, type ConfirmationIntent } from '@gugu/agent/tools/confirmation'
+import { createProjectDeleteTool, type ProjectDeleteRuntime } from '@gugu/core/tools'
+import type { InteractionResolution } from '@gugu/agent/models'
 import { createAgentMindReader, createAgentPlaceableSearch, createSqlMindCanvasReader } from '@gugu/core/mind'
-import { createCanvasCreationPort, createClientDeletePort, createDurableProjectMutationPort, createWebLinkButtonDeliveryPort, createWorkspaceMutationPort } from '@gugu/core/tools'
+import { createCanvasCreationPort, createClientDeletePort, createDurableProjectMutationPort, createWorkspaceMutationPort } from '@gugu/core/tools'
+import { createWebLinkButtonDeliveryPort } from '@gugu/agent/tools/im/link-buttons'
 import type { ClientDeleteConfirmationPort } from '@gugu/core/tools'
 import { createWebAgentCanvasMutationPorts } from '../../../src/modules/agent/tools/canvas.js'
 import { createKyselyScheduledTaskReader, createScheduledTaskQueries } from '@gugu/core/tasks/list'
@@ -31,7 +33,7 @@ import { createWebAgentRagContextBuilder } from '../../../src/modules/agent/rag/
 import { createSqlRagPersistentIndexWriter } from '@gugu/core/host/memory'
 import { createGlobalSearchOperations } from '@gugu/search'
 import { createKyselySqliteGlobalSearchSources } from '@gugu/core/search/sqlite'
-import { buildRunRagContext } from '@gugu/core/agent'
+import { buildRunRagContext } from '@gugu/agent/context/assemble'
 import { recordForwardUndoOperation } from '@gugu/core/host/storage'
 
 test('Web RAG 组合端口经真实注册器同时接通 conversation 与 owner memory 搜索', async () => {
@@ -315,7 +317,7 @@ test('Web RAG Run 配置只公开只读工具并在每次授权时复验 Postgre
   assert.equal(await authorization.authorize(identity, 'search_tools', signal), true)
   assert.equal(await authorization.authorize(identity, 'list_scheduled_tasks', signal), false)
   assert.equal(await authorization.authorize(identity, 'restore_item', signal), false)
-  assert.equal(await authorization.authorize(identity, 'session_read', signal), false)
+  assert.equal(await authorization.authorize(identity, 'agent_read', signal), false)
   assert.equal(await authorization.authorize(identity, 'get_current_time', signal), false)
   assert.equal(await authorization.authorize(identity, 'list_events', signal), false)
   assert.equal(await authorization.authorize(identity, 'get_upcoming', signal), false)
@@ -331,9 +333,9 @@ test('Web RAG Run 配置只公开只读工具并在每次授权时复验 Postgre
   const conversationRead = createWebAgentRagRunAuthorization({ async query() {
     return { rowCount: isActive ? 1 : 0, rows: [] }
   } } as never, lease, { enabledSessions: true })
-  assert.ok((await conversationRead.configuration(identity, signal)).toolNames.includes('session_read'))
-  assert.equal(await conversationRead.authorize(identity, 'session_read', signal), true)
-  assert.equal(await conversationRead.authorize({ ...identity, ownerId: 'other-owner' }, 'session_read', signal), false)
+  assert.ok((await conversationRead.configuration(identity, signal)).toolNames.includes('agent_read'))
+  assert.equal(await conversationRead.authorize(identity, 'agent_read', signal), true)
+  assert.equal(await conversationRead.authorize({ ...identity, ownerId: 'other-owner' }, 'agent_read', signal), false)
   assert.equal(configuration.source, 'web')
   assert.equal(await authorization.authorize(identity, 'session_search', signal), true)
   assert.equal(await authorization.authorize(identity, 'delete_project', signal), false)
@@ -722,7 +724,7 @@ test('生产 RAG 组合仅在 Host 提供可信端口时发现并分派历史、
       ).agent(candidate.ownerId, signal) },
     })
     const configuration = await withHistory.configuration(identity, new AbortController().signal)
-    assert.ok(configuration.toolNames.includes('session_read'))
+    assert.ok(configuration.toolNames.includes('agent_read'))
     assert.ok(configuration.toolNames.includes('get_current_time'))
     assert.ok(configuration.toolNames.includes('list_contacts'))
     assert.ok(configuration.toolNames.includes('list_projects'))
@@ -738,7 +740,7 @@ test('生产 RAG 组合仅在 Host 提供可信端口时发现并分派历史、
     assert.ok(configuration.toolNames.includes('get_project'))
     assert.ok(configuration.toolNames.includes('list_scheduled_tasks'))
     const definitions = await withHistory.toolRegistry.capabilities(identity)
-    assert.ok(definitions.some(tool => tool.name === 'session_read'))
+    assert.ok(definitions.some(tool => tool.name === 'agent_read'))
     assert.ok(definitions.some(tool => tool.name === 'get_current_time'))
     assert.ok(definitions.some(tool => tool.name === 'list_contacts'))
     assert.ok(definitions.some(tool => tool.name === 'list_projects'))
@@ -770,7 +772,7 @@ test('生产 RAG 组合仅在 Host 提供可信端口时发现并分派历史、
     leaseActive = true
     assert.ok(definitions.some(tool => tool.name === 'get_project'))
     assert.ok(definitions.some(tool => tool.name === 'list_scheduled_tasks'))
-    const result = await withHistory.toolRegistry.tools.dispatch({ id: 'read', name: 'session_read', input: { session_id: 71 } }, {
+    const result = await withHistory.toolRegistry.tools.dispatch({ id: 'read', name: 'agent_read', input: { session_id: 71 } }, {
       identity, roundId: '1', signal: new AbortController().signal, resolution: null,
       execute: async () => { throw new Error('历史读取不能调用执行后端') },
     })
@@ -909,6 +911,19 @@ test('Web Run 将 owner-scoped 画布、可放置节点和笔记读取经 lease 
       assert.deepEqual(values, [identity.ownerId, identity.sessionId, identity.runId, lease.token, lease.fence])
       return { rowCount: active ? 1 : 0, rows: [] }
     } }
+    let inputDigest: string | null = null
+    let targetSnapshot: unknown
+    const gate = {
+      async prepare(toolCall: unknown, _scope: unknown, digest: string, targets: unknown) {
+        inputDigest = digest; targetSnapshot = structuredClone(targets)
+        return { ok: true as const, value: { id: 'delete-note-confirmation', kind: 'confirmation' as const, toolCall } }
+      },
+      async verify(_toolCall: unknown, _scope: unknown, digest: string, targets: unknown) {
+        return inputDigest === digest && JSON.stringify(targetSnapshot) === JSON.stringify(targets)
+          ? { ok: true as const, value: { intentId: 'note-delete-intent', operationId: 'note-delete-operation' } }
+          : { ok: false as const, code: 'confirmation_rejected' as const }
+      },
+    } as unknown as ClientDeleteConfirmationPort['gate']
     const ports = createAuthorizedWebAgentProductionRagRunPorts({
       core: runtime, pool: pool as never, storageRoot: join(directory, 'storage'), lease,
       selection: { contextPolicy: { loadOwnerContext: true, memoryEnabled: true }, contextScopeKey: lease.input.accessVersion, modelIdentity: 'synthetic-model' },
@@ -916,7 +931,7 @@ test('Web Run 将 owner-scoped 画布、可放置节点和笔记读取经 lease 
       canvases: createSqlMindCanvasReader(runtime.db, 'sqlite'), canvasPlaceableSearch: createAgentPlaceableSearch(runtime.db, 'sqlite', async owner =>
         owner === identity.ownerId ? [{ id: 'personal/安全报告.md', label: '安全报告' }] : []),
       canvasCreation: createCanvasCreationPort(runtime, async () => { publications++ }),
-      ...createWebAgentCanvasMutationPorts({ core: runtime, publish: async () => { publications++ }, publishNote: async () => { publications++ },
+      ...createWebAgentCanvasMutationPorts({ core: runtime, noteDeleteConfirmation: { gate, async claim() { return true } }, publish: async () => { publications++ }, publishNote: async () => { publications++ },
         resolveFileReference: async (owner, id) => owner === ownerId && id === 'personal/安全报告.md' ? { label: '安全报告' } : null,
       }),
       notes: createAgentMindReader(runtime.db, 'sqlite'),
@@ -934,7 +949,7 @@ test('Web Run 将 owner-scoped 画布、可放置节点和笔记读取经 lease 
     assert.deepEqual((canvases as { value: { total: number; canvases: unknown[] } }).value.total, 1)
     const focus = await ports.toolRegistry.tools.dispatch({ id: 'canvas-focus', name: 'canvas_focus_node', input: { canvas_id: 1, item_id: 21 } }, scope)
     assert.ok(focus.kind === 'completed' && focus.successful, JSON.stringify(focus))
-    assert.match(JSON.stringify(focus), /gugu:\/\/focus-canvas\/1\/11/u)
+    assert.deepEqual(focus.value, { canvas_id: 1, item_id: 21, node_id: 11, title: '安全画布节点' })
     const foreignFocus = await ports.toolRegistry.tools.dispatch({ id: 'foreign-focus', name: 'canvas_focus_node', input: { canvas_id: 2, item_id: 23 } }, scope)
     assert.equal(foreignFocus.kind === 'completed' && foreignFocus.successful, false)
     const placeable = await ports.toolRegistry.tools.dispatch({ id: 'placeable', name: 'canvas_search_placeable', input: { query: '安全', types: ['file'], canvas_id: 1 } }, scope)
@@ -990,7 +1005,10 @@ test('Web Run 将 owner-scoped 画布、可放置节点和笔记读取经 lease 
     const foreignMutation = await ports.toolRegistry.tools.dispatch({ id: 'foreign-canvas-mutation', name: 'canvas_update_node', input: { canvas_id: 2, item_id: 23, x: 90, y: 90 } }, scope)
     assert.equal(foreignMutation.kind === 'completed' && foreignMutation.successful, false)
     assert.equal(await runtime.db.selectFrom('mind_canvas_items').select('x').where('id', '=', 23).executeTakeFirstOrThrow().then(row => Number(row.x)), 0)
-    const noteDeleted = await ports.toolRegistry.tools.dispatch({ id: 'note-delete', name: 'note_delete', input: { node_id: 13 } }, scope)
+    const deleteCall = { id: 'note-delete', name: 'note_delete', input: { node_id: 13 } }
+    assert.equal((await ports.toolRegistry.tools.dispatch(deleteCall, scope)).kind, 'waiting')
+    const noteDeleted = await ports.toolRegistry.tools.dispatch(deleteCall, { ...scope,
+      resolution: { interactionId: 'delete-note-confirmation', receiptId: 'trusted-note-receipt', status: 'confirmed', value: {} } })
     assert.ok(noteDeleted.kind === 'completed' && noteDeleted.successful && noteDeleted.mutated, JSON.stringify(noteDeleted))
     const noteRestored = await ports.toolRegistry.tools.dispatch({ id: 'note-restore', name: 'note_restore', input: { node_id: 13 } }, scope)
     assert.ok(noteRestored.kind === 'completed' && noteRestored.successful && noteRestored.mutated, JSON.stringify(noteRestored))
@@ -1044,7 +1062,7 @@ test('生产 RAG 端口将 memory 检索绑定到当前 Web lease、已配置工
     } }
     const preparation = { async configuration(input: typeof identity) {
       assert.deepEqual(input, identity)
-      return { identity: { ownerId, subject: { kind: 'session' as const, id: identity.sessionId }, workspaceId: null }, source: 'web', toolNames: ['search_memory', 'session_search', 'session_read'] }
+      return { identity: { ownerId, subject: { kind: 'session' as const, id: identity.sessionId }, workspaceId: null }, source: 'web', toolNames: ['search_memory', 'session_search', 'agent_read'] }
     } }
     const leaseBoundPorts = createWebAgentProductionRagToolPorts({
       core: runtime,
@@ -1068,7 +1086,7 @@ test('生产 RAG 端口将 memory 检索绑定到当前 Web lease、已配置工
         signal.throwIfAborted()
         assert.equal(candidate.ownerId, ownerId)
         assert.equal(sessionId, 71)
-        assert.equal(limit, 20)
+        assert.equal(limit, 5)
         return { session_id: 71, title: '目标对话', source: 'web', execution_phase: 'idle', has_more: false, messages: [{ message_id: 1, seq: 1, created_at: '', role: 'user', content: '合成历史正文' }] }
       } },
       embedding: {
@@ -1087,7 +1105,7 @@ test('生产 RAG 端口将 memory 检索绑定到当前 Web lease、已配置工
           } }
         },
       },
-      authorize: async (input, name) => input.ownerId === ownerId && ['search_memory', 'session_search', 'session_read'].includes(name) })
+      authorize: async (input, name) => input.ownerId === ownerId && ['search_memory', 'session_search', 'agent_read'].includes(name) })
 
     const webRunTools = createWebAgentToolPorts(lease, registry, {
       configuration: preparation.configuration,
@@ -1106,9 +1124,9 @@ test('生产 RAG 端口将 memory 检索绑定到当前 Web lease、已配置工
       execute: async () => { throw new Error('memory 查询不得调用执行后端') } }
     const discovered = await webRunTools.preparation.discover({
       identity: { ownerId, subject: { kind: 'session', id: identity.sessionId }, workspaceId: null },
-      toolNames: ['session_search', 'search_memory', 'session_read', 'read_knowledge'],
+      toolNames: ['session_search', 'search_memory', 'agent_read', 'read_knowledge'],
     }, scope.signal)
-    assert.deepEqual(discovered.map(tool => tool.name).sort(), ['search_memory', 'session_read', 'session_search'])
+    assert.deepEqual(discovered.map(tool => tool.name).sort(), ['agent_read', 'search_memory', 'session_search'])
     const composed = createMcpAgentToolPorts({
       base: registry,
       async directory(owner) {
@@ -1145,7 +1163,7 @@ test('生产 RAG 端口将 memory 检索绑定到当前 Web lease、已配置工
     const conversationResult = await webRunTools.tools.dispatch({ id: 'conversation-run', name: 'session_search', input: { query: '会话召回' } }, scope)
     assert.ok(conversationResult.kind === 'completed' && conversationResult.successful, JSON.stringify(conversationResult))
     assert.match(JSON.stringify(conversationResult), /生产注册器会话召回/u)
-    const historyResult = await webRunTools.tools.dispatch({ id: 'history-run', name: 'session_read', input: { session_id: 71 } }, scope)
+    const historyResult = await webRunTools.tools.dispatch({ id: 'history-run', name: 'agent_read', input: { session_id: 71 } }, scope)
     assert.ok(historyResult.kind === 'completed' && historyResult.successful, JSON.stringify(historyResult))
     assert.match(JSON.stringify(historyResult), /合成历史正文/u)
     const mcpResult = await composed.tools.dispatch({ id: 'mcp-run', name: 'mcp_lookup', input: { query: '杭州' } }, scope)
@@ -1277,7 +1295,7 @@ test('Web 自动 RAG 从正式索引召回 owner 内容并排除历史已注入�
     assert.equal(expiredLeaseResult.injected, false)
     assert.equal(expiredLeaseResult.reason, 'no_eligible_scope')
 
-    const block = (first.tail[0]!.content as import('@gugu/core/agent').Json[])[0]!
+    const block = (first.tail[0]!.content as import('@gugu/agent/models').Json[])[0]!
     const second = await buildRunRagContext({ ...input, history: [{
       ownerId, sessionId: identity.sessionId, id: '3', messageSeq: 3, role: 'user', content: [],
       contentJson: [block],
@@ -1501,7 +1519,7 @@ test('Web Run 仅公布已装配的新工具并在配置与执行授权中复验
     enabled: () => false,
   }
   const selected = ['call_tool', 'create_skill', 'update_skill', 'delete_skill', 'note_create', 'note_update', 'open_item',
-    'delete_scheduled_task', 'manage_mcp_servers', 'web_search', 'similar_image_search', 'deep_research', 'synthetic_owner_tool']
+    'delete_scheduled_task', 'manage_mcp_servers', 'web_search', 'image_search', 'deep_research', 'synthetic_owner_tool']
   const onlySelected = (names: readonly string[]) => selected.filter(name => names.includes(name))
   const signal = new AbortController().signal
   const missing = createAuthorizedWebAgentProductionRagRunPorts(options)
@@ -1515,7 +1533,7 @@ test('Web Run 仅公布已装配的新工具并在配置与执行授权中复验
   const equipped = createAuthorizedWebAgentProductionRagRunPorts({
     ...options, callTool: true, noteWrites: {} as never, skillManagement: [tool('create_skill'), tool('update_skill')],
     enabledFilePresent: true, presentFile: { async resolve() { return { file: { referenceId: 'personal/preview.pdf', name: 'preview', ext: 'pdf', surface: 'browser' } } } },
-    webSearch: tool('web_search'), similarImageSearch: tool('similar_image_search'), deepResearch: tool('deep_research'),
+    webSearch: tool('web_search'), imageSearch: tool('image_search'), deepResearch: tool('deep_research'),
     mcpManagement: tool('manage_mcp_servers'), skillDelete: tool('delete_skill'),
     scheduledTaskDelete: tool('delete_scheduled_task'),
     imageGeneration: tool('synthetic_owner_tool'),
@@ -1529,7 +1547,7 @@ test('Web Run 仅公布已装配的新工具并在配置与执行授权中复验
   assert.deepEqual(newTool.kind === 'completed' ? newTool.value : null, { name: 'synthetic_owner_tool' })
   const presented = await equipped.toolRegistry.tools.dispatch({ id: 'present', name: 'open_item', input: { kind: 'file', item: '/personal/preview.pdf' } }, scope)
   assert.deepEqual(presented.kind === 'completed' ? presented.value : null, {
-    ok: true, open_in_browser: true, message: '点击链接打开《preview.pdf》。', link: 'gugu://open-object/file/personal/preview.pdf', name: 'preview', ext: 'pdf',
+    ok: true, open_in_browser: true, message: '已定位《preview.pdf》。', kind: 'file', referenceId: 'personal/preview.pdf', name: 'preview', ext: 'pdf',
   })
   active = false
   const denied = await equipped.toolRegistry.tools.dispatch(call, scope)

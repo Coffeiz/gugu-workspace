@@ -9,6 +9,8 @@ import { openPlatformPreviewKey } from '@/stores/preview'
 import { projectAccessKey } from '@/api/projects'
 import { webProjectAccess } from '@web/projects/access'
 import { filesApi, pathFilesApi } from '@/services/api'
+import { chatCalendarEventsKey } from '@/components/common/chat/messages/chatPresentationAccess'
+import { routerKey, type Router } from 'vue-router'
 import { createApp } from 'vue'
 import { locateSessionMessageKey, openProjectReferenceKey, useMindRefActions } from '@/composables/mind/useMindRefActions'
 import { showAppNotice } from '@/composables/core/useAppToast'
@@ -34,6 +36,20 @@ describe('useMindRefActions', () => {
     app = createApp({}).use(pinia).provide(projectAccessKey, webProjectAccess)
     setActivePinia(pinia)
     vi.clearAllMocks()
+  })
+
+  it('桌面日程引用合并并发读取，点击定位本机日历，断连不误判删除', async () => {
+    const calendar = vi.fn(async () => [{ id: 20, title: '示例', date: '2026-01-01' }])
+    const push = vi.fn()
+    app.provide(chatCalendarEventsKey, calendar).provide(routerKey, { push } as unknown as Router)
+    const { resolveMindRef, openMindRef } = app.runWithContext(useMindRefActions)
+    expect(await Promise.all([20, 21].map(id => resolveMindRef('event', id)))).toEqual(['available', 'missing'])
+    expect(calendar).toHaveBeenCalledOnce()
+    calendar.mockRejectedValueOnce(new Error())
+    expect(await resolveMindRef('event', 20)).toBe('unknown')
+    expect(await openMindRef('event', '20')).toBe(true)
+    expect(push).toHaveBeenCalledWith('/calendar')
+    expect(useUiStore().pendingCalendarEvent).toEqual({ id: 20 })
   })
 
   it('旧数字文件引用标记为失效，点击时不查询旧接口', async () => {

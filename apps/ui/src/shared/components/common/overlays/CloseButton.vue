@@ -6,8 +6,8 @@
       'app-close-button--compact': compact,
     }"
     type="button"
-    :title="title ?? t('common.actions.close')"
-    :aria-label="title ?? t('common.actions.close')"
+    :title="title ?? i18n.global.t('common.actions.close')"
+    :aria-label="title ?? i18n.global.t('common.actions.close')"
     @click="$emit('click', $event)"
   >
     <Icon name="action.close" :size="compact ? 12 : 14" />
@@ -15,13 +15,12 @@
 </template>
 
 <script setup lang="ts">
-import { useI18n } from 'vue-i18n'
+import { i18n } from '@/i18n'
 import Icon from '@/components/common/icons/Icon.vue'
 withDefaults(defineProps<{ title?: string; cardCorner?: boolean; compact?: boolean }>(), {
   cardCorner: false,
   compact: false,
 })
-const { t } = useI18n()
 defineEmits<{ (event: 'click', value: MouseEvent): void }>()
 </script>
 

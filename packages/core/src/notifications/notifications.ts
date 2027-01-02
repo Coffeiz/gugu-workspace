@@ -98,11 +98,16 @@ export function createKyselyNotificationOperations<DB>(db: Kysely<DB>, backend: 
           ON CONFLICT(user_id,notification_id) DO NOTHING RETURNING id`.execute(db)
       return result.rows.length
     },
-    async clear(rawOwner: string, registered: Date | string, id?: number) {
+    async clear(rawOwner: string, registered: Date | string, id?: number, source?: 'system' | 'scheduled_task') {
       const v = viewer(rawOwner, registered)
+      const scopeFilter = id !== undefined
+        ? sql`AND n.id=${id}`
+        : source === 'scheduled_task'
+          ? sql`AND n.created_by='scheduled_task'`
+          : sql`AND n.created_by<>'scheduled_task'`
       const result = await sql`INSERT INTO notification_dismissals(user_id,notification_id,dismissed_at)
         SELECT ${v.storedOwner},n.id,${now()} FROM site_notifications n WHERE (n.target='all' OR n.target=${v.owner}) AND n.created_at>=${v.registered} AND n.persist=TRUE
-          AND n.created_by<>'scheduled_task' ${id === undefined ? sql`` : sql`AND n.id=${id}`}
+          ${scopeFilter}
         ON CONFLICT(user_id,notification_id) DO NOTHING RETURNING id`.execute(db)
       return result.rows.length
     },

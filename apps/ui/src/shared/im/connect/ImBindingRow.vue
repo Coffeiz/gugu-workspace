@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ActionButton from '@/components/common/controls/ActionButton.vue'
 import type { PropType } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ImBindingCode from './ImBindingCode.vue'
@@ -20,8 +21,8 @@ const { t } = useI18n()
       <span class="pm-field-hint">{{ t(telegram ? 'profileImUi.telegramBindingHint' : 'profileImUi.qqBindingHint') }}</span>
     </div>
     <div class="pm-binding-code">
-      <button v-if="!bound && (!binding || binding.expiresIn <= 0)" type="button" class="pm-style-chip"
-        :disabled="busy" @click="emit('generate')">{{ t(busy ? 'profileImUi.generating' : 'profileImUi.generateCode') }}</button>
+      <ActionButton fit size="sm" variant="secondary" v-if="!bound && (!binding || binding.expiresIn <= 0)" type="button"
+        :disabled="busy" @click="emit('generate')">{{ t(busy ? 'profileImUi.generating' : 'profileImUi.generateCode') }}</ActionButton>
       <ImBindingCode v-if="binding && binding.expiresIn > 0" :binding="binding" :telegram="telegram" @copy-failed="emit('copyFailed')" />
       <span v-else-if="bound" class="pm-field-hint">{{ t('profileImUi.bound') }}</span>
       <span v-else-if="binding" class="pm-field-hint">{{ t('profileImUi.codeExpired') }}</span>

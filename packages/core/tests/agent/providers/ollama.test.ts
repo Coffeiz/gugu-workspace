@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { CanonicalMessage, ProviderEvent, Usage } from '../../../src/agent/models.js'
+import type { CanonicalMessage, ProviderEvent, Usage } from '@gugu/agent/models'
 import type { JsonObject } from '@gugu/model-gateway/providers/contracts'
 import { providerSelection } from '@gugu/model-gateway/providers/registry'
 import { ollamaDriver, projectOllamaHistory } from '@gugu/model-gateway/providers/ollama/driver'

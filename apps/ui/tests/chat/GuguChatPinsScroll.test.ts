@@ -1,22 +1,29 @@
 // @vitest-environment jsdom
 import { createApp, h, nextTick, ref } from 'vue'
 import { expect, it, vi } from 'vitest'
-import { backgroundRequest } from '@/components/common/gugu-chat/messages/tools/background'
-import GuguChatWindow from '@/components/common/gugu-chat/window/GuguChatWindow.vue'
+import { createPinia } from 'pinia'
+import { mindAccessKey } from '@/services/mindAccess'
+import { webMindAccess } from '@web/mind/access'
+import { projectAccessKey } from '@/api/projects'
+import { webProjectAccess } from '@web/projects/access'
+import { runtime } from '@/interaction/runtime'
+import { provideRuntime } from '@/interaction/runtime/vue'
+import { backgroundRequest } from '@/components/common/chat/messages/tools/background'
+import GuguChatWindow from '@/components/common/chat/window/GuguChatWindow.vue'
 import type { SessionPin } from '@gugu/core/agent-sessions'
 
 vi.mock('vue-i18n', async (original) => ({
   ...await original<typeof import('vue-i18n')>(),
   useI18n: () => ({ t: (key: string) => key }),
 }))
-vi.mock('@/components/common/gugu-chat/composer/GuguChatComposer.vue', () => ({ default: { render: () => null } }))
-vi.mock('@/components/common/gugu-chat/messages/GuguChatMessageList.vue', () => ({ default: { render: () => null } }))
+vi.mock('@/components/common/chat/messages/ChatMessageList.vue', () => ({ default: { render: () => null } }))
 vi.mock('@/components/common/content/MarkdownView.vue', () => ({ default: { render: () => null } }))
 
 it('置顶和后台任务入口常驻，切换面板时恢复置顶滚动位置', async () => {
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} unobserve() {} })
   const host = document.createElement('div')
   document.body.appendChild(host)
+  const embedded = ref(false)
   const position = ref(0)
   const date = '2026-01-01T00:00:00Z'
   const item: SessionPin = {
@@ -26,11 +33,12 @@ it('置顶和后台任务入口常驻，切换面板时恢复置顶滚动位置'
   const noop = () => {}
   const pinAccess = async () => ({ items: [item] })
   const app = createApp({
+    setup() { provideRuntime(runtime) },
     render: () => h(GuguChatWindow, {
-      sessionId: 1, windowStyle: {}, ownerZ: 1, expanded: false, resizing: false, streaming: false,
+      sessionId: 1, windowStyle: {}, ownerZ: 1, expanded: false, embedded: embedded.value, resizing: false, streaming: false,
       currentSessionTitle: '测试', currentSessionWorkspaceName: null, currentSessionGoalActive: false,
       currentSessionGoalStatus: null,
-      automaticModeEnabled: false, automaticModeAvailable: false, automaticModeSaving: false,
+      automaticModeEnabled: false, automaticModeAvailable: true, automaticModeSaving: false,
       interactionAnswerMode: 'composer', isChatDragging: false, presenceKind: 'offline', presenceText: '', presenceTitle: '',
       pinAccess, pinScrollTop: position.value,
       'onUpdate:pinScrollTop': (value: number) => { position.value = value },
@@ -47,6 +55,9 @@ it('置顶和后台任务入口常驻，切换面板时恢复置顶滚动位置'
       onDragEnter: noop, onDragOver: noop, onDragLeave: noop, onDrop: noop,
     }),
   })
+  app.use(createPinia())
+  app.provide(mindAccessKey, webMindAccess)
+  app.provide(projectAccessKey, webProjectAccess)
   app.provide(backgroundRequest, async () => ({ items: [
     { task_id: 'bg_test', status: 'running', description: '合成任务', elapsed_ms: 0 },
   ] }))
@@ -54,6 +65,7 @@ it('置顶和后台任务入口常驻，切换面板时恢复置顶滚动位置'
   try {
     const button = (label: string) => host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)
     await vi.waitFor(() => expect(button('chatUi.pins')).not.toBeNull())
+    expect(button('viewerUi.findInChat')).toBeNull()
     const toggle = button('chatUi.pins')!
     toggle.click()
     await nextTick()
@@ -77,6 +89,11 @@ it('置顶和后台任务入口常驻，切换面板时恢复置顶滚动位置'
     await nextTick()
     expect(toggle.getAttribute('aria-expanded')).toBe('true')
     expect(button('bg.title')).toBe(tasks)
+    const approval = () => button('chat.automaticMode')?.textContent
+    expect(approval()).toBe('')
+    embedded.value = true
+    await nextTick()
+    expect(approval()).toContain('chatComposer.confirm')
     expect(tasks!.getAttribute('aria-expanded')).toBe('false')
   } finally {
     app.unmount()

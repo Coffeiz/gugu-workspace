@@ -187,7 +187,8 @@ export async function createDesktopWorkspaces(root: string, filesRoot: string, h
     const directory = join(root, uid)
     if (!(await info(directory))?.isDirectory()) throw new Error('账号工作区目录无效')
     const database = join(directory, 'core.db')
-    const paths = [database, database + '-wal', database + '-shm', database + '-journal']
+    const paths = [database, join(directory, 'external-agents.db')].flatMap(file =>
+      [file, file + '-wal', file + '-shm', file + '-journal'])
     const entries = await Promise.all(paths.map(info))
     if (entries.some(entry => entry && !entry.isFile())) throw new Error('账号数据库文件路径无效')
     if (entries[0] && inspectLegacy(database).owner !== uid) throw new Error('账号数据库归属不匹配')

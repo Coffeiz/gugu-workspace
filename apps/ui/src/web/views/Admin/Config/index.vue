@@ -1,5 +1,5 @@
 <template>
-  <div class="config-page">
+  <div class="config-page settings-controls">
 
     <!-- 页面标题栏 -->
     <div class="page-header">
@@ -370,8 +370,8 @@ async function testSmtp() {
 
 /* ── 页面标题 ── */
 .saved-badge {
-  display: flex; align-items: center; gap: 5px;
-  font-size: 12px; font-weight: 600; color: #5ab899;
+  display: flex; align-items: center; gap: var(--space-xs);
+  font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); color: #5ab899;
   background: rgba(90,184,153,0.1); border: 1px solid rgba(90,184,153,0.2);
   padding: 5px var(--space-md); border-radius: 20px; white-space: nowrap;
 }
@@ -382,14 +382,14 @@ async function testSmtp() {
   background: rgba(255,255,255,0.05);
   backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px);
   border: 1px solid rgba(255,255,255,0.09); border-radius: 16px;
-  padding: 22px var(--space-xl);
+  padding: var(--space-lg) var(--space-xl);
   box-shadow: 0 4px 24px rgba(0,0,0,0.25), inset 0 1px 0 rgba(255,255,255,0.06);
   transition: border-color 0.2s;
 }
 .config-card:hover { border-color: rgba(255,255,255,0.13); }
 
 .card-head,
-#sec-storage :deep(.card-head) { display: flex; align-items: center; gap: 13px; margin-bottom: calc(var(--space-lg) + var(--space-xs)); }
+#sec-storage :deep(.card-head) { display: flex; align-items: center; gap: var(--space-md); margin-bottom: calc(var(--space-lg) + var(--space-xs)); }
 .card-icon,
 #sec-storage :deep(.card-icon) {
   width: 38px; height: 38px; border-radius: 11px; background: var(--ic);
@@ -400,33 +400,18 @@ async function testSmtp() {
 .card-title-block,
 #sec-storage :deep(.card-title-block) { flex: 1; }
 .card-title-block h3,
-#sec-storage :deep(.card-title-block h3) { font-size: 14px; font-weight: 700; color: rgba(255,255,255,0.88); }
+#sec-storage :deep(.card-title-block h3) { font-size: var(--font-size-md); font-weight: var(--font-weight-semibold); color: var(--content-heading); }
 .card-title-block p,
-#sec-storage :deep(.card-title-block p)  { font-size: 12px; color: rgba(255,255,255,0.38); margin-top: 2px; }
+#sec-storage :deep(.card-title-block p)  { font-size: var(--font-size-sm); color: var(--content-secondary); margin-top: 2px; }
 
 .field-grid,
 #sec-storage :deep(.field-grid) { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-md); }
 .field-grid :deep(.span2),
 #sec-storage :deep(.field-grid .span2) { grid-column: span 2; }
 
-#sec-storage :deep(.config-card-note) { margin: 0; color: rgba(255,255,255,0.35); font-size: 12px; line-height: 1.5; text-align: right; }
+#sec-storage :deep(.config-card-note) { margin: 0; color: var(--content-secondary); font-size: var(--font-size-sm); line-height: 1.5; text-align: right; }
 
-.toggle-group { display: flex; gap: 6px; margin-bottom: var(--space-lg); }
-.provider-grid { flex-wrap: wrap; }
-.toggle-btn {
-  padding: 6px 18px; border-radius: 9px;
-  border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.05);
-  font-size: 13px; font-weight: 600; color: rgba(255,255,255,0.38);
-  cursor: pointer; transition: background-color var(--motion-hover-control) var(--motion-ease-standard), border-color var(--motion-hover-control) var(--motion-ease-standard), color var(--motion-hover-control) var(--motion-ease-standard), filter var(--motion-hover-control) var(--motion-ease-standard);
-}
-.toggle-btn.active {
-  background: color-mix(in srgb, var(--action-primary) 20%, transparent); border-color: color-mix(in srgb, var(--action-primary) 35%, transparent);
-  color: rgba(255,255,255,0.88);
-}
-.toggle-btn { display: inline-flex; flex-direction: column; align-items: center; }
-.toggle-btn[data-label]::after { content: attr(data-label); height: 0; overflow: hidden; visibility: hidden; font-weight: 600; }
-.toggle-btn:hover:not(.active) { background: rgba(255,255,255,0.08); color: rgba(255,255,255,0.6); }
-.toggle-btn.active:hover { filter: brightness(1.12); }
+.toggle-group { margin-bottom: var(--space-lg); }
 
 /* ── 卡片底栏 ── */
 .card-footer {
@@ -435,52 +420,52 @@ async function testSmtp() {
   border-top: 1px solid var(--panel-divider); gap: var(--space-md);
 }
 .conn-preview {
-  font-size: 11px; color: rgba(255,255,255,0.25);
+  font-size: var(--font-size-xs); color: var(--content-tertiary);
   font-family: var(--font-family-mono);
   flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.schema-note { max-width: 240px; color: var(--text-secondary); font-size: 12px; line-height: 1.5; text-align: right; }
-.test-area { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+.schema-note { max-width: 240px; color: var(--text-secondary); font-size: var(--font-size-sm); line-height: 1.5; text-align: right; }
+.test-area { display: flex; align-items: center; gap: var(--space-sm); flex-shrink: 0; }
 .test-result {
-  display: flex; align-items: center; gap: 5px;
-  font-size: 12px; font-weight: 500; padding: var(--space-xs) 10px; border-radius: 20px;
+  display: flex; align-items: center; gap: var(--space-xs);
+  font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); padding: var(--space-xs) 10px; border-radius: 20px;
 }
 .test-result.ok   { color: #5ab899; background: rgba(90,184,153,0.1); border: 1px solid rgba(90,184,153,0.15); }
 .test-result.fail { color: #e07878; background: rgba(224,120,120,0.1); border: 1px solid rgba(224,120,120,0.15); }
 .btn-test {
-  display: flex; align-items: center; gap: 5px;
-  font-size: 12px; font-weight: 500; padding: 6px 14px; border-radius: 8px;
+  display: flex; align-items: center; gap: var(--space-xs);
+  font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); border-radius: 8px;
   border: 1px solid rgba(255,255,255,0.12); background: rgba(255,255,255,0.07);
-  color: rgba(255,255,255,0.5); cursor: pointer; transition: all 0.15s; white-space: nowrap;
+  color: var(--content-secondary); cursor: pointer; transition: all 0.15s; white-space: nowrap;
 }
-.btn-test:hover:not(.loading) { background: rgba(255,255,255,0.12); border-color: rgba(255,255,255,0.2); color: rgba(255,255,255,0.75); }
+.btn-test:hover:not(.loading) { background: rgba(255,255,255,0.12); border-color: rgba(255,255,255,0.2); color: var(--content-primary); }
 .btn-test.loading { opacity: 0.5; cursor: default; }
 
 /* ── 保存栏 ── */
 .save-bar {
-  display: flex; align-items: center; gap: 10px; padding: 14px calc(var(--space-lg) + var(--space-xs));
+  display: flex; align-items: center; gap: var(--space-xs); padding: 14px calc(var(--space-lg) + var(--space-xs));
   background: rgba(255,255,255,0.05);
   backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
   border: 1px solid rgba(255,255,255,0.09); border-radius: 14px;
   box-shadow: 0 4px 20px rgba(0,0,0,0.2), inset 0 1px 0 rgba(255,255,255,0.05);
   position: sticky; bottom: 12px;
 }
-.save-hint { flex: 1; font-size: 12px; color: #5ab899; display: flex; align-items: center; gap: 5px; }
-.save-hint.muted { color: rgba(255,255,255,0.3); }
+.save-hint { flex: 1; font-size: var(--font-size-sm); color: #5ab899; display: flex; align-items: center; gap: var(--space-xs); }
+.save-hint.muted { color: var(--content-tertiary); }
 .save-hint.error { color: #e07878; }
 
 .btn-ghost {
-  padding: 7px var(--space-lg); border-radius: 9px;
+  border-radius: 9px;
   border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.06);
-  color: rgba(255,255,255,0.45); font-size: 13px; cursor: pointer; transition: all 0.15s;
+  color: var(--content-secondary); font-size: var(--font-size-ui); cursor: pointer; transition: all 0.15s;
 }
-.btn-ghost:hover { background: rgba(255,255,255,0.1); color: rgba(255,255,255,0.7); }
+.btn-ghost:hover { background: rgba(255,255,255,0.1); color: var(--content-primary); }
 
 .btn-primary {
-  display: flex; align-items: center; gap: 6px;
-  padding: 7px 18px; border-radius: 9px; border: none;
+  display: flex; align-items: center; gap: var(--space-sm);
+  border-radius: 9px; border: none;
   background: var(--action-primary-bg);
-  color: white; font-size: 13px; font-weight: 600;
+  color: white; font-size: var(--font-size-ui); font-weight: var(--font-weight-medium);
   cursor: pointer; transition: filter var(--motion-hover-control) var(--motion-ease-standard);
   box-shadow: none;
 }

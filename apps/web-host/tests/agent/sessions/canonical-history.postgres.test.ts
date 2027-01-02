@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { Pool } from 'pg'
 import test from 'node:test'
-import { loadSessionHistory } from '@gugu/core/agent'
-import { createPostgresCanonicalHistoryReader } from '../../../src/modules/agent/chat/canonical.js'
+import { loadSessionHistory } from '@gugu/agent/context/history/ordering'
+import { createPostgresCanonicalHistoryReader } from '@gugu/core/sessions/postgres-canonical'
 
 const databaseUrl = process.env.GUGU_WEBUI_TEST_DATABASE_URL
 
@@ -24,11 +24,20 @@ test('历史读取隔离 owner，并用摘要覆盖水位排除旧正文与待�
     await pool.query(`INSERT INTO agent_messages (session_id,message_seq,role,content,covers_until_seq,run_id) VALUES
       (1,1,'user','旧正文',NULL,NULL),(1,2,'summary','摘要',2,NULL),
       (1,3,'user','新正文',NULL,NULL),(1,4,'user','待消费',NULL,'im-pending:synthetic')`)
+    await pool.query(`INSERT INTO agent_messages (session_id,message_seq,history_anchor_seq,role,content,covers_until_seq) VALUES
+      (1,5,1,'tool','已归入旧历史的工具结果',NULL),
+      (1,6,3,'tool','新正文关联的工具结果',NULL),
+      (1,7,1,'summary','旧摘要',1)`)
     const reader = createPostgresCanonicalHistoryReader(pool)
-    const history = await loadSessionHistory({ ownerId, sessionId: '1' }, reader)
+    const identity = { ownerId, sessionId: '1' }
+    const history = await loadSessionHistory(identity, reader)
     assert.equal(history.effectiveBaselineSeq, 2)
-    assert.deepEqual(history.rows.map(row => row.content), ['摘要', '新正文'])
-    await assert.rejects(reader.read({ ownerId: randomUUID(), sessionId: '1' }), /会话不存在/)
+    assert.deepEqual(history.rows.map(row => row.content), ['摘要', '新正文关联的工具结果', '新正文'])
+    const optimized = { read: () => reader.read(identity, undefined, 1) }
+    assert.equal((await optimized.read()).rows.length, 3)
+    assert.deepEqual(await loadSessionHistory(identity, optimized), history)
+    assert.deepEqual((await reader.read(identity, undefined, 3)).rows.map(row => row.content), ['摘要'])
+    await assert.rejects(reader.read({ ownerId: randomUUID(), sessionId: '1' }, undefined, 1), /会话不存在/)
   } finally {
     await pool.end()
     await admin.query(`DROP SCHEMA "${schema}" CASCADE`)

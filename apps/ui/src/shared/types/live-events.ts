@@ -22,6 +22,7 @@ export interface AgentRunChangedEvent {
   protocol_version: typeof LIVE_EVENT_PROTOCOL_VERSION
   event_id: string
   type: 'agent.run.changed'
+  notification?: 'reply' | 'none'
   session_id: number
   run_id?: string
   status: 'running' | 'waiting' | 'completed' | 'failed'
@@ -70,6 +71,7 @@ export function isAgentRunChangedEvent(value: unknown): value is AgentRunChanged
   return event.protocol_version === LIVE_EVENT_PROTOCOL_VERSION
     && typeof event.event_id === 'string' && event.event_id.length > 0
     && event.type === 'agent.run.changed'
+    && (event.notification === undefined || event.notification === 'none' || event.notification === 'reply')
     && Number.isSafeInteger(event.session_id) && Number(event.session_id) > 0
     && (event.run_id === undefined || typeof event.run_id === 'string' && /^[A-Za-z0-9:_-]{1,128}$/.test(event.run_id))
     && ['running', 'waiting', 'completed', 'failed'].includes(String(event.status))

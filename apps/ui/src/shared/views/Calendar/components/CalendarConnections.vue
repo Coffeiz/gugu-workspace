@@ -47,9 +47,9 @@
       <p v-if="provider === 'ics' && !icsEnabled" class="calendar-hint">当前环境尚未启用 ICS 订阅。</p>
       <form v-if="provider === 'ics' && icsEnabled" class="calendar-group" @submit.prevent="run(subscribe, '正在添加订阅…')">
         <h3>ICS 订阅</h3>
-        <span :id="feedLabelId" class="calendar-field-title">订阅名称</span>
+        <span :id="feedLabelId" class="form-field-title">订阅名称</span>
         <input v-model="feedLabel" class="form-input" :aria-labelledby="feedLabelId" required maxlength="120" :disabled="busy" />
-        <span :id="feedUrlId" class="calendar-field-title">ICS 订阅地址</span>
+        <span :id="feedUrlId" class="form-field-title">ICS 订阅地址</span>
         <input v-model="feedUrl" class="form-input" :aria-labelledby="feedUrlId" type="password" required maxlength="4096" autocomplete="off" :disabled="busy" />
         <ActionButton type="submit" fit :disabled="busy">添加 ICS 订阅</ActionButton>
       </form>
@@ -107,7 +107,7 @@ import type { CalendarRenderItem } from '../domain/calendarTypes'
 
 import CalendarIcsImport from './CalendarIcsImport.vue'
 
-const access = inject(calendarSyncAccessKey)
+const access = inject(calendarSyncAccessKey, null)
 const api = access?.api
 const live = useLiveStore()
 const connections = ref<Awaited<ReturnType<CalendarSyncAccess['api']['connections']>>>([])
@@ -358,7 +358,7 @@ watch(() => live.rev.calendar, onSyncChanged)
 .calendar-selected-provider strong { flex: 1; min-width: 0; font-size: var(--font-size-sm); }
 .calendar-group button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .calendar-hint { margin-block: var(--space-sm); font-size: var(--font-size-xs); color: var(--text-secondary); }
-.calendar-group h3 { margin: 0; font-size: var(--font-size-xs); color: var(--text-secondary); font-weight: 600; overflow-wrap: anywhere; }
+.calendar-group h3 { margin: 0; font-size: var(--font-size-xs); color: var(--text-secondary); font-weight: var(--font-weight-semibold); overflow-wrap: anywhere; }
 .calendar-group button:not(.app-action-button) {
   padding: var(--space-xs) var(--space-sm);
   border: 1px solid var(--border-subtle);
@@ -379,7 +379,7 @@ watch(() => live.rev.calendar, onSyncChanged)
   white-space: normal;
 }
 .calendar-entry :deep(.app-action-button-content) { width: 100%; }
-.calendar-entry-text { flex: 1; min-width: 0; font-weight: 600; }
+.calendar-entry-text { flex: 1; min-width: 0; font-weight: var(--font-weight-medium); }
 .calendar-entry-arrow { color: var(--text-secondary); }
 .external-calendar button:not(.app-action-button):disabled { opacity: .55; cursor: default; }
 .calendar-group, .calendar-source { display: grid; gap: var(--space-xs); margin-top: var(--space-sm); }
@@ -391,7 +391,6 @@ watch(() => live.rev.calendar, onSyncChanged)
 }
 .calendar-actions > :only-child { grid-column: 1 / -1; }
 .calendar-source p { overflow-wrap: anywhere; white-space: pre-wrap; }
-.calendar-field-title { font-size: var(--font-size-sm); color: var(--content-secondary); font-weight: var(--font-weight-semibold); }
 .calendar-group input {
   min-width: 0;
   padding: var(--space-xs) var(--space-sm);

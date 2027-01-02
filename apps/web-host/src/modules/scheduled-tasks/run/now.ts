@@ -1,9 +1,9 @@
 import { createScheduledTaskRunNow } from '@gugu/scheduler/tasks'
 import { randomUUID } from 'node:crypto'
 import type { Kysely } from 'kysely'
-import { configureRagJieba } from '@gugu/core/agent/rag'
-import { createScheduledTaskExecution, createScheduledTaskGroupMemoryReader, createScheduledTaskGroupMemoryAuthorizer, createScheduledTaskGroupTools,
-  type RecurringStopExecution, type ScheduledTaskExecutionPorts } from '@gugu/core/agent/scenes/task'
+import { configureRagJieba } from '@gugu/core/rag'
+import { createScheduledTaskExecution, type RecurringStopExecution, type ScheduledTaskExecutionPorts } from '@gugu/agent/scenes/task/execute'
+import { createScheduledTaskGroupMemoryReader, createScheduledTaskGroupMemoryAuthorizer, createScheduledTaskGroupTools } from '@gugu/core/tasks/agent-scene'
 import { createKyselyScheduledTaskExecutionReader, createKyselyScheduledTaskGroupScopeReader,
   createKyselyScheduledTaskRunNowReader, type ScheduledTaskExecutionPlan } from '@gugu/core/tasks/execution-read'
 import { createKyselyOnceTaskRepository } from '@gugu/core/tasks/schedule-storage'

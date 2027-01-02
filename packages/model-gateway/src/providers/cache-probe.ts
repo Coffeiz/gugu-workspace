@@ -38,9 +38,12 @@ function inlineImageContent(value: unknown): boolean { return Array.isArray(valu
 export function providerCacheDiagnostics(request: JsonObject, digest: (value: unknown) => string, options: { cacheSupported?: boolean; stableRowCount?: number } = {}): ProviderCacheDiagnostics {
   const rows = (Array.isArray(request.messages) ? request.messages : Array.isArray(request.input) ? request.input : []) as JsonObject[]
   const anchors = rows.flatMap((row, index) => row.role !== 'system' && containsCache(row) ? [index] : [])
-  const volatile = rows.findIndex(inlineImage), boundary = Math.max(0, Math.min(rows.length, options.stableRowCount ?? rows.length, volatile < 0 ? rows.length : volatile))
+  const volatile = rows.findIndex(inlineImage)
   const tools = Array.isArray(request.tools) ? request.tools : []
   const latest = anchors.at(-1) ?? null
+  // 图片后的断点只覆盖到实际锚点，不能把后续动态消息也计入稳定前缀。
+  const imageBoundary = volatile < 0 ? rows.length : latest !== null && latest > volatile ? latest + 1 : volatile
+  const boundary = Math.max(0, Math.min(rows.length, options.stableRowCount ?? rows.length, imageBoundary))
   return { cache_supported: options.cacheSupported === true, agent_messages: rows.length,
     cache_anchor_count: anchors.length, cache_anchor_indices: anchors, cache_anchor_last_index: latest,
     cache_prefix_digest: digest({ system: request.system ?? request.instructions ?? null, tools, rows: rows.slice(0, latest === null ? 0 : latest + 1) }),

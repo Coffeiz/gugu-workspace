@@ -193,6 +193,6 @@ function fmtLabel(iso: string) {
 .ds-track { position: absolute; top: 4px; left: 50%; width: 0; height: 22px; will-change: transform; }
 .dsb-tick { position: absolute; display: flex; align-items: flex-start; justify-content: center; width: 14px; height: 22px; padding: 0; transform: translateX(-50%); border: none; background: none; cursor: inherit; }
 .dsb-bar { width: 3px; height: 12px; border-radius: 99px; will-change: height, width, opacity, background; }
-.dsb-tip { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: 4px; font-size: 10px; white-space: nowrap; color: var(--text-secondary); pointer-events: none; transition: opacity .15s ease; }
+.dsb-tip { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: var(--space-xs); font-size: var(--font-size-xs); white-space: nowrap; color: var(--text-secondary); pointer-events: none; transition: opacity .15s ease; }
 .dsb-tip.no-transition { transition: none; }
 </style>

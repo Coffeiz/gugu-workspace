@@ -113,7 +113,7 @@ corepack pnpm dev:web
 
 ## 后端代码导航
 
-[服务启动](src/startup/server.ts) 负责进程生命周期。[应用装配](src/startup/app.ts) 组合路由依赖，账号注册与资料更新见 [accounts.ts](src/startup/accounts.ts)。[Agent 装配](src/startup/agent.ts) 分别接入[用户工具](src/startup/owner-tools.ts)和[记忆反思](src/startup/reflection.ts)。
+[服务启动](src/startup/server.ts) 负责进程生命周期。[Agent 调度](src/modules/agent/run/lifecycle.ts) 直接装配 [共享 Worker](../../packages/agent/README.md)，通过 PostgreSQL 租约协调执行，通过 Redis 唤醒消费者。[应用装配](src/startup/app.ts) 组合路由依赖，账号注册与资料更新见 [accounts.ts](src/startup/accounts.ts)。[Agent 装配](src/startup/agent.ts) 分别接入[用户工具](src/startup/owner-tools.ts)和[记忆反思](src/startup/reflection.ts)。
 
 业务实现按领域放在 [modules](src/modules/)，外部依赖放在 [adapters](src/adapters/)，后台执行放在 [workers](src/workers/)。跨端改动先核对[双宿主模块边界](../../docs/architecture/README.md#双宿主模块边界)。
 

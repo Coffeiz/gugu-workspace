@@ -247,7 +247,7 @@ describe('个人设置中的 IM 群权限', () => {
   it('Telegram 群开关启用后显示独立回应、记忆与成员工具策略并写回 Bot 设置', async () => {
     mocks.list.mockResolvedValue({ items: [{
       id: 7, platform: 'telegram', enabled: true, group_chat_enabled: false,
-      group_allowed_tools: ['web_search', 'http_get', 'similar_image_search', 'read_file', 'send_item'],
+      group_allowed_tools: ['web_search', 'http_get', 'image_search', 'read_file', 'send_item'],
     }] })
     mocks.update.mockResolvedValue({})
     host = document.createElement('div')
@@ -280,7 +280,7 @@ describe('个人设置中的 IM 群权限', () => {
     contextTool.click()
     await flushUi()
     expect(mocks.update).toHaveBeenCalledWith(7, {
-      group_allowed_tools: ['web_search', 'http_get', 'similar_image_search', 'send_item', 'view_media', 'group_context_search'],
+      group_allowed_tools: ['web_search', 'http_get', 'image_search', 'send_item', 'view_media', 'group_context_search'],
     })
   })
 
@@ -552,7 +552,7 @@ describe('个人设置中的 IM 群权限', () => {
     app.mount(host)
     await flushUi()
 
-    ;(host.querySelector('[data-platform="telegram"] .pm-style-chip') as HTMLButtonElement).click()
+    ;(host.querySelector('[data-platform="telegram"] .pm-binding-code button') as HTMLButtonElement).click()
     await flushUi()
     expect(host.textContent).toContain('/bind 123456')
 
@@ -628,7 +628,7 @@ it('桌面 QQ 通过本机接口生成并显示私聊绑定码', async () => {
     document.body.appendChild(host)
     await mountDesktopProfilePane()
     await flushUi()
-    host.querySelector<HTMLButtonElement>('[data-platform="qq"] .pm-style-chip')?.click()
+    host.querySelector<HTMLButtonElement>('[data-platform="qq"] .pm-binding-code button')?.click()
     await flushUi()
     expect(qqPairing).toHaveBeenCalledWith({ action: 'bindingCode' })
     expect(host.querySelector('[data-platform="qq"] .pm-binding-code-value')?.textContent).toBe('123456')

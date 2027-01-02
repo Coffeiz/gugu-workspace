@@ -5,8 +5,9 @@ import { createDesktopImVoiceTranscriber, createDesktopVoiceTranscriber } from '
 import { transcribeDesktopToolAudio } from '../../src/main/modules/agent/media-transcription.ts'
 import { createImAudioProcessor } from '@gugu/gateway/media/audio'
 import { bindDesktopScheduledIm } from '../../src/main/modules/scheduled-tasks/im.ts'
+import { createLocalSearch } from '../../src/main/modules/agent/local-search/index.js'
 import { createDesktopPaidSearchHost } from '../../src/main/modules/agent/paid-search-host.ts'
-import { MAX_DESKTOP_SEARCH_IMAGE_BYTES } from '@gugu/core/agent/search-contracts'
+import { MAX_DESKTOP_SEARCH_IMAGE_BYTES } from '@gugu/agent/search-contracts'
 import { createDesktopMailService } from '../../src/main/modules/mail/index.ts'
 import { createDesktopProjectSync, createProjectSyncSchedule } from '../../src/main/modules/auth/project-sync.ts'
 import { createRemoteNotificationCache, createRemoteNotificationHandlers } from '../../src/main/modules/auth/notifications.ts'
@@ -23,7 +24,7 @@ import { createDesktopImInbox } from '../../src/main/modules/im/gateway/inbound/
 import { createDesktopImDispatch } from '../../src/main/modules/im/gateway/delivery/dispatch.ts'
 import { createDesktopImAttachmentSender } from '../../src/main/modules/im/gateway/delivery/attachments.ts'
 import { createDesktopImCallback } from '../../src/main/modules/im/gateway/interactions/callback.ts'
-import { createDesktopQqPairing } from '../../src/main/modules/im/connect/platforms/qq/index.ts'
+import { readDesktopQqFormat, createDesktopQqPairing } from '../../src/main/modules/im/connect/platforms/qq/index.ts'
 import { createDesktopQqGateway } from '../../src/main/modules/im/gateway/platforms/qq/index.ts'
 import { createDesktopQqReferences } from '../../src/main/modules/im/gateway/platforms/qq/references.ts'
 import { createDesktopFeishuPairing } from '../../src/main/modules/im/connect/platforms/feishu/index.ts'
@@ -43,7 +44,7 @@ import { request } from 'node:http'
 import { randomUUID } from 'node:crypto'
 import { createNodeProviderTransport, desktopTransportOptions, proxyFor, proxyOptionsFromEnvironment } from '@gugu/model-gateway/node'
 import { desktopFiles } from '../../src/main/modules/files/ipc.ts'
-import { encodeAgentChatSse } from '@gugu/core/agent/chat-sse'
+import { encodeAgentChatSse } from '@gugu/agent/chat-sse'
 import { servePreviewFile } from '../../src/main/modules/files/preview.ts'
 import { resourceHandlers } from '../../src/main/modules/mcp/ipc.ts'
 import { scheduleHandlers } from '../../src/main/modules/scheduled-tasks/ipc.ts'
@@ -206,10 +207,12 @@ export function desktopCorePreview(desktopRoot: string) {
             'agent.schedules.im.authorize': scheduledImRpc,
             'agent.schedules.im.deliver': scheduledImRpc,
             'agent.im.sendLinks': (params, signal) => imAttachments.sendLinks(params, signal),
+            'agent.im.replyWake': (params, signal) => imAttachments.replyWake(params, signal),
             'agent.im.authorizeGroupTool': async (params, signal) =>
               await groupGateway(params.platform)?.authorizeGroupTool(params, signal) ?? false,
             'agent.im.readGroupMemoryContext': async (params, signal) =>
               await groupGateway(params.platform)?.readGroupMemoryContext(params, signal) ?? null,
+            'agent.im.qqFormat': params => readDesktopQqFormat(qqPairing, params.chatType),
             'agent.im.snapshot': async (_params, signal) => {
               const channels = await Promise.all(['feishu', 'qq', 'wechat', 'telegram'].map(async platform =>
                 [platform, Boolean(await scheduledImRpc({ platform }, signal, 'agent.schedules.im.privateTarget'))]))
@@ -222,8 +225,8 @@ export function desktopCorePreview(desktopRoot: string) {
               ? model.resolveReflectionModel(params.modelIdentity, params.modelId) : unsupported(),
             'agent.search.deep_research': paidSearchRpc,
             'agent.search.deep_research.available': paidSearchRpc,
-            'agent.search.similar_image_search': paidSearchRpc,
-            'agent.search.similar_image_search.available': paidSearchRpc,
+            'agent.search.image_search': paidSearchRpc,
+            'agent.search.image_search.available': paidSearchRpc,
             'agent.email.accounts': params => Object.keys(params).length === 0 ? desktopMail.listAccounts() : unsupported(),
             'agent.email.list': (params, signal) => desktopMail.listForAgent(params, signal),
             'agent.email.organize': (params, signal) => desktopMail.organizeForAgent(params, signal),
@@ -242,6 +245,7 @@ export function desktopCorePreview(desktopRoot: string) {
             'agent.files.workspaceRoot': params => Object.keys(params).length === 1 && typeof params.directoryId === 'string'
               ? files.agentWorkspaceRoot(params.directoryId) : unsupported(),
             'agent.files.libraryFileReference': (params, signal) => files.agentLibraryFileReference(params, signal),
+            'agent.files.sendIdentity': (params, signal) => files.agentSendIdentity(params, signal),
             'agent.files.present': (params, signal) =>
               params.referenceOnly === true ? files.agentPresentFileReference(params, signal) : unsupported(),
             'agent.files.openFolder': (params, signal) => Object.keys(params).length === 2
@@ -388,8 +392,9 @@ export function desktopCorePreview(desktopRoot: string) {
           }
         }
         const desktopMail = createDesktopMailService(credentialDirectory, encryption, undefined, undefined, undefined, resolveModelProxy)
+        const localSearch = activeAccount === null ? createLocalSearch(directory, encryption, newTransport) : undefined
         const paidSearch = createDesktopPaidSearchHost(remoteSessions, fetch, id =>
-          readDesktopAgentAttachment(host, directory, id, MAX_DESKTOP_SEARCH_IMAGE_BYTES))
+          readDesktopAgentAttachment(host, directory, id, MAX_DESKTOP_SEARCH_IMAGE_BYTES), localSearch)
         // 有桌面进程时，由桌面宿主负责同步，预览只转发请求。
         const notificationListeners = new Set<()=>void>()
         const preferenceListeners = new Set<()=>void>()
@@ -440,7 +445,7 @@ export function desktopCorePreview(desktopRoot: string) {
           [DESKTOP_CHANNELS.projectSyncRevision]: () => projectSyncEpoch + ':' + projectSyncRevision,
           ...createRemoteNotificationHandlers(remoteSessions, fetch, createRemoteNotificationCache(credentialDirectory, encryption)),
           ...createRemoteAccountHandlers(remoteSessions, undefined, undefined, getDeviceId, projectSync, projectSyncSchedule?.register,
-            createTaskNoticeSync(host, fetch, () => projectSyncSchedule?.wake('notices')), memorySync, switchWorkspace),
+            createTaskNoticeSync(host, fetch, () => projectSyncSchedule?.wake('notices')), memorySync, switchWorkspace, undefined, undefined, localSearch),
           ...desktopLogHandlers(directory),
           ...desktopMail.handlers,
           ...files.handlers,

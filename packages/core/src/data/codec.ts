@@ -3,7 +3,7 @@ import type { ClientRecord, ProjectRecord } from '../contracts/index.js'
 import type { Selectable } from 'kysely'
 import type { ClientTable, ProjectTable } from './schema.js'
 import { utc } from '../shared/timestamps.js'
-export { utc } from '../shared/timestamps.js'
+export { databaseTime, utc } from '../shared/timestamps.js'
 
 export type Clock = () => string
 export const nowUtc: Clock = () => new Date().toISOString()
@@ -19,12 +19,6 @@ export function uuid(value: string): string {
   const hex = value.replaceAll('-', '').toLowerCase()
   if (!/^[a-f0-9]{32}$/.test(hex)) throw new CoreError('storage_error', '数据身份无效')
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
-}
-export function databaseTime(value: string, backend: 'sqlite' | 'postgres'): string {
-  const normalized = utc(value)
-  return backend === 'postgres'
-    ? normalized
-    : normalized.replace('+00:00', '').replace(/(?<=\d{2}:\d{2}:\d{2})$/, '.000000')
 }
 export function projectRecord(row: Selectable<ProjectTable>): ProjectRecord {
   if (![true, false, 0, 1, 0n, 1n].includes(row.archived))

@@ -1,3 +1,4 @@
+import { desktopLibraryRoots } from '@gugu/agent/shared/owner-files-path'
 import { randomUUID } from 'node:crypto'
 import { lstat, mkdir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path'
@@ -25,7 +26,7 @@ async function directory(path: string) {
 }
 
 export function fileWorkspaces(root: string, registry?: string, protectedRoot?: string | readonly string[], smb = smbWorkspaces) {
-  const personal: Binding = { id: 'personal', name: '个人文件', root: join(root, 'personal') }
+  const personal: Binding = { id: 'personal', name: '个人文件', root: desktopLibraryRoots(root).personal }
   let pending: Promise<unknown> = Promise.resolve()
   const reconnecting = new Map<string, Promise<SmbMounts>>()
   const lastSmbRequest = new Map<string, number>()
@@ -87,8 +88,7 @@ export function fileWorkspaces(root: string, registry?: string, protectedRoot?: 
   async function managedRoots() {
     await mkdir(root, { recursive: true })
     const base = await directory(root)
-    const personalRoot = join(base, 'personal')
-    const projectRoot = join(base, 'projects')
+    const { personal: personalRoot, project: projectRoot } = desktopLibraryRoots(base)
     await Promise.all([mkdir(personalRoot, { recursive: true }), mkdir(projectRoot, { recursive: true })])
     return { base, personal: await directory(personalRoot), project: await directory(projectRoot) }
   }

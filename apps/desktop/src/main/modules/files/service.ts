@@ -1,3 +1,6 @@
+import { deliveryFile, type DeliveryFile } from '@gugu/agent/tools/files/delivery-file'
+import { downloadCandidates, downloadDirectory } from '@gugu/agent/shared/library-paths'
+import { validSendPath } from '@gugu/agent/tools/files/send-file'
 import { fileURLToPath } from 'node:url'
 import { readWorkspaceAgentInstructions, watchDirectoryChanges } from '@gugu/fs/node'
 import { createHash, randomUUID } from 'node:crypto'
@@ -7,19 +10,20 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, extname, isAbsolute, join, relative, sep } from 'node:path'
 import { Readable, Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
-import { agentDownloadsLimit } from '@gugu/core/tools'
-import { ATTACHMENT_MAX_BYTES, ATTACHMENT_MAX_LABEL } from '@gugu/core/agent/attachments/limits'
+import { agentDownloadsLimit } from '@gugu/agent/tools/web/download-to-disk'
+import { ATTACHMENT_MAX_BYTES, ATTACHMENT_MAX_LABEL } from '@gugu/agent/attachments/limits'
 import { desktopTrashTarget } from '@gugu/core/host/storage'
-import { hasUnsafeHostFilePathChars, isLibraryLogicalPath } from '@gugu/core/host/tools'
+import { hasUnsafeHostFilePathChars, isLibraryLogicalPath } from '@gugu/agent/security/host-file-policy'
 import { createLocalSkillPackageMover, moveSkillPackageToNewDirectory, patchSkillDocument, skillPackageDigest, type SkillDocumentPatch } from '@gugu/core/skills'
 import type { DesktopSearchResult } from '@gugu/core/desktop'
-import { walkSearchTree, type SearchProgress, FILE_KEYWORD_SEARCH_BUDGET_MS, folderHitReferenceId, matchFolderSearchHits, scanFilesystem, type SearchFilesystemEntry } from '@gugu/search'
+import { createFilePathMatcher, walkSearchTree, type SearchProgress, FILE_KEYWORD_SEARCH_BUDGET_MS, folderHitReferenceId, matchFolderSearchHits, scanFilesystem, type SearchFilesystemEntry } from '@gugu/search'
 import { DesktopError } from '../../core-host.js'
 import { fileWorkspaces } from './workspaces.js'
 import { isRemoteFilesystem } from '../../platform/remote-filesystem.js'
 import { projectTarget, resolveProjectFileRoot, stageDesktopProjectDirectory, type ReadProjectFilesMetadata } from './project-root.js'
 import type { DesktopFileDirectory } from '@gugu/core/desktop'
 import { decodeFileReferenceId, encodeFileReferenceId } from '@gugu/core/file-reference'
+import { workspaceIdentity } from '@gugu/external-agents/contracts'
 
 export function encodeWorkspaceFileReferenceId(file: { directoryId: DesktopFileDirectory; relativePath: string }) {
   return encodeFileReferenceId(file)
@@ -56,6 +60,7 @@ function segments(path: unknown, allowEmpty = false): string[] {
 type FileMoveHistory = {
   from: string; to: string; identity: string; fromParent: string; toParent: string; previousIdentity?: string
 }
+const sendVersion = Symbol('sendVersion')
 const identityOf = (info: { dev: bigint; ino: bigint; birthtimeNs: bigint }) => `${info.dev}.${info.ino}.${info.birthtimeNs}`
 function assertInside(root: string, candidate: string) {
   const path = relative(root, candidate)
@@ -101,6 +106,7 @@ type NativeFileOperations = {
   save(name: string): Promise<string | undefined>
   reveal(path: string): void
   open(path: string): Promise<string>
+  openByPreference?(path: string, fileIdentity: string, isDirectory: boolean): Promise<boolean>
   pickDirectory(): Promise<string | undefined>
   trash(path: string): Promise<void>
   thumbnail?(bytes: Buffer, name: string): Promise<Buffer | undefined>
@@ -338,6 +344,7 @@ function workspaceFiles(directoryId: DesktopFileDirectory, workspace: () => Prom
     if (!info.isFile()) throw new DesktopError('invalid_request', '请选择普通文件')
     if (identity !== undefined && identity !== identityOf(info)) throw new DesktopError('not_found', '文件已移动或替换')
     return {
+      [sendVersion]: deliveryFile(info),
       workspaceFile: { directoryId, relativePath: parts.join('/'), identity: identityOf(info) },
       displayName: basename(actual), ext: extname(actual).slice(1).toLowerCase(),
       mimeType: mime(actual), sizeBytes: Number(info.size),
@@ -402,8 +409,8 @@ function workspaceFiles(directoryId: DesktopFileDirectory, workspace: () => Prom
 
   async function move(path: unknown, next: unknown, copy: boolean, expected?: FileMoveHistory) {
     const from = segments(path), to = segments(next)
-    if (directoryId === 'personal' && (to.join('/').toLowerCase() === 'download'
-      || !copy && from.join('/').toLowerCase() === 'download'))
+    if (directoryId === 'personal' && (to.join('/').toLowerCase() === downloadDirectory
+      || !copy && from.join('/').toLowerCase() === downloadDirectory))
       throw new DesktopError('forbidden', '不能移动或替换系统下载目录')
     const source = await locate(from)
     const target = await destination(to)
@@ -517,7 +524,7 @@ function workspaceFiles(directoryId: DesktopFileDirectory, workspace: () => Prom
 
   async function trash(path: unknown) {
     const parts = segments(path)
-    if (directoryId === 'personal' && parts.join('/').toLowerCase() === 'download')
+    if (directoryId === 'personal' && parts.join('/').toLowerCase() === downloadDirectory)
       throw new DesktopError('forbidden', '不能删除系统下载目录')
     const source = await locate(parts)
     if (remote || await isRemoteFilesystem(source)) {
@@ -756,7 +763,7 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
     if (browse) await workspaces.prepareBrowse(binding, browse === 'manual')
     return workspaceFiles(binding.id, () => workspaces.resolveRoot(binding), native, thumbnailCache, Boolean(binding.smb))
   }
-  async function resolveAgentFile(path: unknown) {
+  async function resolveAgentLocation(path: unknown) {
     if (typeof path !== 'string' || path.length > 2048 || !path.startsWith('/') || path.includes('\\') || path.includes('\0')) return null
     const parts = path.slice(1).split('/')
     if (parts.length < 2 || parts.some(part => !part || part === '.' || part === '..')) return null
@@ -791,11 +798,15 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
       if (projectIndex > 0 && !(projectIndex === 2 && /^\d{4}$/u.test(parts[0]!) && /^(0[1-9]|1[0-2])$/u.test(parts[1]!))) return null
       directoryId = `project:${id}`
       relativeParts = parts.slice(projectIndex + 1)
-      if (!relativeParts.length) return null
     } else return null
-    if (!relativeParts.length) return null
     const files = await scope(directoryId)
-    if (!files) return null
+    return files ? { files, relativeParts } : null
+  }
+
+  async function resolveAgentFile(path: unknown) {
+    const target = await resolveAgentLocation(path)
+    if (!target?.relativeParts.length) return null
+    const { files, relativeParts } = target
     const resolved = await files.resolveAgentPath(relativeParts)
     const previewFile = await files.preview(relativeParts.join('/'))
     const name = relativeParts.at(-1)!
@@ -924,6 +935,7 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
     async function collect(files: ReturnType<typeof workspaceFiles>, directoryName: string,
       targetFor: (relativePath: string) => Promise<{ directoryId: DesktopFileDirectory; relativePath: string } | null>,
       onEntry?: (path: string) => Promise<void>) {
+      const matchesPath = createFilePathMatcher(directoryName)
       async function* entries(): AsyncGenerator<SearchFilesystemEntry> {
         if (!exactPaths) {
           yield* files.scan(budget)
@@ -953,11 +965,11 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
         if (entry.kind === 'directory') await onEntry?.(entry.relativePath)
         const scannedPath = entry.relativePath.normalize('NFC').toLowerCase()
         const absolute = entry.absolutePath ?? (terms.some(isAbsolute) ? await files.locate(segments(entry.relativePath)) : undefined)
-        if (terms.length && !terms.some(term => isAbsolute(term) ? absolute === term : scannedPath.includes(term))) return
+        if (terms.length && !terms.some(term => isAbsolute(term) ? absolute === term : matchesPath(scannedPath, term))) return
         const target = await targetFor(entry.relativePath)
         if (!target) return
         const path = target.relativePath.normalize('NFC').toLowerCase()
-        const hits = terms.filter(term => isAbsolute(term) ? absolute === term : path.includes(term)).length
+        const hits = terms.filter(term => isAbsolute(term) ? absolute === term : matchesPath(path, term)).length
         if (terms.length && (mode === 'AND' ? hits !== terms.length : !hits)) return
         const title = entry.name.normalize('NFC').toLowerCase()
         const primary = terms[0]
@@ -1051,7 +1063,7 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
       const reference = await files?.reference(relativePath, undefined, 'folder').catch(error => {
         return skipUnavailableRoot(error)
       })
-      return { ...item, ...(reference ? { link: 'gugu://open-object/folder/' + reference.id } : {}) }
+      return { ...item, ...(reference ? { referenceId: reference.id } : {}) }
     }))
     return {
       partial: partial || budget.remaining === 0,
@@ -1335,11 +1347,12 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
         case 'resolve-library-link': {
           if (!('url' in command) || typeof command.url !== 'string' || command.url.length > 16384) return null
           if (/^\/(?:personal|project|workspace)\//u.test(command.url)) {
-            const resolved = await resolveAgentFile(command.url)
-            if (!resolved) return null
-            const { directoryId, relativePath } = resolved.previewFile.workspaceFile
-            const reference = await (await scope(directoryId))?.reference(relativePath, undefined, 'file')
-            return reference ? { id: reference.id, kind: 'file' } : null
+            const target = await resolveAgentLocation(command.url)
+            if (!target) return null
+            const { files, relativeParts } = target
+            const kind = (await lstat(await files.locate(relativeParts))).isDirectory() ? 'folder' : 'file'
+            const reference = await files.reference(relativeParts.join('/'), undefined, kind)
+            return { id: reference.id, kind }
           }
           if (!/^file:\/\/\/(?!\/)/i.test(command.url)) return null
           let localPath: string
@@ -1349,6 +1362,32 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
             localPath = fileURLToPath(url)
           } catch { return null }
           return await referenceLibraryPath(localPath).catch(unavailableLibraryPath)
+        }
+        case 'open-local-path': {
+          if (!native || !('url' in command) || typeof command.url !== 'string' || command.url.length > 16384) return false
+          if (!/^file:\/\/\/(?!\/)/i.test(command.url)) return false
+          let localPath: string
+          try {
+            const url = new URL(command.url)
+            if (url.host || url.search || url.hash) return false
+            localPath = fileURLToPath(url)
+          } catch { return false }
+          if (!isAbsolute(localPath) || localPath.length > 4096 || /[\p{Cc}\u202a-\u202e\u2066-\u2069]/u.test(localPath)) return false
+          const normalized = localPath.replace(/\\/g, '/')
+          if (normalized.split('/').includes('..')) return false
+          let info: Awaited<ReturnType<typeof lstat>> & { dev: bigint; ino: bigint; birthtimeNs: bigint }
+          try {
+            info = await lstat(localPath, { bigint: true })
+          } catch { return false }
+          if ('reveal' in command && command.reveal === true) {
+            native.reveal(localPath)
+            return true
+          }
+          if (native.openByPreference) {
+            return await native.openByPreference(localPath, identityOf(info), info.isDirectory())
+          }
+          const failure = await native.open(localPath)
+          return !failure
         }
         case 'workspace-list': return await workspaces.list()
         case 'project-workspaces': {
@@ -1409,7 +1448,7 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
             break
           }
           case 'replace-selection': {
-            if (directoryId === 'personal' && segments(path)[0]?.toLowerCase() === 'download')
+            if (directoryId === 'personal' && segments(path)[0]?.toLowerCase() === downloadDirectory)
               throw new DesktopError('forbidden', '不能替换系统下载目录中的内容')
             const { identity, revision, expected, replacement } = command as Record<string, unknown>
             return await files.replaceSelection(path, identity, revision, expected, replacement)
@@ -1423,9 +1462,9 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
           }
           case 'move-dropped': {
             const sources = 'sources' in command ? command.sources : undefined
-            const downloads = join((await workspaces.managedRoots()).personal, 'download')
+            const downloads = join(await workspaces.resolveRoot(await workspaces.get('personal')), downloadDirectory)
             if (Array.isArray(sources) && sources.some(source => typeof source === 'string'
-              && relative(dirname(downloads), source).toLowerCase() === 'download'))
+              && relative(dirname(downloads), source).toLowerCase() === downloadDirectory))
               throw new DesktopError('forbidden', '不能移动系统下载目录')
             return await files.moveDropped(path, sources, protectedRoot,
               command as DropOptions, percent => {
@@ -1457,7 +1496,7 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
             }
             const { history } = historyFor(directoryId)
             if (command.action === 'trash') {
-              if ((directoryId === undefined || directoryId === 'personal') && segments(path).join('/').toLowerCase() === 'download')
+              if ((directoryId === undefined || directoryId === 'personal') && segments(path).join('/').toLowerCase() === downloadDirectory)
                 throw new DesktopError('forbidden', '不能删除系统下载目录')
               if (!native) throw new DesktopError('unsupported', '请在桌面应用中使用文件撤销')
               await recordHistory(directoryId, await trashWithHistory(files, segments(path).join('/')))
@@ -1588,7 +1627,7 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
   async function personalDownloadTarget(folderPath?: unknown) {
     const root = await workspaces.resolveRoot(await workspaces.get('personal'))
     const identity = identityOf(await lstat(root, { bigint: true }))
-    const folder = folderPath === undefined ? 'download' : segments(folderPath).join('/')
+    const folder = folderPath === undefined ? downloadDirectory : segments(folderPath).join('/')
     const files = workspaceFiles('personal', async () => root)
     // 令牌绑定目录身份：目录被同名替换后，之前的下载目标立即失效。
     const folderIdentity = folderPath === undefined ? null
@@ -1658,10 +1697,15 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
     const extension = extname(cleanName)
     const stem = extension ? cleanName.slice(0, -extension.length) : cleanName
     const useDownloads = space === 'personal' && folderPath === undefined
-    const folder = folderPath === undefined ? (useDownloads ? 'download' : '') : segments(folderPath).join('/')
-    if (useDownloads) {
-      try { await mkdir(await files.destination([folder])) }
+    const folder = folderPath === undefined ? (useDownloads ? downloadDirectory : '') : segments(folderPath).join('/')
+    // 逐层检查父目录和新目录，禁止递归创建穿过符号链接的路径。
+    const parents: string[] = []
+    for (const part of folder ? segments(folder) : []) {
+      signal.throwIfAborted()
+      parents.push(part)
+      try { await mkdir(await files.destination(parents), { mode: 0o700 }) }
       catch (error) { if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error }
+      await files.locateFile(parents.join('/'), undefined, 'folder')
     }
     const relativeTarget = (filename: string) => folder ? `${folder}/${filename}` : filename
     let relativePath = typeof receipt?.relativePath === 'string' ? receipt.relativePath : ''
@@ -1671,7 +1715,7 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
         try {
           const existingBytes = await existing.handle.readFile()
           if (createHash('sha256').update(existingBytes).digest('hex') === expectedDigest) {
-            const result = { name: basename(relativePath), path: relativePath, size_bytes: expectedSize,
+            const result = { name: basename(relativePath), path: relativePath, size_bytes: expectedSize, renamed: basename(relativePath) !== params.name,
               space, ...(space === 'project' ? { project_id: projectId } : {}) }
             await persist({ status: 'completed', fingerprint, result })
             return { ...result, replayed: true }
@@ -1705,7 +1749,7 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
           || (error instanceof DesktopError && error.code === 'conflict')) continue
         throw error
       }
-      const result = { name: candidate, path: relativePath, size_bytes: expectedSize,
+      const result = { name: candidate, path: relativePath, size_bytes: expectedSize, renamed: candidate !== params.name,
         space, ...(space === 'project' ? { project_id: projectId } : {}) }
       await persist({ status: 'completed', fingerprint, result })
       return { ...result, replayed: false }
@@ -1928,7 +1972,7 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
           throw new DesktopError('invalid_request', '下载暂存文件无效')
         const { files, folder } = current
         if (folderPath === undefined) {
-          try { await mkdir(await files.destination(['download'])) }
+          try { await mkdir(await files.destination([downloadDirectory])) }
           catch (error) { if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error }
         }
         await files.writeAtomically(`${folder}/${filename}`, async temp => {
@@ -1977,7 +2021,7 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
         return project ? project.locate([]) : null
       })
     },
-    async agentReadSendFile(path: string, signal: AbortSignal, maxBytes = maxUpload, options?: { hostIdentity?: string }) {
+    async agentReadSendFile(path: string, signal: AbortSignal, maxBytes = maxUpload, options?: { hostIdentity?: string; expectedRevision?: string }) {
       signal.throwIfAborted()
       const hostIdentity = options?.hostIdentity
       if (hostIdentity !== undefined) {
@@ -2002,6 +2046,8 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
         if (!handle) return null
         try {
           const before = await handle.stat({ bigint: true })
+          const revision = deliveryFile(before).revision
+          if (options?.expectedRevision && revision !== options.expectedRevision) return null
           if (!before.isFile() || identityOf(before) !== hostIdentity) return null
           const size = Number(before.size)
           if (!Number.isSafeInteger(size) || size <= 0 || size > maxBytes) return null
@@ -2014,7 +2060,7 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
             offset += bytesRead
           }
           const after = await handle.stat({ bigint: true })
-          if (offset !== size || after.size !== before.size || after.mtimeNs !== before.mtimeNs) return null
+          if (offset !== size || deliveryFile(after).revision !== revision) return null
           const name = basename(actual)
           const extension = extname(name)
           return {
@@ -2030,7 +2076,7 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
                 const currentInfo = await lstat(currentPath, { bigint: true }).catch(() => null)
                 return !signal.aborted && !!currentInfo?.isFile()
                   && identityOf(currentInfo) === hostIdentity
-                  && Number(currentInfo.size) === size
+                  && deliveryFile(currentInfo).revision === revision
               } catch {
                 return false
               }
@@ -2046,6 +2092,8 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
       try {
         if (!Number.isSafeInteger(size) || size <= 0 || size > maxBytes) return null
         const before = await handle.stat({ bigint: true })
+        const revision = deliveryFile(before).revision
+        if (options?.expectedRevision && revision !== options.expectedRevision) return null
         const bytes = Buffer.alloc(size + 1)
         let offset = 0
         while (offset < bytes.length) {
@@ -2055,7 +2103,7 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
           offset += bytesRead
         }
         const after = await handle.stat({ bigint: true })
-        if (offset !== size || after.size !== before.size || after.mtimeNs !== before.mtimeNs) return null
+        if (offset !== size || deliveryFile(after).revision !== revision) return null
         const extension = extname(name)
         return {
           name: extension ? name.slice(0, -extension.length) : name,
@@ -2067,7 +2115,7 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
               return !signal.aborted && current?.workspaceFile.directoryId === source.directoryId
                 && current.workspaceFile.relativePath === source.relativePath
                 && current.workspaceFile.identity === source.identity
-                && current.sizeBytes === size
+                && current[sendVersion].revision === revision
                 && await (await scope(source.directoryId))?.locate([]) === root
                 && !signal.aborted
             } catch (error) {
@@ -2077,6 +2125,26 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
           },
         }
       } finally { await handle.close() }
+    },
+    // 仅通过当前账号文件库解析。库外路径在工具侧完成宿主机授权后才能取得身份。
+    async agentSendIdentity(params: Record<string, unknown>, signal: AbortSignal) {
+      const { path } = params
+      if (Object.keys(params).length !== 1 || typeof path !== 'string' || path.length > 4096 || !validSendPath(path))
+        throw new DesktopError('invalid_request', '文件路径无效')
+      const candidates = downloadCandidates(path)
+      let match: { path: string; identity: string; file: DeliveryFile } | undefined
+      for (const candidate of candidates.length ? candidates : [path]) {
+        signal.throwIfAborted()
+        const preview = isLibraryLogicalPath(candidate)
+          ? (await resolveAgentFile(candidate).catch(unavailableLibraryPath))?.previewFile
+          : isAbsolute(candidate) ? await resolveAuthorizedAbsoluteFile(candidate).catch(unavailableLibraryPath) : undefined
+        if (!preview) continue
+        const identity = preview.workspaceFile.identity
+        if (match && match.identity !== identity) return { ambiguous: true }
+        match = { path: candidate, identity, file: preview[sendVersion] }
+      }
+      signal.throwIfAborted()
+      return match ?? null
     },
     async agentLibraryFileReference(params: Record<string, unknown>, signal: AbortSignal) {
       const { path } = params
@@ -2110,6 +2178,7 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
     agentTrashLibraryItem,
     resolveAgentFolderPath,
     openAgentFolder,
+    referenceLibraryPath,
     resolveWorkspaceReference,
     resolvePresentation,
     globalFileSearch,
@@ -2143,10 +2212,11 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
       return files.locate([])
     },
     async agentWorkspaceRoot(directoryId: string) {
-      const path = await workspaces.resolveRoot(await workspaces.get(directoryId))
+      const binding = await workspaces.get(directoryId)
+      const path = await workspaces.resolveRoot(binding)
       const info = await lstat(path, { bigint: true })
       if (!info.isDirectory() || info.isSymbolicLink()) throw new DesktopError('forbidden', '工作区目录已变化')
-      return { path, identity: `${info.dev}.${info.ino}` }
+      return { path, identity: workspaceIdentity(info), name: binding.name }
     },
     async agentWorkspaceInstructions(directoryId: string) {
       try {

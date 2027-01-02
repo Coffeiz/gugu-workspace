@@ -7,7 +7,7 @@ import ActionButton from '@/components/common/controls/ActionButton.vue'
 import FlipChevron from '@/components/common/controls/FlipChevron.vue'
 import Icon from '@/components/common/icons/Icon.vue'
 import LogMessage from '@/components/common/logs/LogMessage.vue'
-import { copyTextToClipboard } from '@/components/common/gugu-chat/messages/copyTextToClipboard'
+import { copyTextToClipboard } from '@/components/common/chat/messages/copyTextToClipboard'
 import { showAppError } from '@/composables/core/useAppToast'
 
 const props = defineProps<{
@@ -103,12 +103,12 @@ function toggle() {
     <div class="pm-field-row desktop-log-summary">
       <span>{{ title }}</span>
       <div class="desktop-log-actions">
-        <ActionButton v-if="open && rows.length" fit variant="secondary" @click="copyAll">
+        <ActionButton size="sm" v-if="open && rows.length" fit variant="secondary" @click="copyAll">
           <Icon :name="copiedAll ? 'status.success' : 'action.copy'" :size="13" />
           {{ t(copiedAll ? 'chatUi.copied' : 'adminLogs.copyAll') }}
         </ActionButton>
-        <ActionButton v-if="open" fit variant="secondary" :disabled="loading" @click="refresh">{{ t('adminLogs.refresh') }}</ActionButton>
-        <ActionButton fit variant="secondary" :aria-expanded="open" :aria-controls="`desktop-logs-${kind}`" @click="toggle">
+        <ActionButton size="sm" v-if="open" fit variant="secondary" :disabled="loading" @click="refresh">{{ t('adminLogs.refresh') }}</ActionButton>
+        <ActionButton size="sm" fit variant="secondary" :aria-expanded="open" :aria-controls="`desktop-logs-${kind}`" @click="toggle">
           {{ t(open ? 'chat.collapse' : 'chat.expand') }}
           <FlipChevron :open="open" aria-hidden="true" />
         </ActionButton>
@@ -133,18 +133,18 @@ function toggle() {
 </template>
 
 <style scoped>
-.desktop-log-section.pm-section { padding-block: 12px; gap: 8px; }
+.desktop-log-section.pm-section { gap: var(--space-sm); }
 .desktop-log-summary.pm-field-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-md);
   padding: 0;
   margin: 0;
-  font-weight: 600;
+  font-weight: var(--font-weight-medium);
 }
-.desktop-log-actions { display: flex; align-items: center; gap: 8px; }
-.desktop-log-limit { margin: 0 0 4px; }
+.desktop-log-actions { display: flex; align-items: center; gap: var(--space-xs); }
+.desktop-log-limit { margin: 0 0 var(--space-xs); }
 .desktop-log-list {
   max-height: min(360px, 45vh);
   overflow: auto;
@@ -154,18 +154,18 @@ function toggle() {
   border-radius: var(--radius-md);
 }
 .desktop-log-row {
-  padding: 8px 12px;
+  padding: var(--settings-divider-gap) var(--space-md);
   border-bottom: 1px solid var(--panel-divider);
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   line-height: 1.5;
 }
 .desktop-log-row:last-child { border-bottom: none; }
 .desktop-log-meta {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-sm);
   color: var(--content-secondary);
-  font-size: 11px;
+  font-size: var(--font-size-xs);
   font-variant-numeric: tabular-nums;
 }
 .desktop-log-level {

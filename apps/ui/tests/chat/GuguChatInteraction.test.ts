@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createApp, defineComponent, h, nextTick, reactive } from 'vue'
+import { createApp, defineComponent, h, nextTick, reactive, ref } from 'vue'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import GuguChatInteraction from '@/components/common/gugu-chat/interactions/GuguChatInteraction.vue'
-import type { ChatMessage } from '@/components/common/gugu-chat/chatTypes'
+import GuguChatInteraction from '@/components/common/chat/interactions/GuguChatInteraction.vue'
+import { useChatInteractionResponses } from '@/components/common/chat/interactions/useChatInteractionResponses'
+import type { ChatMessage } from '@/components/common/chat/chatTypes'
 import { pageUi } from '@/i18n/sections/shared/pageUi'
 
 vi.mock('vue-i18n', async (importOriginal) => {
@@ -45,11 +46,12 @@ function mountInteraction(
   onSelect = vi.fn(),
   answerMode: 'inline' | 'composer' = 'composer',
   onTextSubmit = vi.fn(),
+  emailTool?: { status: ChatMessage['toolStatus']; result: unknown },
 ) {
   const host = document.createElement('div')
   document.body.appendChild(host)
   const app = createApp(defineComponent({
-    setup: () => () => h(GuguChatInteraction, { msg, onSelect, answerMode, onTextSubmit }),
+    setup: () => () => h(GuguChatInteraction, { msg, onSelect, answerMode, onTextSubmit, emailTool }),
   }))
   app.config.globalProperties.$t = (key: string) => pageUi['zh-CN'][key.slice('pageUi.'.length) as keyof typeof pageUi['zh-CN']] ?? key
   app.mount(host)
@@ -66,6 +68,19 @@ afterEach(() => {
 })
 
 describe('GuguChatInteraction', () => {
+  it('权限卡展示差异与排队范围，他端处理后不再提供提交入口', async () => {
+    const msg = reactive(interactionMessage([{id:'confirm',label:'确认',token:'synthetic'}]))
+    Object.assign(msg.interaction!,{sessionSetting:true,body:'会话 #1 → 咕咕 #2 · 工作区 personal\n权限 confirm → auto（仅排队任务，启动时生效 task-1）。'})
+    mounted = mountInteraction(msg)
+    expect(mounted.host.textContent).toContain('chatUi.permission.confirm → chatUi.permission.auto')
+    expect(mounted.host.textContent).toContain('chatUi.permission.queued')
+    msg.interaction!.resolved = true
+    await nextTick()
+    expect(mounted.host.textContent).toContain('chatUi.permission.handled')
+    expect(mounted.host.querySelector('.interaction-option')).toBeNull()
+    expect(mounted.onSelect).not.toHaveBeenCalled()
+  })
+
   it('单题选项卡片将说明里的粗体、行内代码和列表渲染为 Markdown', () => {
     const msg = interactionMessage([{ id: 'a', label: '方案 A', token: 'synthetic' }])
     Object.assign(msg.interaction!, {
@@ -77,6 +92,20 @@ describe('GuguChatInteraction', () => {
     expect(body.querySelector('strong')?.textContent).toBe('方案 A')
     expect(body.querySelector('code')?.textContent).toBe('example.md')
     expect(body.querySelector('ul > li')?.textContent).toBe('保留原文件')
+  })
+
+  it('已答问卷在标题处只显示一次提交状态，不再提示需要回答', () => {
+    const msg = interactionMessage()
+    Object.assign(msg.interaction!, {
+      kind: 'question', title: '需要回答', body: '', resolved: true,
+      questions: [{ id: 'color', title: '选择颜色' }],
+      questionAnswers: [{ question_id: 'color', text: '蓝色' }],
+    })
+    mounted = mountInteraction(msg)
+    expect(mounted.host.querySelector('[role="status"]')?.textContent).toBe('chatUi.submitted')
+    expect(mounted.host.textContent?.match(/chatUi\.submitted/g)).toHaveLength(1)
+    expect(mounted.host.textContent).not.toContain('需要回答')
+    expect(mounted.host.textContent).toContain('蓝色')
   })
 
   it('已提交的问答按题目顺序展示所选标签及自定义回答', () => {
@@ -99,6 +128,20 @@ describe('GuguChatInteraction', () => {
     expect(mounted.host.textContent).not.toContain('已提交全部答案')
   })
 
+  it.each([true, false])('发件地址仅显示一次，可选择账号为 %s', selectable => {
+    const msg = interactionMessage()
+    const sender = 'sender@example.test'
+    msg.interaction!.emailCompose = {
+      enabled: true, canDraft: false, sender, senderName: '',
+      recipient: 'recipient@example.test', subject: '合成邮件', text: '正文', attachments: [],
+      account: selectable ? 'account-a' : undefined,
+      accounts: selectable ? [{ id: 'account-a', email: sender, name: '' }] : [],
+    }
+    mounted = mountInteraction(msg)
+    expect(mounted.host.textContent?.split(sender)).toHaveLength(2)
+    expect([...mounted.host.querySelectorAll('button')].some(button => button.textContent?.includes(sender))).toBe(selectable)
+  })
+
   it('待发送邮件的发送按钮展示图标并保留文字', () => {
     const msg = interactionMessage()
     msg.interaction!.emailCompose = {
@@ -111,8 +154,52 @@ describe('GuguChatInteraction', () => {
     expect(button.querySelector('svg')).not.toBeNull()
   })
 
-  it.each(['html', 'template'] as const)('%s 邮件直接展示只读预览，提交前后均保留原正文', async format => {
+  it.each([
+    ['success', { status: 'sent' }, 'pageUi.sendSubmitted'],
+    ['success', { status: 'draft_saved' }, 'pageUi.draftSaved'],
+    ['error', { error: '发送失败' }, '发送失败'],
+  ] as const)('邮件操作完成后保留正文并用回执代替确认提示 %s %o', (status, result, label) => {
     const msg = interactionMessage()
+    Object.assign(msg.interaction!, {
+      resolved: true, title: '请确认发送邮件', selectedOptionId: 'confirm', toolCallId: 'mail-test',
+    })
+    msg.interaction!.emailCompose = {
+      enabled: true, canDraft: true, sender: 'sender@example.test', senderName: '小北',
+      recipient: 'recipient@example.test', subject: '合成邮件', text: '第一行\n第二行', accounts: [], attachments: [],
+    }
+    mounted = mountInteraction(msg, undefined, undefined, undefined, { status, result })
+    const { host } = mounted
+    expect(host.textContent).not.toContain('请确认发送邮件')
+    expect(host.querySelector('[role="status"]')?.textContent).toContain(label)
+    expect(host.textContent).toContain('合成邮件')
+    expect(host.textContent).toContain('第一行\n第二行')
+    expect(host.querySelector('input, textarea')).toBeNull()
+  })
+
+  it('邮件确认中断时保留可编辑卡片，重复失败只显示一条卡内提示', async () => {
+    const msg = reactive(interactionMessage([{ id: 'confirm', label: '确认', token: 'example' }]))
+    msg.interaction!.emailCompose = {
+      enabled: true, canDraft: false, sender: 'sender@example.test', senderName: '小北',
+      recipient: 'recipient@example.test', subject: '合成邮件', text: '原正文', accounts: [], attachments: [],
+    }
+    const notify = vi.fn()
+    const respond = vi.fn().mockRejectedValueOnce(new Error('closed')).mockResolvedValue({ status: 'failed' })
+    const { onInteractionSelect } = useChatInteractionResponses(
+      { respondToInteraction: respond }, ref(1), ref('composer' as const), ref(null), vi.fn(), vi.fn(), notify,
+    )
+    mounted = mountInteraction(msg)
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await onInteractionSelect(msg, msg.interaction!.options[0]!)
+      await nextTick()
+      expect(mounted.host.querySelectorAll('[role="alert"]')).toHaveLength(1)
+      expect(mounted.host.querySelector('textarea')).not.toBeNull()
+    }
+    expect(respond).toHaveBeenCalledTimes(2)
+    expect(notify).not.toHaveBeenCalled()
+  })
+
+  it.each(['html', 'template'] as const)('%s 邮件可修改收件人和主题，提交前后均保留原正文', async format => {
+    const msg = interactionMessage([{ id: 'confirm', label: '确认', token: 'mail-approval' }])
     msg.interaction = reactive(msg.interaction!)
     msg.interaction!.emailCompose = {
       enabled: true, canDraft: false, sender: 'sender@example.test', senderName: '小北',
@@ -124,8 +211,18 @@ describe('GuguChatInteraction', () => {
     expect(preview?.getAttribute('sandbox')).toBe('allow-same-origin')
     expect(preview?.srcdoc).toContain('合成模板')
     expect(preview?.closest('details')).toBeNull()
-    expect(mounted.host.querySelector('input, textarea, .email-text')).toBeNull()
-    expect(mounted.host.textContent).toContain('发送')
+    const { host, onSelect } = mounted
+    expect(host.querySelector('textarea')).toBeNull()
+    for (const [label, value] of [['收件邮箱', 'other@example.test'], ['主题', '新主题']] as const) {
+      const input = host.querySelector<HTMLInputElement>(`[aria-label="${label}"]`)!
+      input.value = value
+      input.dispatchEvent(new Event('input'))
+    }
+    await nextTick()
+    ;[...host.querySelectorAll('button')].find(button => button.textContent?.trim() === '发送')!.click()
+    const submitted = JSON.parse(onSelect.mock.calls[0]![1].customAnswer)
+    expect(submitted).toMatchObject({ recipient: 'other@example.test', subject: '新主题', text: '原正文' })
+    expect(submitted).not.toHaveProperty('html')
     msg.interaction!.resolved = true
     await nextTick()
     expect(mounted.host.querySelector<HTMLIFrameElement>('iframe')?.srcdoc).toContain('合成模板')
@@ -321,7 +418,7 @@ describe('GuguChatInteraction', () => {
   })
 
   it('长选项的静态布局契约允许收缩、换行并限制在气泡宽度内', () => {
-    const source = readFileSync(resolve(process.cwd(), 'src/shared/components/common/gugu-chat/interactions/GuguChatInteraction.vue'), 'utf8')
+    const source = readFileSync(resolve(process.cwd(), 'src/shared/components/common/chat/interactions/GuguChatInteraction.vue'), 'utf8')
     const style = source.match(/<style scoped>([\s\S]*?)<\/style>/)?.[1] ?? ''
     const selector = /\.interaction-actions\s+:deep\(\.interaction-option\)\s*\{([^}]+)\}/
     const declarations = style.match(selector)?.[1]

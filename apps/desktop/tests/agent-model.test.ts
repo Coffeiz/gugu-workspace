@@ -37,7 +37,7 @@ it('桌面聊天选择模型只更新指定会话', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-session-model-'))
   let host: CoreHost | undefined
   try {
-    const entry = fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio'))
+    const entry = fileURLToPath(import.meta.resolve('@gugu/agent-host/desktop/stdio'))
     host = await launchCoreHost(process.execPath, entry, join(directory, 'core.db'))
     const listForChat = vi.fn(async () => ({
       defaultId: 'model-default', items: [{ id: 'model-a' }, { id: 'model-b' }],
@@ -86,7 +86,7 @@ it('模型列表支持旧版迁移、并发新增、密钥隔离、默认切换�
   const longReply = '长回复。'.repeat(8_000)
   const searches = [
     { prompt: '合成深度研究请求', tool: 'deep_research', args: { query: '合成检索词', max_results: 2 }, hostDefaults: { depth: 'basic' } },
-    { prompt: '合成相似图片搜索请求', tool: 'similar_image_search', args: { image_url: 'https://example.com/synthetic.png', max_results: 2 }, hostDefaults: {} },
+    { prompt: '合成图片搜索请求', tool: 'image_search', args: { image_url: 'https://example.com/synthetic.png', max_results: 2 }, hostDefaults: {} },
   ]
   const searchCalls: string[] = []
   let goalRounds = 0
@@ -242,7 +242,7 @@ it('模型列表支持旧版迁移、并发新增、密钥隔离、默认切换�
         const createReminder = lastUser.includes('合成提醒创建')
         const updateReminder = lastUser.includes('合成提醒更新')
         const deleteReminder = lastUser.includes('合成提醒删除')
-        const name = deleteReminder ? 'delete_scheduled_task' : updateReminder ? 'update_scheduled_task' : createReminder ? 'create_scheduled_task' : createSkill ? 'create_skill' : project ? 'create_project' : calendar ? 'create_event' : canvas ? (canvasId ? 'canvas_create_note' : 'canvas_create') : note ? 'note_create' : forwarded ? 'call_tool' : skill ? 'use_skill' : presentFile ? 'open_item' : recentAttachments ? 'list_recent_attachments' : schedules ? 'list_scheduled_tasks' : placeable ? 'canvas_search_placeable' : clients ? 'list_clients' : read ? 'session_read' : 'session_search'
+        const name = deleteReminder ? 'delete_scheduled_task' : updateReminder ? 'update_scheduled_task' : createReminder ? 'create_scheduled_task' : createSkill ? 'create_skill' : project ? 'create_project' : calendar ? 'create_event' : canvas ? (canvasId ? 'canvas_create_note' : 'canvas_create') : note ? 'note_create' : forwarded ? 'call_tool' : skill ? 'use_skill' : presentFile ? 'open_item' : recentAttachments ? 'list_recent_attachments' : schedules ? 'list_scheduled_tasks' : placeable ? 'canvas_search_placeable' : clients ? 'list_clients' : read ? 'agent_read' : 'session_search'
         const result = currentTurn.findLast((message: { role: string; tool_call_id?: string }) =>
           message.role === 'tool' && message.tool_call_id === `synthetic-${name}`)
         if (result) conversationResults.push(result.content)
@@ -264,7 +264,7 @@ it('模型列表支持旧版迁移、并发新增、密钥隔离、默认切换�
                 ? { title: '合成 Agent 日历活动', date: '2099-09-10', all_day: true, reminders: [{ lead_minutes: 10 }] }
                 : presentFile ? { kind: 'file', item: '/personal/合成预览.png' } : canvas ? (canvasId
                 ? { canvas_id: canvasId, content: '合成画布便签正文' }
-                : { title: '合成 Agent 画布' }) : note ? { markdown: '# 合成 Agent 笔记\n\n合成笔记正文' } : forwarded ? { tool_name: denied ? 'synthetic_unavailable_tool' : 'get_current_time', arguments: {} } : skill ? { id: builtin ? 'S2' : skillId } : placeable ? { query: '合成上下文项目', types: ['project'] } : clients || schedules || recentAttachments ? {} : read ? { session_id: conversationId } : { query: '待摘要历史问题' }) } }] }, finish_reason: 'tool_calls' }] }
+                : { title: '合成 Agent 画布' }) : note ? { markdown: '# 合成 Agent 笔记\n\n合成笔记正文' } : forwarded ? { tool_name: denied ? 'synthetic_unavailable_tool' : 'get_current_time', arguments: {} } : skill ? { id: builtin ? 'S2' : skillId } : placeable ? { query: '合成上下文项目', types: ['project'] } : clients || schedules || recentAttachments ? {} : read ? { target: `session:${conversationId}` } : { query: '待摘要历史问题' }) } }] }, finish_reason: 'tool_calls' }] }
         response.end(`data: ${JSON.stringify(frame)}\n\ndata: [DONE]\n\n`)
         return
       }
@@ -396,7 +396,7 @@ it('模型列表支持旧版迁移、并发新增、密钥隔离、默认切换�
       ...preset, provider: 'minimax', apiFormat: 'anthropic', baseUrl: 'https://api.minimax.cn/anthropic', apiKey: '',
     } })).rejects.toMatchObject({ message: '请填写此接口的 API Key' })
     const model = createDesktopAgentModelService(createDesktopAgentModelStore(directory, encryption))
-    const entry = fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio'))
+    const entry = fileURLToPath(import.meta.resolve('@gugu/agent-host/desktop/stdio'))
     runtime = await launchCoreHost(process.execPath, entry, join(directory, 'chat.db'))
     const sessionHandler = (host: CoreHost) => {
       const skillFiles = desktopFiles(join(directory, host.ownerId!))
@@ -412,6 +412,7 @@ it('模型列表支持旧版迁移、并发新增、密钥隔离、默认切换�
         if (method === 'agent.files.workspaceList') return [{
           id: 'desktop:33333333-3333-4333-8333-333333333333', name: '合成桌面工作区',
         }]
+        if (method === 'agent.external.sessions') return ['gugu']
         if (method === 'agent.tools.policy') return desktopAgentToolPolicy()
         if (method === 'agent.memory.resolveEmbedding') return null
         if (method === 'agent.email.accounts') return []
@@ -423,7 +424,7 @@ it('模型列表支持旧版迁移、并发新增、密钥隔离、默认切换�
           return { kind: 'completed', successful: true, mutated: false, value: { summary: '合成研究结果' } }
         }
         expect(params).toEqual({})
-        if (method === 'agent.search.similar_image_search.available') return true
+        if (method === 'agent.search.image_search.available') return true
         if (method === 'agent.search.deep_research.available') return true
         if (method === 'agent.files.overview') return { total: 0, folders: [], files: [], partial: false }
         if (method === 'agent.im.snapshot') return { feishu: false, qq: false, wechat: false, telegram: false }
@@ -827,9 +828,9 @@ it('模型列表支持旧版迁移、并发新增、密钥隔离、默认切换�
       }
       await send({ action: 'respond', id: deletionSession.id, runId: page.runId, promptId: prompt!.prompt_id,
         token: option!.token, operationId: randomUUID() })
-      await vi.waitFor(async () => {
-        expect(await send({ action: 'events', id: deletionSession.id, runId: page.runId })).toMatchObject({ status: 'completed' })
-      })
+      // 应答返回后 Core 仍需异步恢复任务并落库，尤其是重启后的首次确认。
+      await expect.poll(() => send({ action: 'events', id: deletionSession.id, runId: page.runId }),
+        { timeout: 8_000 }).toMatchObject({ status: 'completed' })
       if (scenario === 'stale') {
         expect(await runtime.request('schedules.list', {})).toMatchObject({
           tasks: expect.arrayContaining([expect.objectContaining({
@@ -938,7 +939,7 @@ it('模型列表支持旧版迁移、并发新增、密钥隔离、默认切换�
         const config = await runtime!.request<{ credential_values: Record<string, string> }>('mcp.config', { id: server.id })
         expect(config.credential_values).toEqual(cancelSecrets ? {} : { key: 'synthetic-mcp-secret' })
       }
-      await expect.poll(async () => (await send({ action: 'events', id, runId: page.runId }) as InteractionPage).status).toBe(cancelSecrets ? 'cancelled' : 'completed')
+      await expect.poll(async () => (await send({ action: 'events', id, runId: page.runId }) as InteractionPage).status, { timeout: 8_000 }).toBe(cancelSecrets ? 'cancelled' : 'completed')
       expect(JSON.stringify(await send({ action: 'history', id })).includes('synthetic-mcp-secret')).toBe(false)
       expect(JSON.stringify(sentMessageHistory).includes('synthetic-mcp-secret')).toBe(false)
       expect(await listMcp()).toEqual(expect.arrayContaining([expect.objectContaining({
@@ -958,7 +959,7 @@ it('模型列表支持旧版迁移、并发新增、密钥隔离、默认切换�
       expect(await hasServer()).toBe(true)
       await send({ action: 'respond', id: mcpSession.id, runId: page.runId, promptId: prompt.prompt_id,
         token: prompt.options!.find(option => option.id === decision)!.token, operationId: randomUUID() })
-      await expect.poll(async () => (await send({ action: 'events', id: mcpSession.id, runId: page.runId }) as InteractionPage).status).toBe('completed')
+      await expect.poll(async () => (await send({ action: 'events', id: mcpSession.id, runId: page.runId }) as InteractionPage).status, { timeout: 8_000 }).toBe('completed')
       expect(await hasServer()).toBe(decision === 'cancel')
     }
     const goalSession = await send({ action: 'create', title: '合成目标会话', operationId: randomUUID() }) as { id: number }

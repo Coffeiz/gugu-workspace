@@ -13,8 +13,8 @@ export function emailTemplateImages(theme: 'light' | 'dark', _palette: ThemePale
  }))
 }
 /** 仅适配受控模板的输出；不接受任意HTML，不作为通用HTML净化器。 */
-export function renderSmtpDraftMessage(draft:EmailPreviewDraft):SmtpTestMessage {
- const rendered=renderEmailPreview(draft),subject=strip(draft.subject)
+export function renderSmtpDraftMessage(draft:EmailPreviewDraft & { templateSubject?: string }):SmtpTestMessage {
+ const rendered=renderEmailPreview({ ...draft, subject: draft.templateSubject ?? draft.subject }),subject=strip(draft.subject)
  const images=emailTemplateImages(draft.theme === 'dark' ? 'dark' : 'light', normalizeThemePalette(draft.palette))
  let html=rendered.html
  for(const image of images) html=html.replaceAll(`data:image/png;base64,${image.base64}`,`cid:${image.cid}`)

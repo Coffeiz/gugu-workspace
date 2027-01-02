@@ -11,18 +11,21 @@
         <section class="onboarding-step">
           <div class="onboarding-visual">
             <Transition name="onboarding-step-fade">
-              <div :key="media || step" class="onboarding-visual-stage" :class="{ 'is-wide': clip === 'workflow', 'is-live': !media || mediaFailed }">
-                <OnboardingLanguagePreview v-if="step === 'locale'" :desktop="props.desktop" />
-                <OnboardingThemePreview v-else-if="!media || mediaFailed" :desktop="props.desktop" class="theme-preview-host" />
+              <div v-if="step === 'locale'" key="locale" class="onboarding-visual-stage is-live">
+                <OnboardingThemePreview :desktop="props.desktop" mode="calendar" class="theme-preview-host" />
+              </div>
+              <div v-else-if="!media || mediaFailed" :key="`theme-${step}`" class="onboarding-visual-stage is-live">
+                <OnboardingThemePreview :desktop="props.desktop" class="theme-preview-host" />
+              </div>
+              <div v-else :key="media" class="onboarding-visual-stage" :class="{ 'is-wide': clip === 'workflow' }">
                 <video
-                  v-else
                   :src="media"
                   :aria-label="mediaAlt"
                   autoplay muted playsinline disablepictureinpicture
                   @ended="advanceMedia"
                   @error="mediaFailed = true"
                 />
-                <div v-if="props.desktop && (!media || mediaFailed || hasTitleBar)" class="window-buttons" aria-hidden="true">
+                <div v-if="props.desktop && hasTitleBar" class="window-buttons" aria-hidden="true">
                   <span v-if="mac" class="traffic-lights"><i /><i /><i /></span>
                   <span v-else class="window-actions">─　□　×</span>
                 </div>
@@ -95,22 +98,33 @@
               </div>
 
               <div v-show="step === 'complete'" class="complete-options content-options">
-                <div class="complete-option-row">
-                  <span class="complete-option-mark"><RiCheckFill /></span>
-                  <div><b>{{ t('onboardingUi.steps.locale') }}</b><small>{{ localeLabel }}</small></div>
-                </div>
-                <div class="complete-option-row">
-                  <span class="complete-option-mark"><RiCheckFill /></span>
-                  <div><b>{{ t('onboardingUi.steps.style') }}</b><small>{{ t(`preferences.paletteNames.${palette}`) }} · {{ t(preference === 'system' ? 'layout.followSystemOption' : `layout.${preference}`) }}</small></div>
-                </div>
-                <div class="complete-option-row">
-                  <span class="complete-option-mark"><RiCheckFill /></span>
-                  <div><b>{{ t('onboardingUi.steps.model') }}</b><small>{{ t('onboardingUi.demo.optional') }}</small></div>
-                </div>
-                <div class="complete-option-row">
-                  <span class="complete-option-mark"><RiCheckFill /></span>
-                  <div><b>{{ t('onboardingUi.steps.im') }}</b><small>{{ t('onboardingUi.imHint') }}</small></div>
-                </div>
+                <button type="button" class="complete-option-row" @click="jumpToStep('locale')">
+                  <span class="complete-option-mark"><RiGlobalLine /></span>
+                  <b>{{ t('onboardingUi.steps.locale') }}</b>
+                  <span class="complete-option-value">{{ localeLabel }}</span>
+                  <RiArrowRightSLine class="complete-option-arrow" />
+                </button>
+                <button type="button" class="complete-option-row" @click="jumpToStep('style')">
+                  <span class="complete-option-mark"><RiPaletteLine /></span>
+                  <b>{{ t('onboardingUi.steps.style') }}</b>
+                  <span class="complete-option-value">
+                    <i class="complete-option-swatch" :style="{ background: paletteColor }" aria-hidden="true" />
+                    {{ t(`preferences.paletteNames.${palette}`) }} · {{ t(preference === 'system' ? 'layout.followSystemOption' : `layout.${preference}`) }}
+                  </span>
+                  <RiArrowRightSLine class="complete-option-arrow" />
+                </button>
+                <button type="button" class="complete-option-row" @click="jumpToStep('model')">
+                  <span class="complete-option-mark"><RiAi /></span>
+                  <b>{{ t('onboardingUi.steps.model') }}</b>
+                  <span class="complete-option-value is-muted">{{ t('onboardingUi.demo.optional') }}</span>
+                  <RiArrowRightSLine class="complete-option-arrow" />
+                </button>
+                <button type="button" class="complete-option-row" @click="jumpToStep('im')">
+                  <span class="complete-option-mark"><RiMessage3Line /></span>
+                  <b>{{ t('onboardingUi.steps.im') }}</b>
+                  <span class="complete-option-value is-muted">{{ t('onboardingUi.demo.optional') }}</span>
+                  <RiArrowRightSLine class="complete-option-arrow" />
+                </button>
               </div>
             </div>
           </div>
@@ -157,12 +171,11 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { RiCheckFill } from '@remixicon/vue'
+import { RiAi, RiArrowRightSLine, RiCheckFill, RiGlobalLine, RiMessage3Line, RiPaletteLine } from '@remixicon/vue'
 import BaseModal from '@/components/common/overlays/BaseModal.vue'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
 import Icon from '@/components/common/icons/Icon.vue'
 import OnboardingImSetup from '@/components/onboarding/OnboardingImSetup.vue'
-import OnboardingLanguagePreview from '@/components/onboarding/OnboardingLanguagePreview.vue'
 import OnboardingThemePreview from '@/components/onboarding/OnboardingThemePreview.vue'
 import ProfileByokPane from '@/components/common/profile/ProfileByokPane.vue'
 import ThemeSwitcher from '@/views/Design/components/ThemeSwitcher.vue'
@@ -218,6 +231,15 @@ const media = computed(() => {
 })
 const mediaFailed = ref(false)
 watch(media, () => { mediaFailed.value = false })
+
+const paletteColors: Record<string, string> = {
+  neutral: '#3f4146',
+  cafe: '#715653',
+  red: '#a66e73',
+  blue: '#65789a',
+  green: '#718a7e',
+}
+const paletteColor = computed(() => paletteColors[palette.value] || paletteColors.neutral)
 
 const localeLabel = computed(() => localeOptions.find(option => option.value === locale.value)?.label || locale.value)
 
@@ -299,6 +321,18 @@ async function later() {
   emit('close')
 }
 
+function jumpToStep(target: Step) {
+  if (saving.value || step.value === target) return
+  const targetIndex = steps.indexOf(target)
+  if (targetIndex < 0) return
+  index.value = targetIndex
+  const patch = { current_step: target, dismissed: false }
+  if (onboardingGuideState.value) {
+    setOnboardingGuideState({ ...onboardingGuideState.value, ...patch })
+  }
+  queueOnboardingGuideProgress(patch)
+}
+
 function previous() {
   if (saving.value || index.value <= 0) return
   const targetIndex = index.value - 1
@@ -377,11 +411,41 @@ async function next() {
   position: relative;
   z-index: 4;
   min-height: 0;
+  overflow: hidden;
   container-type: size;
   pointer-events: none;
 }
+/* 使用裁剪模糊后的自有建筑照片作为背景，并叠加明暗自适应压暗层。 */
+.onboarding-visual::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(180deg, light-dark(rgb(255 255 255 / 28%), rgb(16 16 20 / 54%)), light-dark(rgb(245 245 247 / 42%), rgb(16 16 20 / 68%))),
+    url('/onboarding/backdrop.webp') center / cover no-repeat;
+}
+/* 统一的底部平滑淡出遮罩（无模糊），让背景与 mock/视频作为一个整体融入弹窗底色。 */
+.onboarding-visual::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 5;
+  height: 140px;
+  pointer-events: none;
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--panel-bg) 0%, transparent) 0%,
+    color-mix(in srgb, var(--panel-bg) 18%, transparent) 26%,
+    color-mix(in srgb, var(--panel-bg) 46%, transparent) 54%,
+    color-mix(in srgb, var(--panel-bg) 78%, transparent) 78%,
+    var(--panel-bg) 100%
+  );
+}
 .onboarding-visual-stage {
   position: absolute;
+  z-index: 1;
   top: var(--space-sm);
   left: 50%;
   width: 960px;
@@ -389,18 +453,20 @@ async function next() {
   transform-origin: top center;
   transform: translateX(-50%) scale(calc(83cqw / 960px));
   border-radius: var(--card-radius);
-  mask-image: linear-gradient(to bottom, #000 0%, #000 76%, transparent 100%);
 }
 .onboarding-visual-stage.is-live {
-  top: 50%;
-  height: 412px;
-  transform-origin: center;
-  transform: translate(-50%, -50%) scale(min(calc(94cqw / 960px), calc(96cqh / 412px)));
-  clip-path: inset(0 round var(--card-radius));
+  top: var(--space-sm);
+  height: 496px;
+  border: 1px solid var(--border-subtle);
+  border-bottom: 0;
+  border-radius: var(--card-radius) var(--card-radius) 0 0;
+  box-shadow: var(--elevation-card);
+  transform-origin: top center;
+  transform: translateX(-50%) scale(calc(83cqw / 960px));
+  overflow: hidden;
 }
 .onboarding-visual-stage.is-live :deep(.theme-preview) {
-  border-radius: var(--card-radius);
-  box-shadow: none;
+  border-radius: inherit;
 }
 /* 多窗口演示自带背景和各窗口描边，画布横向铺满弹窗。 */
 .onboarding-visual-stage.is-wide {
@@ -410,7 +476,6 @@ async function next() {
   aspect-ratio: 1680 / 720;
   transform: translateX(-50%);
   border-radius: 0;
-  mask-image: linear-gradient(to bottom, #000 76%, transparent 96%);
 }
 .onboarding-visual-stage video {
   width: 100%;
@@ -427,7 +492,7 @@ async function next() {
   box-shadow: inset 0 0 0 1.25px var(--border-strong);
 }
 .window-buttons { position: absolute; inset: 0; }
-.traffic-lights { position: absolute; top: 14px; left: 14px; display: flex; gap: 6px; }
+.traffic-lights { position: absolute; top: 14px; left: 14px; display: flex; gap: var(--space-sm); }
 .traffic-lights i { width: 10px; height: 10px; border-radius: 50%; background: #ff5f57; }
 .traffic-lights i:nth-child(2) { background: #febc2e; }
 .traffic-lights i:last-child { background: #28c840; }
@@ -469,7 +534,7 @@ video + .window-buttons { color: #555; }
   margin-bottom: var(--space-sm);
   color: var(--content-tertiary);
   font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-semibold);
+  font-weight: var(--font-weight-medium);
   letter-spacing: var(--tracking-label);
   text-transform: uppercase;
 }
@@ -569,7 +634,7 @@ video + .window-buttons { color: #555; }
   background: var(--action-soft);
   color: var(--action-primary);
   font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-bold);
+  font-weight: var(--font-weight-medium);
 }
 
 .locale-copy { min-width: 0; }
@@ -631,11 +696,6 @@ video + .window-buttons { color: #555; }
   outline: 0;
   border-color: var(--border-focus);
 }
-.feature-option.selected { animation: onboarding-feature-select var(--motion-hover-control) var(--motion-ease-standard) both; }
-@keyframes onboarding-feature-select {
-  from { opacity: .72; }
-  to { opacity: 1; }
-}
 .feature-option--project .feature-icon { background: var(--status-info-bg); color: var(--status-info); }
 .feature-option--calendar .feature-icon { background: var(--status-warning-bg); color: var(--status-warning); }
 .feature-option--im .feature-icon { background: var(--status-success-bg); color: var(--status-success); }
@@ -669,35 +729,89 @@ video + .window-buttons { color: #555; }
 
 .complete-options {
   align-self: center;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-sm);
-}
-.complete-option-row {
-  min-width: 0;
   display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-  padding: var(--space-md);
+  flex-direction: column;
   border: 1px solid var(--workspace-card-border);
   border-radius: var(--card-radius);
   background: var(--workspace-card-bg);
   box-shadow: var(--workspace-card-shadow);
+  overflow: hidden;
+}
+.complete-option-row {
+  width: 100%;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto 16px;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: 8px var(--space-md);
+  border: 0;
+  background: transparent;
+  color: var(--content-primary);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--hover-motion-control);
+}
+.complete-option-row + .complete-option-row {
+  border-top: 1px solid var(--content-divider);
+}
+.complete-option-row:hover {
+  background: var(--interactive-hover-bg);
+}
+.complete-option-row:focus-visible {
+  outline: 0;
+  background: var(--interactive-hover-bg);
+  box-shadow: inset 0 0 0 1px var(--border-focus);
 }
 .complete-option-mark {
   width: 24px;
   height: 24px;
-  flex: 0 0 24px;
   display: grid;
   place-items: center;
-  border-radius: 50%;
-  background: var(--status-success-bg);
-  color: var(--status-success);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--control-radius);
+  background: var(--control-bg);
+  color: var(--content-secondary);
   line-height: 0;
 }
-.complete-option-row > div { min-width: 0; }
-.complete-option-row b { display: block; font-size: var(--font-size-xs); }
-.complete-option-row small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.complete-option-mark :deep(svg) {
+  display: block;
+  width: 14px;
+  height: 14px;
+}
+.complete-option-row b {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  color: var(--content-primary);
+}
+.complete-option-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--font-size-xs);
+  color: var(--content-secondary);
+  white-space: nowrap;
+}
+.complete-option-swatch {
+  width: 10px;
+  height: 10px;
+  flex: 0 0 10px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px var(--border-default);
+}
+.complete-option-value.is-muted {
+  color: var(--content-tertiary);
+}
+.complete-option-arrow {
+  width: 15px;
+  height: 15px;
+  color: var(--content-tertiary);
+  transition: transform var(--motion-hover-control) var(--motion-ease-standard);
+}
+.complete-option-row:hover .complete-option-arrow {
+  transform: translateX(2px);
+  color: var(--content-secondary);
+}
 
 .onboarding-actions {
   position: relative;

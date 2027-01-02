@@ -53,7 +53,7 @@ Main 的入口、窗口、Core 通信、生命周期与更新分别位于 `index
 
 桌面 Agent 的当前时间、日期上下文和 `get_current_time` 使用运行机器的系统时区；桌面端保存的用户时区偏好及旧会话快照不覆盖机器时区。Web Host 按用户设置的时区运行，两端的时区来源有意不同。
 
-桌面 Agent 的会话、持久 Run、恢复、记忆、联网搜索和工具注册由共享 Core 规则及 Desktop SQLite/Main 适配组成；聊天事件经具名 IPC 投影给共享 UI。普通 `ask_user` 澄清及回答恢复复用共享 UI 和 Desktop IPC。桌面不注册回收站或独立清理工具：拖入的本机文件以引用方式交给 Agent，需要清理时使用桌面 Shell，并遵循桌面独立权限策略。`user_sandbox` 授权请求不通过普通澄清工具开放，继续由 Desktop 权限策略负责。共享 `save_attachment` 支持个人、项目和当前会话绑定的本机工作区，可使用相对 `folder_path`，保留同名文件并写入本机持久回执。工作区可通过聊天命令 `/workspace list`、`/workspace <工作区ID>`、`/workspace show` 和 `/workspace unlink` 管理；绑定保存在会话上下文，不授予 Shell 权限。Web 与桌面文件操作均以用户授权的目录和相对路径为准，不依赖数据库文件夹 ID。该能力不改变本机拖入文件保持引用的语义。完整能力与回归缺口见[迁移任务清单](../../docs/refactor/Gugu-2.0-迁移任务清单.md)。
+桌面端在已有的账号子进程中[启动内置 Worker](src/main/startup/agent.ts)。[共享 Agent](../../packages/agent/README.md) 编排模型和工具调用，Core 和桌面适配器负责业务事务、SQLite 持久化与本机权限。聊天事件经具名 IPC 投影给共享 UI。普通 `ask_user` 澄清及回答恢复复用共享 UI 和 Desktop IPC。桌面不注册回收站或独立清理工具：拖入的本机文件以引用方式交给 Agent，需要清理时使用桌面 Shell，并遵循桌面独立权限策略。`user_sandbox` 授权请求不通过普通澄清工具开放，继续由 Desktop 权限策略负责。共享 `save_attachment` 支持个人、项目和当前会话绑定的本机工作区，可使用相对 `folder_path`，保留同名文件并写入本机持久回执。工作区可通过聊天命令 `/workspace list`、`/workspace <工作区ID>`、`/workspace show` 和 `/workspace unlink` 管理；绑定保存在会话上下文，不授予 Shell 权限。Web 与桌面文件操作均以用户授权的目录和相对路径为准，不依赖数据库文件夹 ID。该能力不改变本机拖入文件保持引用的语义。完整能力与回归缺口见[迁移任务清单](../../docs/refactor/Gugu-2.0-迁移任务清单.md)。
 
 桌面 Agent 可使用共享 Core 的 `send_email` 工具。使用前需在桌面邮件页连接发件邮箱；私聊 Agent 可发送纯文本、咕咕模板或经净化的 HTML 邮件，并可附加当前消息中已授权的本机文件引用（最多 5 个，每个不超过 10 MiB、合计不超过 25 MiB）。确认绑定发件账户版本、收件人、邮件内容及附件摘要；发送尝试及结果写入持久回执，结果未知时不会自动重复投递。群聊不注册该工具。邮箱凭据由 Electron 主进程在本机加密保存。
 
@@ -61,7 +61,7 @@ Main 的入口、窗口、Core 通信、生命周期与更新分别位于 `index
 
 `pnpm run dev` 启动 Electron 和配套 Vite，`pnpm run dev:web` 还会自动在浏览器打开共享预览。使用终端打印的共享预览地址，浏览器和 Electron 的模型、IM 绑定、聊天会话和聊天流都由同一桌面进程提供。桌面进程负责 SQLite 和本机凭据存储。独立启动 Vite 时，预览使用按检出目录和端口区分的独立 SQLite 与加密凭据。
 
-开发模式下，Vite 热更新桌面界面。桌面主进程、preload 或共享源码变更时，开发脚本重建所需制品，构建通过后关闭旧 Electron 和 Core，再在原 Vite 地址重启。重载会中断正在执行的本地任务和聊天流。构建失败时保留当前运行实例，保存修复后重新构建。
+开发模式下，Vite 热更新桌面界面。桌面主进程、preload 或共享源码变更时，开发脚本重建所需制品，构建通过后等待咕咕和外部智能体的运行、审批等待及正在派发的消息结束，再重载 Electron 或 Core。Electron 重启后沿用原 Vite 地址。构建失败时保留当前运行实例，保存修复后重新构建。
 
 Electron 单实例和 Core SQLite 独占连接共同保护本地数据；退出/暂停先拒绝新增调用，再关闭数据进程。平台、协议/schema、版本/ABI 或摘要失配时拒绝启动。
 

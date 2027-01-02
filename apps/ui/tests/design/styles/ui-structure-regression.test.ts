@@ -27,8 +27,8 @@ const sharedForms = load('./components/forms.css')
 const calendarComponentCss = load('./components/calendar.css')
 const bridgeEntry = load('./bridges/index.css')
 const appSidebar = load('../../components/common/layout/AppSidebar.vue')
-const chatSidebar = load('../../components/common/gugu-chat/sessions/GuguChatSidebar.vue')
-const chatIm = load('../../components/common/gugu-chat/im/GuguChatImConnect.vue')
+const chatSidebar = load('../../components/common/chat/sessions/GuguChatSidebar.vue')
+const chatIm = load('../../components/common/chat/im/GuguChatImConnect.vue')
 const interactionRefinements = load('./tokens/interaction-refinements.css')
 const componentThemeRefinements = load('./component-theme-refinements.css')
 const doneColumn = load('../../views/Projects/components/DoneColumn.vue')
@@ -59,10 +59,11 @@ const noteEditor = load('../../views/Mind/components/NoteEditor.vue')
 const noteCard = load('../../views/Mind/components/NoteCard.vue')
 const captureBar = load('../../views/Mind/components/CaptureBar.vue')
 const referenceSuggestMenu = load('../../components/common/content/ReferenceSuggestMenu.vue')
-const chatComposer = load('../../components/common/gugu-chat/composer/GuguChatComposer.vue')
-const chatInteraction = load('../../components/common/gugu-chat/interactions/GuguChatInteraction.vue')
-const chatWindow = load('../../components/common/gugu-chat/window/GuguChatWindow.vue')
-const guguChat = load('../../components/common/gugu-chat/GuguChat.vue')
+const chatComposer = load('../../components/common/chat/composer/ChatComposer.vue')
+  + load('../../components/common/chat/composer/composer-shell.css')
+const chatInteraction = load('../../components/common/chat/interactions/GuguChatInteraction.vue')
+const chatWindow = load('../../components/common/chat/window/GuguChatWindow.vue')
+const guguChat = load('../../components/common/chat/GuguChat.vue')
 const eventEditModal = load('../../components/events/EventEditModal.vue')
 const contextMenu = load('../../components/common/overlays/ContextMenu.vue')
 const dateSpanPicker = load('../../components/common/controls/DateSpanPicker.vue')
@@ -82,7 +83,7 @@ const terminalPty = load('../../views/Terminals/components/InteractivePtyTermina
 const profileWorkspacesPane = load('../../components/common/profile/ProfileWorkspacesPane.vue')
 const overlayScrollbars = load('../../utils/overlayScrollbars.ts')
 const notificationBubble = load('../../components/common/feedback/NotificationBubble.vue')
-const chatToolBubble = load('../../components/common/gugu-chat/messages/tools/GuguChatToolBubble.vue')
+const chatToolBubble = load('../../components/common/chat/messages/tools/ChatToolBubble.vue')
 const globalStyles = load('./global.css')
 const componentTokens = load('./tokens/components.css')
 
@@ -96,9 +97,10 @@ describe('导航 / popup / disclosure 结构回归契约', () => {
   })
 
   it('Markdown 任务列表把复选框独立定位，行内代码和说明保持连续文本流', () => {
-    const taskItem = cssBlock(textViewer, '.tv-md :deep(li:has(> input[type="checkbox"]))')
-    const taskCheckbox = cssBlock(textViewer, '.tv-md :deep(li:has(> input[type="checkbox"]) > input[type="checkbox"])')
-    const taskInlineCode = cssBlock(textViewer, '.tv-md :deep(li:has(> input[type="checkbox"]) > code)')
+    const textViewerCss = load('../../components/common/viewers/textViewer.css')
+    const taskItem = cssBlock(textViewerCss, '.tv-md :deep(li:has(> input[type="checkbox"]))')
+    const taskCheckbox = cssBlock(textViewerCss, '.tv-md :deep(li:has(> input[type="checkbox"]) > input[type="checkbox"])')
+    const taskInlineCode = cssBlock(textViewerCss, '.tv-md :deep(li:has(> input[type="checkbox"]) > code)')
 
     expect(taskItem).toContain('position: relative;')
     expect(taskItem).toContain('padding-left: calc(var(--control-checkbox-size) + var(--space-sm));')
@@ -151,22 +153,19 @@ describe('导航 / popup / disclosure 结构回归契约', () => {
   it('GuguChat 左右栏头部和底部使用同一组高度契约', () => {
     const chatTokens = load('./tokens/components.css')
     expect(chatTokens).toContain('--gugu-chat-header-height: 50px;')
-    expect(chatTokens).toContain('--gugu-chat-composer-height: 50px;')
+    expect(chatTokens).toContain('--chat-composer-height: 50px;')
     expect(chatSidebar).toContain('height: var(--gugu-chat-header-height);')
-    expect(chatSidebar).toContain('height: var(--gugu-chat-composer-height);')
+    expect(chatSidebar).toContain('height: var(--chat-composer-height);')
     expect(chatSidebar).toContain('height: var(--control-height-md);')
     expect(chatWindow).toContain('min-height: var(--gugu-chat-header-height);')
-    expect(chatComposer).toContain('min-height: var(--gugu-chat-composer-height);')
+    expect(chatComposer).toContain('min-height: var(--chat-composer-height);')
     expect(chatComposer).toContain('.chat-composer-tools')
     expect(chatComposer).toContain('chat-composer-tools__end')
     expect(chatComposer).toContain('automaticModeEnabled')
     expect(chatComposer).toContain('automaticModeAvailable')
-    expect(chatComposer).toContain("<SelectPopup v-if=\"automaticModeAvailable\" :model-value=\"automaticModeEnabled ? 'auto' : 'confirm'\"")
+    expect(chatComposer).toContain('<SelectPopup v-if="automaticModeAvailable" :model-value="approvalValue"')
     expect(chatComposer).not.toContain('unlimitedMode')
     expect(chatComposer).not.toContain('action.infinity')
-    expect(guguChat).toContain('workspacesApi.status()')
-    expect(guguChat).toContain('automaticModeGlobalEnabled.value')
-    expect(guguChat).toContain('preferencesStore.saveAutomaticModeEnabled')
     expect(guguChat).not.toContain('toggleUnlimitedMode')
     expect(chatWindow).not.toContain('chat-main:not(.is-expanded) :deep(.chat-input-row)')
     expect(chatWindow).not.toContain('.chat-main.is-expanded :deep(.chat-input-row)')
@@ -174,8 +173,8 @@ describe('导航 / popup / disclosure 结构回归契约', () => {
   })
 
   it('待发送队列使用右对齐的非全宽气泡', () => {
-    const chatQueue = load('../../components/common/gugu-chat/queue/GuguChatQueue.vue')
-    expect(chatWindow).toContain('<GuguChatQueue')
+    const chatQueue = load('../../components/common/chat/queue/ChatQueue.vue')
+    expect(chatWindow).toContain('<ChatQueue')
     expect(cssBlock(chatQueue, '.chat-pending-strip {')).toContain('align-items: flex-end')
     const item = cssBlock(chatQueue, '.chat-pending-item {')
     expect(item).toContain('width: fit-content')
@@ -183,8 +182,7 @@ describe('导航 / popup / disclosure 结构回归契约', () => {
   })
 
   it('GuguChat 主体使用静态背景，关闭窗口时也不恢复 backdrop-filter', () => {
-    const chatMainStart = chatWindow.indexOf('.chat-main {')
-    const chatMainBlock = chatWindow.slice(chatMainStart, chatWindow.indexOf('}', chatMainStart))
+    const chatMainBlock = cssBlock(chatWindow, '\n.chat-main {')
     const chatLeaveBlock = cssBlock(chatWindow, '.chat-open-leave-active')
     expect(chatMainBlock).toContain('background: var(--gugu-chat-main-bg);')
     expect(chatMainBlock).toContain('backdrop-filter: none;')
@@ -204,31 +202,20 @@ describe('导航 / popup / disclosure 结构回归契约', () => {
   })
 
   it('工具详情行区分键盘焦点与悬浮，并保留展开高度动画', () => {
-    const row = load('../../components/common/gugu-chat/messages/tools/GuguChatToolRow.vue')
+    const row = load('../../components/common/chat/messages/tools/ChatToolRow.vue')
     expect(row).toContain('.tool-event-head:focus-visible')
     expect(row).toContain(':title="label"')
     expect(chatToolBubble).toContain("const detailTransition = 'height var(--motion-hover-card) var(--motion-ease-emphasis)'")
   })
 
-  it('聊天附件和语音 hover 不连续插值阴影，避免快速移动时触发密集 paint', () => {
-    const chatWindow = load('../../components/common/gugu-chat/window/GuguChatWindow.vue')
-    const chatActionBlock = cssBlock(chatWindow, ':deep(.msg-bubble.md-body a[href^="gugu://"]:not(.chat-object-card, .chat-smart-row, .chat-smart-button, .chat-file-card-download))')
-    const chatActionStrongBlock = cssBlock(chatWindow, ':deep(.msg-bubble.md-body a[href^="gugu://"]:not(.chat-object-card, .chat-smart-row, .chat-smart-button, .chat-file-card-download) strong)')
-    const chatFileBlock = cssBlock(chatWindow, ':deep(.chat-attachment-card > button.chat-object-card)')
+  it('聊天语音 hover 不连续插值阴影，避免快速移动时触发密集 paint', () => {
+    const chatWindow = load('../../components/common/chat/window/GuguChatWindow.vue')
     const chatVoiceBlock = cssBlock(chatWindow, ':deep(.msg-voice)')
-    expect(chatActionBlock).not.toContain('box-shadow var(--motion-hover-control)')
-    expect(chatActionStrongBlock).toContain('color: inherit;')
-    expect(chatFileBlock).not.toContain('box-shadow 0.25s')
     expect(chatVoiceBlock).not.toContain('box-shadow 0.15s')
   })
 
-  it('聊天对象卡片的悬浮背景和描边平滑过渡', () => {
-    const objectCardBlock = cssBlock(chatWindow, ':deep(.msg-bubble.md-body a.chat-object-card)')
-    expect(objectCardBlock).toContain('transition: background-color var(--motion-hover-control), border-color var(--motion-hover-control);')
-  })
-
   it('交互令牌过期后由共享响应逻辑结束提交', () => {
-    const responses = load('../../components/common/gugu-chat/interactions/useChatInteractionResponses.ts')
+    const responses = load('../../components/common/chat/interactions/useChatInteractionResponses.ts')
     expect(responses).toMatch(/result\.status === 'expired'[\s\S]*?interaction\.resolved = true[\s\S]*?interaction\.submissionRejected = true/)
   })
 
@@ -248,7 +235,7 @@ describe('导航 / popup / disclosure 结构回归契约', () => {
 
   it('定时任务卡片标题在弹性布局中可收缩并使用省略显示', () => {
     expect(scheduleCard).toContain('.tc-top { display: flex; align-items: center; gap: var(--space-sm); min-width: 0; }')
-    expect(scheduleCard).toContain('.tc-name { min-width: 0; font-size: 13px; line-height: 19px;')
+    expect(scheduleCard).toContain('.tc-name { min-width: 0; font-size: var(--font-size-ui); line-height: 19px;')
     expect(scheduleCard).toContain('overflow: hidden; text-overflow: ellipsis; white-space: nowrap;')
     expect(scheduleCard).toContain('class="tc-name" :title="props.task.name"')
     expect(scheduleCard).toContain('class="tc-payload" :title="props.task.payload"')
@@ -263,7 +250,7 @@ describe('导航 / popup / disclosure 结构回归契约', () => {
   it('交互终端的 fit 测量会扣除终端内边距并跟随容器尺寸重算', () => {
     expect(terminalPty).toContain('terminalResizeObserver = new ResizeObserver(scheduleResize)')
     expect(terminalPty).toContain('.pty-terminal { height:100%; padding:0; box-sizing:border-box; }')
-    expect(terminalPty).toContain('.pty-terminal :deep(.xterm) { height:100%; padding:14px 16px; box-sizing:border-box; }')
+    expect(terminalPty).toContain('.pty-terminal :deep(.xterm) { height:100%; padding:14px var(--space-lg); box-sizing:border-box; }')
   })
 
   it('文件库只在根目录提供新建工作区入口', () => {
@@ -401,7 +388,6 @@ describe('导航 / popup / disclosure 结构回归契约', () => {
     expect(mcpFormModal).toContain('class="form-input"')
     expect(mcpFormModal).toContain('credential-slots-input control-resizable')
     expect(mcpFormModal).not.toContain('.credential-slots-input { min-height:76px; resize:vertical; }')
-    expect(mcpFormModal).toContain('var(--font-size-body)/var(--line-height-body)')
     expect(mcpFormModal).not.toContain('<label>{{ t(\'skillsMcpUi.name\') }}<input')
     expect(mcpView).toContain('<McpServerFormModal\n      :key="formKey"')
     expect(mcpView).not.toContain('<McpServerFormModal\n      v-if="editor"')
@@ -446,8 +432,8 @@ describe('导航 / popup / disclosure 结构回归契约', () => {
   })
 
   it('MCP 管理工具完成时立即通知 MCP 页面刷新，回合收尾仍保留兜底通知', () => {
-    const chatStream = load('../../components/common/gugu-chat/run/useChatStream.ts')
-    const chatActions = load('../../components/common/gugu-chat/messages/useChatActions.ts')
+    const chatStream = load('../../components/common/chat/run/useChatStream.ts')
+    const chatActions = load('../../components/common/chat/messages/useChatActions.ts')
     expect(chatStream).toContain("MCP_TOOLS.has(evt.name)) notifyResourceChanged('mcp')")
     expect(chatActions).toContain("if (has(MCP_TOOLS)) notifyResourceChanged('mcp')")
   })
@@ -505,11 +491,12 @@ describe('导航 / popup / disclosure 结构回归契约', () => {
     expect(referenceSuggestMenu).not.toContain('PopupMenu')
     expect(referenceSuggestMenu).toContain('background: var(--popup-surface-bg)')
     expect(referenceSuggestMenu).toContain('backdrop-filter: var(--popup-surface-blur)')
-    expect(load('./theme-adoption.css')).toContain('.chat-reference {')
-    expect(load('./theme-adoption.css')).toContain('color: var(--content-primary);')
-    expect(load('../../components/common/gugu-chat/messages/markdown.ts')).toContain('class="mind-ref chat-reference"')
-    expect(load('../../components/common/gugu-chat/messages/markdown.ts')).toContain('class="mind-ref-icon"')
-    expect(load('../../components/common/gugu-chat/messages/markdown.ts')).not.toContain('class="mind-ref-label">@${safeLabel}')
+    const referenceRule = load('./theme-adoption.css').match(/\.chat-reference\s*(?:,\s*[^{}]+)?\{([^{}]+)\}/u)?.[1]
+    expect(referenceRule).toContain('border: 1px solid var(--action-outline)')
+    expect(referenceRule).toContain('color: var(--action-primary-hover)')
+    expect(load('../../components/common/chat/messages/markdown.ts')).toContain('class="mind-ref chat-reference"')
+    expect(load('../../components/common/chat/messages/markdown.ts')).toContain('class="mind-ref-icon"')
+    expect(load('../../components/common/chat/messages/markdown.ts')).not.toContain('class="mind-ref-label">@${safeLabel}')
     expect(chatComposer).toContain('<ReferenceSuggestMenu')
     expect(chatComposer).toContain(':anchor="inputRowEl"')
     expect(chatComposer).toContain(':offset-x="expanded ? 42 : 8"')
@@ -649,24 +636,23 @@ describe('导航 / popup / disclosure 结构回归契约', () => {
 
   it('GuguChat IM 与普通 session 共用 2px 节奏且没有树形左缩进', () => {
     const sessionList = cssBlock(chatSidebar, '.exp-session-list {')
-    expect(sessionList).toContain('gap: 2px;')
+    expect(sessionList).toContain('gap: var(--option-gap);')
 
-    expect(cssBlock(chatIm, '.im-plat-group {')).toContain('gap:2px;')
-    expect(cssBlock(chatIm, '.im-plat {')).toContain('gap:2px;')
-    expect(cssBlock(chatIm, '.im-plat-body {')).toContain('gap:2px;')
+    expect(cssBlock(chatIm, '.im-plat-group {')).toContain('gap:var(--option-gap);')
+    expect(cssBlock(chatIm, '.im-plat {')).toContain('gap:var(--option-gap);')
+    expect(cssBlock(chatIm, '.im-plat-body {')).toContain('gap:var(--option-gap);')
     expect(chatIm).not.toContain('margin-left')
 
     // hover/motion 只由全局 interaction contract 负责；活动项通过局部 token 保持 selected surface。
     expect(chatSidebar).not.toContain(':deep(.exp-session-item:hover) {')
     expect(interactionRefinements).toContain('html[data-theme][data-family] .exp-session-item:hover {')
     const active = cssBlock(chatSidebar, ':deep(.exp-session-item.active) {')
-    expect(active).toContain('--gugu-chat-session-hover: var(--gugu-chat-session-active);')
-    expect(active).toContain('--sidebar-item-hover: var(--gugu-chat-session-active);')
+    expect(active).toContain('--gugu-chat-session-hover: transparent;')
 
     const imOpen = cssBlock(chatIm, '.im-plat-head.open {')
     expect(imOpen).toContain('background:var(--surface-soft);')
     expect(imOpen).not.toContain('border-color:')
-    expect(cssBlock(chatIm, '.im-plat-head:hover {')).toContain('background:var(--sidebar-item-hover);')
+    expect(cssBlock(chatIm, '.im-plat-head:hover {')).toContain('background:var(--surface-soft);')
   })
 
   it('项目年组由箭头尺寸和行内边距计算锚点，并使用共享引导线', () => {
@@ -683,18 +669,17 @@ describe('导航 / popup / disclosure 结构回归契约', () => {
   })
 
   it('项目已完成列的归档入口使用明亮控制色，删除入口保留危险色', () => {
-    expect(doneColumn).toContain('class="project-collection-entry-mini archived-entry-mini"')
-    const archived = cssBlock(doneColumn, '.done-col .archived-entry-mini {')
-    expect(archived).toContain('color:var(--control-fg)')
-    expect(archived).toContain('border-color:var(--input-border)')
-    expect(archived).toContain('background:var(--control-bg)')
+    const compact = load('../../components/common/controls/neutral-compact-button.css')
+    expect(doneColumn).toMatch(/<button[^>]*neutral-compact-button[^>]*open-archived/)
+    const archived = cssBlock(compact, '.neutral-compact-button {')
+    const archivedHover = cssBlock(compact, '.neutral-compact-button:hover:not(:disabled) {')
+    for (const token of ['--control-fg', '--input-border', '--control-bg']) {
+      expect(archived).toContain(`var(${token})`)
+      expect(archivedHover).toContain(`var(${token === '--control-fg' ? '--control-fg-strong' : token + '-hover'})`)
+    }
 
-    const archivedHover = cssBlock(doneColumn, '.done-col .archived-entry-mini:hover {')
-    expect(archivedHover).toContain('color:var(--control-fg-strong)')
-    expect(archivedHover).toContain('border-color:var(--input-border-hover)')
-    expect(archivedHover).toContain('background:var(--control-bg-hover)')
-
-    const deleted = cssBlock(doneColumn, '.done-col .deleted-entry-mini {')
+    // 已删除入口复用公共 neutral-compact-button 的亮色基底，只在上面叠加危险色。
+    const deleted = cssBlock(doneColumn, '.done-col .neutral-compact-button.deleted-entry-mini {')
     expect(deleted).toContain('color:var(--status-danger)')
     expect(deleted).toContain('background:var(--status-danger-bg)')
   })
@@ -717,7 +702,7 @@ describe('导航 / popup / disclosure 结构回归契约', () => {
     expect(archivedProjects).toMatch(/class="year-body"[^>]*data-layout-guide/)
     expect(archivedProjects).toContain('.month-group { margin-bottom: 0; }')
     expect(cssBlock(archivedProjects, '.ap-list {')).toContain('box-sizing: border-box')
-    expect(cssBlock(archivedProjects, '.ap-list {')).toContain('padding: 0 0 0 4px')
+    expect(cssBlock(archivedProjects, '.ap-list {')).toContain('padding: 0 0 0 var(--space-xs)')
 
     expect(uploadModal).toContain('.toggle-chev, .year-chev, .month-chev')
     expect(uploadModal).toContain('transform:rotate(-90deg)')

@@ -2,12 +2,12 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
-import { createScopedRagSearch } from '../dist/agent/rag/scoped-search.js'
-import { configureRagJieba } from '../dist/agent/rag/tokenizer.js'
-import { getAgentRagJieba } from '../dist/agent/rag/node-jieba.js'
+import { createScopedRagSearch } from '@gugu/agent/rag/scoped-search'
+import { configureRagJieba } from '@gugu/agent/rag/tokenizer'
+import { getAgentRagJieba } from '@gugu/agent/rag/node-jieba'
 
 configureRagJieba(getAgentRagJieba())
-const documents: import('../dist/agent/rag/contracts.js').RagDocument[] = Array.from({ length: 1_800 }, (_, i) => {
+const documents: import('@gugu/agent/rag/contracts').RagDocument[] = Array.from({ length: 1_800 }, (_, i) => {
   const id = String(i)
   const text = i < 5 ? '云雀项目验收进度，接口联调结束并准备交付。'
     : '仓库物品清单与设备维护计划，联络与后续更新记录。'.repeat(2) + id
@@ -25,7 +25,7 @@ for (const scenario of ['无词法命中', '无匹配向量', '存在可用向�
   let requests = 0
   let patternReads = 0
   const search = createScopedRagSearch({
-    index: { async snapshot(){throw Error('不应读取全量快照')},async delta(){throw Error('不应读取增量')}, snapshotForScope: async () => ({ revision: 'fixture', documents, watermark: null }) },
+    index: { snapshotForScope: async () => ({ revision: 'fixture', documents, watermark: null }) },
     authorize: async () => true,
     vectors: {
       version: 'v1',

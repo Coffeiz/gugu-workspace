@@ -122,14 +122,16 @@ test('暗色月视图中框选覆盖层保留周末底色', async ({ page }) => 
   {
     // 按月视图的完整日期序列定位，兼容周日/周一起始以及跨行框选。
     const cells = page.locator('.month-body .month-cell')
-    const dates = await cells.evaluateAll(nodes => nodes.map(node => node.getAttribute('data-iso')))
-    for (let dayIndex = 0; dayIndex <= dates.length - 3; dayIndex += 1) {
-      const startDate = dates[dayIndex]
-      const endDate = dates[dayIndex + 2]
-      if (!startDate || !endDate) continue
-      const startDay = new Date(`${startDate}T00:00:00`).getDay()
-      const middleDay = new Date(`${dates[dayIndex + 1]}T00:00:00`).getDay()
-      const endDay = new Date(`${endDate}T00:00:00`).getDay()
+    const meta = await cells.evaluateAll(nodes => nodes.map(node => ({
+      iso: node.getAttribute('data-iso'),
+      isToday: node.classList.contains('is-today'),
+    })))
+    for (let dayIndex = 0; dayIndex <= meta.length - 3; dayIndex += 1) {
+      const slice = meta.slice(dayIndex, dayIndex + 3)
+      if (slice.some(item => !item.iso || item.isToday)) continue
+      const startDay = new Date(`${slice[0]!.iso}T00:00:00`).getDay()
+      const middleDay = new Date(`${slice[1]!.iso}T00:00:00`).getDay()
+      const endDay = new Date(`${slice[2]!.iso}T00:00:00`).getDay()
       if (startDay === 5 && middleDay === 6 && endDay === 0) {
         friday = cells.nth(dayIndex)
         sunday = cells.nth(dayIndex + 2)
@@ -178,9 +180,15 @@ test('周末作为框选头尾时比范围内的周末日期更突出', async ({
   {
     // 周五到周一通常跨越两行，不能要求四天都在同一个 week-row。
     const cells = page.locator('.month-body .month-cell')
-    const dates = await cells.evaluateAll(nodes => nodes.map(node => node.getAttribute('data-iso')))
-    for (let dayIndex = 0; dayIndex <= dates.length - 4; dayIndex += 1) {
-      const days = dates.slice(dayIndex, dayIndex + 4).map(date => date ? new Date(`${date}T00:00:00`).getDay() : -1)
+    const meta = await cells.evaluateAll(nodes => nodes.map(node => ({
+      iso: node.getAttribute('data-iso'),
+      isToday: node.classList.contains('is-today'),
+    })))
+    for (let dayIndex = 0; dayIndex <= meta.length - 4; dayIndex += 1) {
+      const slice = meta.slice(dayIndex, dayIndex + 4)
+      // 跳过包含「今天」的连续四天，避免实心「今天」徽标（alpha=1）污染普通周末与边界的强度对比。
+      if (slice.some(item => !item.iso || item.isToday)) continue
+      const days = slice.map(item => new Date(`${item.iso}T00:00:00`).getDay())
       if (days[0] === 5 && days[1] === 6 && days[2] === 0 && days[3] === 1) {
         friday = cells.nth(dayIndex)
         saturday = cells.nth(dayIndex + 1)
@@ -221,6 +229,10 @@ test('周末作为框选头尾时比范围内的周末日期更突出', async ({
       await page.mouse.up()
       await page.waitForTimeout(150)
 
+      const edgeCell = page.locator(edgeSelector)
+      const middleCell = page.locator('.month-cell.in-range.is-weekend:not(.range-start):not(.range-end)')
+      await expect(edgeCell).not.toHaveClass(/is-today/)
+      await expect(middleCell).not.toHaveClass(/is-today/)
       // 当前设计用日期数字的底色突出范围边界，整格保持与中段同色。
       const edgeAlpha = await alpha(`${edgeSelector} .cell-num`)
       const middleAlpha = await alpha('.month-cell.in-range.is-weekend:not(.range-start):not(.range-end) .cell-num')
@@ -240,16 +252,18 @@ test('框选范围头尾在亮暗主题中都比中段更突出', async ({ page 
   let wednesday: ReturnType<typeof page.locator> | null = null
   for (let weekIndex = 0; weekIndex < await page.locator('.week-row').count(); weekIndex += 1) {
     const cells = page.locator('.week-row').nth(weekIndex).locator('.month-cell')
-    const dates = await cells.evaluateAll(nodes => nodes.map(node => node.getAttribute('data-iso')))
-    for (let dayIndex = 0; dayIndex <= dates.length - 3; dayIndex += 1) {
-      const startDate = dates[dayIndex]
-      const middleDate = dates[dayIndex + 1]
-      const endDate = dates[dayIndex + 2]
-      if (!startDate || !middleDate || !endDate) continue
+    const meta = await cells.evaluateAll(nodes => nodes.map(node => ({
+      iso: node.getAttribute('data-iso'),
+      isToday: node.classList.contains('is-today'),
+    })))
+    for (let dayIndex = 0; dayIndex <= meta.length - 3; dayIndex += 1) {
+      const slice = meta.slice(dayIndex, dayIndex + 3)
+      // 跳过包含「今天」的连续三天，避免实心「今天」徽标污染头尾与中段的强度对比。
+      if (slice.some(item => !item.iso || item.isToday)) continue
       if (
-        new Date(`${startDate}T00:00:00`).getDay() === 1
-        && new Date(`${middleDate}T00:00:00`).getDay() === 2
-        && new Date(`${endDate}T00:00:00`).getDay() === 3
+        new Date(`${slice[0]!.iso}T00:00:00`).getDay() === 1
+        && new Date(`${slice[1]!.iso}T00:00:00`).getDay() === 2
+        && new Date(`${slice[2]!.iso}T00:00:00`).getDay() === 3
       ) {
         monday = cells.nth(dayIndex)
         tuesday = cells.nth(dayIndex + 1)

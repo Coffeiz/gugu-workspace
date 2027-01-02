@@ -1,6 +1,6 @@
 import { openLocalFile, UnsafeLocalPathError } from '@gugu/fs/node'
-import type { CurrentTurnAttachment } from '@gugu/core/agent'
-import { ATTACHMENT_MAX_BYTES } from '@gugu/core/agent/attachments/limits'
+import type { CurrentTurnAttachment } from '@gugu/agent/attachments/current-turn'
+import { ATTACHMENT_MAX_BYTES } from '@gugu/agent/attachments/limits'
 import { isOwnedFilePath } from '../../files/store.js'
 import type { Pool, QueryResultRow } from 'pg'
 

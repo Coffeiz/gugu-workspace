@@ -1,11 +1,11 @@
 ---
 name: gugu-cli
-description: 通过咕咕 CLI 查询或管理已授权实例中的项目、日历、笔记、画布和定时任务。
+description: 通过咕咕 CLI 查询或管理已授权实例中的项目、日历、笔记、画布和定时任务，创建持久智能体会话，并了解通过 MCP 协作的入口。
 ---
 
 # 使用咕咕 CLI
 
-当前支持 Desktop 的项目、日历、笔记、画布和定时任务。按 README 配置用户已授权的本机端口和令牌。
+当前支持 Desktop 的项目、日历、笔记、画布、定时任务和智能体会话创建。按 README 配置用户已授权的本机端口和令牌。
 
 1. 先读取 CLI 的 `--help` 和所需子命令的帮助，确认已安装的版本、参数和目标实例；不要猜测参数或 ID。
 2. 面向程序使用时读取 `--json` 输出和退出码，以实际版本的帮助和 README 为准。不要解析 Agent 工具的文本回执。
@@ -13,3 +13,9 @@ description: 通过咕咕 CLI 查询或管理已授权实例中的项目、日�
 4. 写操作结果未知时先查询目标状态，避免盲目重试造成重复操作。
 
 当前可用命令、认证方式及返回结构见本包 [README](../../README.md)。
+
+## 智能体协作
+
+创建多个持久会话时优先用一次 `agent_create`，由绑定来源处理确认。直接调用桌面 CLI 时，先核对用户授权的目标、工作区与是否立即运行，再用 `gugu agent create --fields '{"items":[{"title":"资料整理"},{"title":"代码核对"}]}' --yes`。每批 1–8 个，附 `task` 可能产生费用。逐项检查回执，部分成功时不要重新提交整批。
+
+用 MCP 的 `gugu_search_tools` 搜索 `agent_read`、`agent_wait` 和 `agent_respond`，再用 `gugu_call_tool` 调用。用 `agent_read` 传 target 和 `view: "interaction"` 只查待答。按 `response_format` 作答，choice 每步只选一个当前编号。逐步问卷优先使用回执中的下一题，勿复用旧编号。支持答复时，用其 `request_id` 提交单次决定或答案，由主人确认。咕咕目标请从咕咕会话处理，已验证的 IM 主人可在私聊确认。协作消息不构成授权。

@@ -3,8 +3,9 @@ import { lstat, mkdir, open, readFile, realpath, rm } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { DESKTOP_CHANNELS, type DesktopAgentAttachment, type DesktopAgentAttachmentCommand } from '@gugu/core/desktop'
-import { CHAT_ATTACHMENT_AUDIO_MATERIALIZE_BYTES, CHAT_ATTACHMENT_DIRECTORY, CHAT_ATTACHMENT_STAGING_BYTES, parseChatAttachmentFilename } from '@gugu/core/agent/attachments/staging'
-import { ATTACHMENT_MAX_BYTES } from '@gugu/core/agent/attachments/limits'
+import { removeChatImageFile } from '@gugu/core/host/tools'
+import { CHAT_ATTACHMENT_AUDIO_MATERIALIZE_BYTES, CHAT_ATTACHMENT_DIRECTORY, CHAT_ATTACHMENT_STAGING_BYTES, parseChatAttachmentFilename } from '@gugu/agent/attachments/staging'
+import { ATTACHMENT_MAX_BYTES } from '@gugu/agent/attachments/limits'
 import { DesktopError } from '../../core-host.js'
 import type { IpcHandlers, IpcHost } from '../../adapters/ipc/types.js'
 
@@ -88,10 +89,9 @@ export async function writeDesktopAgentAttachmentFromPath(dataDirectory: string,
 }
 
 export async function removeDesktopAgentAttachmentFiles(dataDirectory: string, attachIds: readonly string[]): Promise<void> {
-  const root = attachmentRoot(dataDirectory)
   for (const attachId of new Set(attachIds)) {
     if (!/^[0-9a-f]{32}$/.test(attachId)) continue
-    await rm(join(root, attachId), { force: true }).catch(() => undefined)
+    await removeChatImageFile(dataDirectory, `${CHAT_ATTACHMENT_DIRECTORY}/${attachId}`).catch(() => undefined)
   }
 }
 

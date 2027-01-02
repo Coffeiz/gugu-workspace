@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { readSessionSnapshot, type ContextData, type ContextSourceSelection, type SnapshotPayload } from '@gugu/core/agent'
+import { readSessionSnapshot } from '@gugu/agent/context/prepare'
+import { type ContextData, type ContextSourceSelection, type SnapshotPayload } from '@gugu/agent/models'
 import { resolveImActor } from '@gugu/core/im/access'
-import { createImAgentContextBuilder } from '@gugu/core/agent/scenes/im'
+import { createImAgentContextBuilder } from '@gugu/agent/scenes/im/index'
 
 const identity = { ownerId: 'owner-a', sessionId: '1', runId: 'run-a' }
 /** buildRequest消费持久快照投影，不能把尚未写入的SnapshotPayload冒充完整请求契约。 */
@@ -38,7 +39,7 @@ test('IM生产formatter投影群公开记忆和真实平台来源，不把owner�
   const snapshot = f.builder.buildSnapshot(f.data, f.selection, identity)
   assert.match(snapshot.snapshotContext, /群公开摘要/)
   assert.match(snapshot.snapshotContext, /Telegram/)
-  assert.doesNotMatch(snapshot.snapshotContext, /owner-|成员个人|group-private-memory|web-source/)
+  assert.doesNotMatch(snapshot.snapshotContext, /owner-|成员个人|group-private-memory|web-source|当前 IM 状态|未连/)
   assert.equal(snapshot.sessionInfo.source, 'telegram')
   assert.deepEqual(snapshot.imMemory, { group: { summary: '群公开摘要', profile: '群公开资料' } })
   assert.equal((f.data.imMemory as Record<string, unknown>).platform_user !== undefined, true)

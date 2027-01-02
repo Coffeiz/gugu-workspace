@@ -1,17 +1,19 @@
-import { replacePlatformMentionIds } from '@gugu/core/agent/context/messages'
+import { replacePlatformMentionIds } from '@gugu/agent/context/messages/index'
 import type { Pool, PoolClient } from 'pg';
-import { normalizePersistentArtifact, stableJson } from '@gugu/core/agent';
-import type { RunIdentity } from '@gugu/core/agent';
+import { normalizePersistentArtifact } from '@gugu/agent/context/history/attachment-refs';
+import { stableJson } from '@gugu/agent/context/history/canonical-history';
+import type { RunIdentity } from '@gugu/agent/models';
 import { aggregateImInboundPayloads, partitionImInboundBatch } from '@gugu/core/im/inbound-batch';
 import { normalizeOwnerId } from '../../../../shared/owner-context.js';
 import { withPostgresTransaction } from '../../../../adapters/database/postgres-transaction.js';
 import { createImInboundEnvelope } from '../inbound/envelope.js';
 import type { NodeImBotBinding } from '../inbound/inbox.js';
 import { imConversationEventId, imConversationDigest, imConversationFingerprint, imConversationScopeHash } from './identity.js';
-import { parseImAttentionRecord, type ImAttentionRecord } from '@gugu/core/im/attention/directive';
+import { parseImAttentionRecord, type ImAttentionRecord } from '@gugu/agent/shared/im-attention';
 import type { ImRetiredInboundKey } from '../inbound/retired.js';
 
 type Payload = Record<string, unknown>;
+type DispatchResult = string | { notifyMissingModel(): Promise<void> };
 // 群聊用群 ID，私聊用联系人 ID；历史记录的 chat_type 可为空。
 export const imSessionScopeSql = `user_id=$1 AND source=$2 AND bot_id=$3
   AND (CASE WHEN $4::text IS NOT NULL THEN chat_id=$4 ELSE chat_id IS NULL AND platform_user_id=$5 END)`;
@@ -24,7 +26,7 @@ export interface ImConversationAnchor {
 export interface ImConversationPersistInput {
   eventId: string; mode: 'early' | 'passive' | 'dispatch'; sessionId?: number;
   /** 借用同事务登记startup/派发并返回真实runId；不得自行COMMIT或运行Provider。 */
-  onDispatch?(client: PoolClient, anchor: ImConversationAnchor): Promise<string>;
+  onDispatch?(client: PoolClient, anchor: ImConversationAnchor): Promise<DispatchResult>;
 }
 export interface ImConversationBatchItem { eventId: string; payload: Payload }
 export interface ImConversationSegment {
@@ -65,6 +67,7 @@ function millis(value: unknown): number | null {
 }
 /** 只接受Host传入的真实队列ID；网络载荷同名字段没有身份效力。 */
 function captureNodeStreamEvent(payload: Payload, eventId: string): void {
+  delete payload._node_missing_model;
   delete payload._node_stream_event_id;
   delete payload._node_attention;
   delete payload._node_attention_required;
@@ -122,7 +125,7 @@ export function createPostgresImConversationStore(options: {
     try { return await withPostgresTransaction(options.pool, work, mapped); } catch (value) { throw mapped(value); }
   }
   async function persistLocked(client: PoolClient, binding: NodeImBotBinding, payload: Payload,
-    input: Omit<ImConversationPersistInput, 'mode'> & { mode: ImConversationPersistInput['mode'] | 'stage'; expectedClass?: 'reply' | 'passive' }): Promise<ImConversationAnchor | null> {
+    input: Omit<ImConversationPersistInput, 'mode'> & { mode: ImConversationPersistInput['mode'] | 'stage'; expectedClass?: 'reply' | 'passive' }): Promise<(ImConversationAnchor & { missing?: Exclude<DispatchResult, string> }) | null> {
       let prepared: ReturnType<typeof normalize>;
       try { prepared = normalize(binding, payload); identifier(input.eventId, 8192); }
       catch { throw new ImConversationError('invalid_input'); }
@@ -161,7 +164,7 @@ export function createPostgresImConversationStore(options: {
           sessionId = positive(previous.session_id); messageId = positive(previous.message_id); sequence = Number(previous.message_seq);
           if (!Number.isSafeInteger(sequence) || sequence < 1 || !['staged', 'passive', 'dispatched'].includes(previous.state)
             || previous.state === 'dispatched' && (typeof previous.run_id !== 'string' || !previous.run_id)) throw new ImConversationError('conflict');
-          if (previous.state === 'passive' && input.mode === 'early')
+          if (previous.state === 'passive' && (input.mode === 'early' || envelope.open(binding, previous.sealed_payload)._node_missing_model === true))
             return { sessionId, messageId, messageSeq: sequence, runId: null, duplicate: true, isNewSession: false, recordedPassive: true };
           if (previous.state === 'dispatched' || input.mode === 'early' || previous.state === 'passive' && input.mode === 'passive') return { sessionId, messageId, messageSeq: sequence, runId: previous.run_id, duplicate: true, isNewSession: false };
         } else {
@@ -220,24 +223,32 @@ export function createPostgresImConversationStore(options: {
         }
         if (!Number.isSafeInteger(sequence) || sequence < 1) throw new ImConversationError('conflict');
         let runId: string | null = null;
+        let missing: Exclude<DispatchResult, string> | undefined;
         if (input.mode === 'dispatch' || input.mode === 'passive') {
           if (p.ids.length) {
             if (options.attachments.mode !== 'enabled') throw new ImConversationError('invalid_input');
             await options.attachments.claim(client, binding.ownerId, messageId, p.ids);
           }
           const anchor = { sessionId, messageId, messageSeq: sequence, runId: null, duplicate: !!previous, isNewSession: isNew };
-          runId = input.mode === 'dispatch' ? identifier(await input.onDispatch!(client, anchor), 128) : null;
+          if (input.mode === 'dispatch') {
+            const result = await input.onDispatch!(client, anchor);
+            if (typeof result === 'string') runId = identifier(result, 128);
+            else missing = result;
+          }
           if (runId !== null && (await client.query(`SELECT 1 FROM gugu_im_inbound_receipts WHERE user_id=$1 AND session_id=$2 AND run_id=$3 AND message_id<>$4 LIMIT 1`,
             [binding.ownerId, sessionId, runId, messageId])).rowCount) throw new ImConversationError('conflict');
           if (!await options.authorize(client, binding, p.value)) throw new ImConversationError('unauthorized');
           await client.query('UPDATE agent_messages SET run_id=$3 WHERE id=$1 AND session_id=$2', [messageId, sessionId, runId]);
-          if (input.mode === 'dispatch') await client.query(`UPDATE gugu_im_inbound_receipts SET state='dispatched',run_id=$7 WHERE user_id=$1 AND platform=$2 AND bot_id=$3 AND chat_type=$4 AND scope_hash=$5 AND event_hash=$6`, [...key, runId]);
+          if (missing) await client.query(`UPDATE gugu_im_inbound_receipts SET state='passive',run_id=NULL,sealed_payload=$7::jsonb
+            WHERE user_id=$1 AND platform=$2 AND bot_id=$3 AND chat_type=$4 AND scope_hash=$5 AND event_hash=$6`,
+            [...key, JSON.stringify(envelope.seal(binding, { ...p.value, _node_missing_model: true }))]);
+          else if (input.mode === 'dispatch') await client.query(`UPDATE gugu_im_inbound_receipts SET state='dispatched',run_id=$7 WHERE user_id=$1 AND platform=$2 AND bot_id=$3 AND chat_type=$4 AND scope_hash=$5 AND event_hash=$6`, [...key, runId]);
           else await client.query(`UPDATE gugu_im_inbound_receipts SET state='passive',run_id=NULL WHERE user_id=$1 AND platform=$2 AND bot_id=$3 AND chat_type=$4 AND scope_hash=$5 AND event_hash=$6`, key);
           if (runId) await options.afterDispatch?.(client, binding, p.value,
             { ownerId: binding.ownerId, sessionId: String(sessionId), runId }, [String(messageId)]);
           else if(input.mode==='passive')await options.afterPassive?.(client,binding.ownerId,sessionId,[String(messageId)]);
         }
-        return { sessionId, messageId, messageSeq: sequence, runId, duplicate: !!previous, isNewSession: isNew };
+        return { sessionId, messageId, messageSeq: sequence, runId, duplicate: !!previous, isNewSession: isNew, ...(missing && { missing }) };
       })();
   }
   function openSegment(binding: NodeImBotBinding, row: SegmentRow): ImConversationSegment {
@@ -277,7 +288,7 @@ export function createPostgresImConversationStore(options: {
         throw new ImConversationError('conflict');
       if (!await options.authorize(client, binding, p.value)) throw new ImConversationError('unauthorized');
       const attention = segment.aggregate._node_attention === undefined ? null : parseImAttentionRecord(segment.aggregate._node_attention);
-      if (await options.classify(client, binding, p.value) !== (row.mode === 'passive' && !attention ? 'passive' : 'reply')) throw new ImConversationError('conflict');
+      if (await options.classify(client, binding, p.value) !== (row.mode === 'passive' && !attention && segment.aggregate._node_missing_model !== true ? 'passive' : 'reply')) throw new ImConversationError('conflict');
     }
     return segment;
   }
@@ -308,14 +319,17 @@ export function createPostgresImConversationStore(options: {
     async persist(binding: NodeImBotBinding, payload: Payload, input: ImConversationPersistInput): Promise<ImConversationAnchor | null> {
       const result = await locked(client => persistLocked(client, binding, payload, input));
       if (result) try { await options.afterCommit?.(binding.ownerId, result.sessionId); } catch { /* 已提交消息可查询恢复，通知失败不回滚。 */ }
-      return result;
+      if (!result?.missing) return result;
+      const { missing, ...anchor } = result;
+      await missing.notifyMissingModel();
+      return anchor;
     },
     async persistBatch(binding: NodeImBotBinding, items: readonly ImConversationBatchItem[], input: {
       batchId?: string; mode: 'dispatch' | 'passive'; sessionId?: number;
       /** 平台/Redis查询在事务外完成；返回值由本事务密封保存，不接受入站声明。 */
       beforeDispatch?(segment: ImConversationSegment): Promise<ImAttentionRecord | null>;
       validateAttention?(client: PoolClient, record: ImAttentionRecord): Promise<boolean>;
-      onDispatch?(client: PoolClient, segment: ImConversationSegment): Promise<string>;
+      onDispatch?(client: PoolClient, segment: ImConversationSegment): Promise<DispatchResult>;
     }): Promise<{ segments: ImConversationSegment[] }> {
       if (!items.length || items.length > 128 || !['dispatch', 'passive'].includes(input.mode)
         || input.mode === 'dispatch' && !input.onDispatch) throw new ImConversationError('invalid_input');
@@ -392,10 +406,11 @@ export function createPostgresImConversationStore(options: {
             const item = byEvent.get(entry.eventId)!, prior = membership.get(item.p.eventHash);
             if (!prior) { chunk.push(item); continue; }
             await stage(chunk, index); chunk = [];
-            if (prior.mode !== input.mode && !(input.mode === 'dispatch' && prior.mode === 'passive'
-              && prior.state === 'completed' && openSegment(binding, prior).aggregate._node_attention_required === true
-              && parseImAttentionRecord(openSegment(binding, prior).aggregate._node_attention).disposition !== 'run')) throw new ImConversationError('conflict');
             const original = openSegment(binding, prior), messages = original.aggregate._batch_messages as Payload[];
+            if (prior.mode !== input.mode && !(input.mode === 'dispatch' && prior.mode === 'passive'
+              && prior.state === 'completed' && (original.aggregate._node_missing_model === true
+                || original.aggregate._node_attention_required === true
+                && parseImAttentionRecord(original.aggregate._node_attention).disposition !== 'run'))) throw new ImConversationError('conflict');
             sessionIds.add(positive(prior.session_id));
             if (!messages.some(payload => { const p = normalize(binding, payload); return !p.pendingMedia && p.eventHash === item.p.eventHash && p.fingerprint === item.p.fingerprint; })) throw new ImConversationError('conflict');
             append(prior.segment_key);
@@ -450,7 +465,13 @@ export function createPostgresImConversationStore(options: {
               await options.attachments.claim(client, binding.ownerId, segment.anchors[index]!.messageId, p.ids);
             }
           }
-          const runId = row.mode === 'dispatch' ? identifier(await input.onDispatch!(client, segment), 128) : null;
+          const dispatched = row.mode === 'dispatch' ? await input.onDispatch!(client, segment) : null;
+          const missing = dispatched && typeof dispatched !== 'string' ? dispatched : undefined;
+          if (missing) {
+            row.mode = 'passive';
+            segment.aggregate._node_missing_model = true;
+          }
+          const runId = typeof dispatched === 'string' ? identifier(dispatched, 128) : null;
           if (runId !== null && (await client.query(`SELECT 1 FROM gugu_im_inbound_receipts WHERE user_id=$1 AND session_id=$2 AND run_id=$3 AND message_id<>ALL($4::integer[]) LIMIT 1`,
             [binding.ownerId, row.session_id, runId, segment.anchors.map(a => a.messageId)])).rowCount) throw new ImConversationError('conflict');
           for (const payload of messages) if (!await options.authorize(client, binding, payload)) throw new ImConversationError('unauthorized');
@@ -467,10 +488,14 @@ export function createPostgresImConversationStore(options: {
             [...prefix, segmentKey, runId, row.mode, JSON.stringify(envelope.seal(binding, segment.aggregate))]);
           if (runId) await options.afterDispatch?.(client, binding, segment.aggregate,
             { ownerId: binding.ownerId, sessionId: String(row.session_id), runId }, segment.anchors.map(anchor => String(anchor.messageId)));
-          else if(row.mode==='passive')await options.afterPassive?.(client,binding.ownerId,Number(row.session_id),segment.anchors.map(anchor=>String(anchor.messageId)));
-          return { ...segment, runId, duplicate: false, anchors: segment.anchors.map(a => ({ ...a, runId })) };
+          else if(!missing && row.mode==='passive')await options.afterPassive?.(client,binding.ownerId,Number(row.session_id),segment.anchors.map(anchor=>String(anchor.messageId)));
+          return { ...segment, runId, missing, duplicate: false, anchors: segment.anchors.map(a => ({ ...a, runId })) };
         });
-        results.push(result);
+        if ('missing' in result) {
+          const { missing, ...segment } = result;
+          await missing?.notifyMissingModel();
+          results.push(segment);
+        } else results.push(result);
         try { await options.afterCommit?.(binding.ownerId, result.anchors[0]!.sessionId); } catch { /* 已提交的段由持久收据恢复。 */ }
       }
       return { segments: results };

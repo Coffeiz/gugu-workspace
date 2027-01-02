@@ -1,5 +1,8 @@
 # 咕咕 · 前台设计规范
 
+字号、字重、行高、间距与控件尺寸遵循[跨端排版与内容间距规范](typography-spacing.md)。下拉触发器与同行表单操作用 MD，普通单行菜单和列表选项用 SM 高度配 ui 字号。互斥模式优先使用 SegmentedTabs。开发环境在 `/design` 第 05 节核对真实组件。
+
+
 > 整理自产品讨论，最后更新：2026-09-12
 
 ## 概述
@@ -87,7 +90,7 @@ packages/
 
 ### 表格与网格
 
-- **保留底色**。表头、隔行纹理、日期和数据颜色属于静态底层。交互样式统一由 `apps/ui/src/shared/assets/styles/components/cell-overlay.css` 提供。单元格用 `isolation: isolate` 把两个覆盖层放在底色与内容之间，保留表格边线、文字、光标和点击目标。
+- **保留底色**。表头、日期和数据颜色属于静态底层。交互样式统一由 `apps/ui/src/shared/assets/styles/components/cell-overlay.css` 提供。单元格用 `isolation: isolate` 把两个覆盖层放在底色与内容之间，保留表格边线、文字、光标和点击目标。
 - **分别显示选中与悬停**。`::before` 使用 `--cell-selected-overlay`，`::after` 使用 `--cell-hover-overlay`。两层均为半透明，关闭指针命中，只对透明度应用 `--hover-motion-micro`。移出时选区保持，开启减少动态效果时立即切换。
 - **接入方式**。Markdown 编辑器直接识别 `.selectedCell`。新网格给单元格加 `.cell-overlay`，用 `aria-selected` 或现有选中类表达状态。按行交互的表格用 `.cell-table-rows`，在行上标记选中，每个单元格独立绘制。大型只读工作表仅为命中格创建覆盖层。
 - **日历**。月视图需要跨事件条跟踪日期，用 `.cell-hover-managed` 配合 `.cell-hovered`。周末、框选范围和周视图表头通过令牌定制颜色、内缩和圆角，范围首尾仍由日期数字强调。跨小时的连续时间段沿用独立定位的区域层。
@@ -139,7 +142,7 @@ packages/
 
 页面工具栏的上下、左右内边距统一用 `--toolbar-inset`（当前取 `--space-md`），高度随控件和内边距计算。紧凑的浮动工具栏可以用 `--space-sm`，四边同值。加载占位应和正式工具栏对齐。
 
-工作区页面内容面板四边使用 `--page-content-inset`（取 `--space-md`），与工具栏内的控件对齐。多栏页面的各个面板沿用同一内边距，全宽分割线和粘性表头可以跨越内边距。卡片、列表项、分组和加载占位的内外间距使用现有 `--space-*` 令牌。 小卡片和小弹层的内容内边距统一使用 `--space-sm`（8px）。 中型卡片（项目、笔记、文件、文件夹、定时任务、技能和连接器）使用 `--space-md`（12px）。同组卡片之间使用 `--space-xs`（4px）。 同组选项之间统一使用 `--option-gap`（1px），适用于菜单项、分段切换和表单选项。常规卡片间距与选项内容内边距沿用各自的空间令牌。带全宽操作区时，正文与操作区的横向内边距对齐。
+工作区页面内容面板四边使用 `--page-content-inset`（取 `--space-md`），与工具栏内的控件对齐。多栏页面的各个面板沿用同一内边距，全宽分割线和粘性表头可以跨越内边距。卡片、列表项、分组和加载占位的内外间距使用现有 `--space-*` 令牌。 小卡片和小弹层的内容内边距统一使用 `--space-sm`（8px）。 中型卡片（项目、笔记、文件、文件夹、定时任务、技能和连接器）使用 `--space-md`（12px）。同组卡片之间使用 `--space-xs`（4px）。 同组选项之间统一使用 `--option-gap`（1px），适用于连续菜单行和紧邻的分段选项。独立按钮之间使用 SM，紧凑标签之间使用 XS。常规卡片间距与选项内容内边距沿用各自的空间令牌。带全宽操作区时，正文与操作区的横向内边距对齐。
 
 **内容间距统一使用 Space 令牌**：分区、卡片、表单字段、列表、提示文字和分隔线周围的 `margin`、`padding`、`gap`、`row-gap`、`column-gap` 使用 `--space-xs`（4px）、`--space-sm`（8px）、`--space-md`（12px）、`--space-lg`（16px）、`--space-xl`（24px）五档。已有语义令牌（如 `--page-content-inset`、`--toolbar-inset`）优先保留。不要在内容布局中新增任意像素间距；固定控件尺寸、边框宽度以及为图标/文字基线做的 1px 光学校正不属于内容间距，可以保留像素值。调整页面时检查该页面所有内容区域，避免只修被选中的单个字段后留下不一致的间距。
 
@@ -156,16 +159,16 @@ packages/
 | 主强调（紫灰） | `#7b7fb2` |
 | 次强调（粉灰） | `#c4afc8` |
 | 第三强调（青灰） | `#7ab8c8` |
-| 正文 | `#1e2028` |
-| 次要文字 | `#8a8fa8` |
+| 正文 | `var(--content-body)` |
+| 辅助说明 | `var(--content-secondary)` |
 | 成功 | `#5a9e88` |
 | 警告 | `#b07858` |
 
-**次要文字/图标统一走 `var(--text-secondary)`（不要硬编码 `#8a8fa8` 或另开近似色）**：顶栏日期、文件库/项目编辑卡路径面包屑的上层路径段、文件库工具栏纯图标按钮（`.nav-hist-btn`/`.select-mode-btn`/`.view-toggle button`）、顶栏「上传文件」按钮、日历工具栏「今天」按钮与「月/周」切换未选中态、日历周视图星期栏、定时任务卡片的时间行、日历活动提醒的渠道描述区（标签/chip/测试发送按钮）、通知弹窗「全部已读」按钮，均属此类。此前 `.reminder-lead`/`.reminder-add-btn`/`.reminder-test-bar`（渠道相关几处）、通知弹窗 `.notif-mark-all`、日历工具栏 `.view-toggle button` 各自硬编码了 `#65688f`/`#7b7fb2`/`#8a8fa8`，与其余次要文字不一致或没走变量，已统一改用 `var(--text-secondary)`。
+所有界面文字遵循[三档文字层级](../SKILL.md#文字层级)。日期、计数用 `--content-tertiary`，字段说明用 `--content-secondary`。
 
 注意：`.paste-btn`/`.sort-btn`/`.select-all-btn`/`.new-folder-btn` 这类**强调色小按钮**（默认态即 `var(--color-primary)`、非灰色）是另一种有意的视觉层级，不属于"次要文字"范畴，不要一并改灰。
 
-**导航项（三态：未选中/hover/选中）另有一套专用配色，不套用「次要文字」规则**：未选中 `#767980`（比 `--text-secondary` 更深、更低饱和度）、hover `var(--text-primary)`、选中 `#6b6fa0`（比 `--color-primary` 更深一档）+ `font-weight:700` + 白色玻璃背景 `rgba(255,255,255,0.38)` + 描边 `rgba(255,255,255,0.62)` + `inset 0 1px 0 rgba(255,255,255,0.85)`。已应用于 `AppSidebar.vue` 主导航（`NavItem.vue`）、`AppSidebar.vue` 通知按钮（`.notif-btn`）、`ProfileModal.vue` 设置弹窗左侧导航（`.pm-nav-item`/`.pm-logout`）——这三处结构相同（各自手写一份 CSS，非共用组件），新增同类导航项时按此配色抄一份，不要沿用旧的 `rgba(30,32,40,0.62/0.82)` 或直接用 `var(--color-primary)` 做选中色。
+导航分组标签使用 `--sidebar-label-fg`，默认项使用 `--sidebar-item-fg`，悬停使用 `--content-primary`，选中使用 `--sidebar-item-active-fg`。
 
 ### 项目品牌色的文字用法
 
@@ -199,10 +202,10 @@ function darkenHex(hex, amount = 0.60) {
 | 元素 | 字重 |
 |------|------|
 | 类型标签（项目、活动、截止日等） | `font-weight: 600` |
-| 名称文字（`.cap-name`，项目名、活动名） | `font-weight: 700`（global.css 统一定义） |
+| 名称文字（`.cap-name`，项目名、活动名） | `font-weight: var(--font-weight-medium)` |
 | 辅助按钮（更多） | `font-weight: 500` |
-| 弹窗日期标题 | `font-weight: 700` |
-| 日历格子日期数字 | `font-weight: 500`（今日日期 700） |
+| 弹窗日期标题 | `font-weight: var(--font-weight-semibold)` |
+| 日历格子日期数字 | `font-weight: 500`（今日日期 600） |
 
 弹窗日期标题不使用 `text-transform: uppercase` 或 `letter-spacing`，这两个属性对中文无效且影响视觉效果。
 
@@ -238,10 +241,10 @@ function darkenHex(hex, amount = 0.60) {
 ### 排版
 
 - 字体：`PingFang SC`，fallback `Segoe UI`
-- 导航文字：`14px`，选中态 `font-weight: 700`（配色见「色彩」章节「导航项（三态）」）
-- 卡片标题：`16px / 700`
+- 导航文字使用 `--font-size-ui`，选中态使用 `--font-weight-medium`
+- 内容分区标题使用 `--content-heading`，列表卡片名称使用 `--content-primary`。
 - 正文：`13–14px / 400`
-- 辅助信息：`11–12px`，`color: var(--text-secondary)`
+- 辅助信息：`11–12px`，`color: var(--content-secondary)`
 
 ### 交互规范
 
@@ -535,7 +538,7 @@ function darkenHex(hex, amount = 0.60) {
 ### 卡片与弹窗的独立底部操作区
 
 - 提交表单、确认操作，以及卡片底部固定展示的详情、安装、编辑等操作，统一使用 `assets/styles/components/card-actions.css` 中的 `.app-card-actions`。
-- 顶部分割线为 **1 px**，从卡片内边缘延伸至另一侧内边缘。按钮的左右、上下留白统一使用关闭按钮的 `--card-close-inset`，正文保留独立内边距。如果底栏在带水平内边距的容器里，在直接外层设置 `--card-actions-inset`，其值与该容器的水平内边距一致。
+- 顶部分割线为 **1 px**，从卡片内边缘延伸至另一侧内边缘。按钮的左右、上下留白统一使用关闭按钮的 `--card-close-inset`（`var(--space-md)`，12px）；`BaseModal` 居中模态框的内容区与 `--card-actions-inset` 也一并跟随 `--card-close-inset`，确保标题、右上角关闭按钮、正文与底栏按钮四边对齐。
 - 表单和标准按钮的单行底栏为 **59 px**，包含 34 px 控件高度、上下各 12 px 留白和 1 px 分割线。连接器、技能和定时任务等卡片的小型文字操作加用 `.app-card-actions--compact`，单行高 **37 px**，包含 24 px 控件、上下各 6 px 留白和 1 px 分割线，水平内边距沿用共享规则。底栏与卡片下沿之间不再叠加容器底部内边距。窄窗口、多语言长文案允许换行，底栏随内容增高，按钮保持同一高度。
 - 列表行尾、悬浮按钮、信息卡的纯信息页脚和正文中的内联操作沿用各自的布局。
 
@@ -558,3 +561,9 @@ function darkenHex(hex, amount = 0.60) {
 - **统一类型图标**：所有类型图标一律通过 `ReferenceTypeIcon.vue` 与 `referenceIconPaths.ts`（Phosphor bold path 口径）渲染；新增可搜索/可引用类型时必须先补齐 `MIND_REF_TYPE_ICON_PATH`，不得依赖 fallback 图标混用不同线条风格。
 - **渐进加载状态**：加载中 / 部分未完成提示统一复用 `SearchStatus.vue`，固定放在结果列表底部；滚动结果区与搜索输入框之间保留 `var(--space-xs)` 间距，避免滚动时内容紧贴输入框底边。
 - **锚定弹窗定位稳定性**：向 `PopupMenu` 传动态样式对象时，组件不得在重渲染阶段误删已计算的定位属性（`top` / `left` / `width` 等）。
+
+### 会话顶部浮动控件
+
+咕咕与外部智能体复用 `chat/common/PersistentRunIndicator.vue`、`composables/usePersistentTimer.ts` 和 `window/chatFloat.css`。计时胶囊位于消息区顶部中央，窄窗与右侧操作冲突时靠起始侧。胶囊和置顶使用 `--control-height-md`，间距沿用 `--space-xs`。悬浮层空白区域透传鼠标事件。
+
+胶囊仅展示 ∞ 和等宽时间。用鸢尾色渐变区分图标与数字，胶囊采用均匀的浅鸢尾色混合浮层底色，不使用背景渐变。柔光沿 ∞ 路径循环，数字不动，暂停、到期、减少动态效果时静止。悬停与读屏说明倒计时或已运行时间。会话查找仅通过 Cmd/Ctrl+F 唤起共享文档查找面板，不显示常驻放大镜按钮，面板置于浮动控件上方。

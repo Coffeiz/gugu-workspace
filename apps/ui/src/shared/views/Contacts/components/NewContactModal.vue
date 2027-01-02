@@ -40,10 +40,10 @@ watch(() => props.show, async show => {
 
 <style scoped>
 .new-contact-modal {
-  --card-actions-inset: var(--space-lg);
-  padding: var(--space-lg) var(--card-actions-inset) 0;
+  --card-actions-inset: var(--card-close-inset);
+  padding: var(--card-close-inset) var(--card-actions-inset) 0;
 }
 .new-contact-actions { margin-block-start: var(--space-lg); }
 .new-contact-header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); margin-block-end: var(--space-md); }
-.new-contact-header h2 { margin: 0; min-width: 0; overflow-wrap: anywhere; font-size: var(--font-size-title); }
+.new-contact-header h2 { margin: 0; min-width: 0; overflow-wrap: anywhere; font-size: var(--font-size-lg); font-weight: var(--font-weight-semibold); line-height: 1.35; }
 </style>

@@ -446,3 +446,62 @@ it('升级只关联本账号唯一同名联系人，保留重名和失效的历�
     ])
   } finally { db.close() }
 })
+
+async function createPre0096Database(path: string) {
+  const { initializeSchema } = await import('../../../../database/src/migrations/baseline/sqlite.js')
+  const { migrateSqliteLogical } = await import('../../../../database/src/sqlite/logical-migrations.js')
+  const { logicalMigrations } = await import('../../../../database/src/migrations/catalog.js')
+  const seedPath = file()
+  await initializeSqlite(seedPath)
+  const seedDb = new SQLite(seedPath, { readonly: true })
+  const metaRows = seedDb.prepare('SELECT key, value FROM core_runtime_meta').all() as Array<{ key: string; value: string }>
+  seedDb.close()
+  const owner = metaRows.find(row => row.key === 'owner_id')!.value.replaceAll('-', '')
+  const db = new SQLite(path)
+  try {
+    db.pragma('user_version = 18')
+    initializeSchema(db)
+    const insertMeta = db.prepare('INSERT OR REPLACE INTO core_runtime_meta(key,value) VALUES (?,?)')
+    for (const row of metaRows) insertMeta.run(row.key, row.value)
+    migrateSqliteLogical(db, 'apply', logicalMigrations.filter(item => item.id < '0096_desktop_im_reflection_idle'))
+  } finally { db.close() }
+  return owner
+}
+
+it.each([true, false])('群聊反思升级保留计数与已有截止时间，重启后可以继续安排空闲反思（旧库缺列 %s）', async missing => {
+  const path = file()
+  const owner = await createPre0096Database(path)
+  const db = new SQLite(path)
+  try {
+    if (missing) db.exec('ALTER TABLE desktop_im_reflection_triggers DROP COLUMN idle_due_at_ms')
+    db.prepare(`INSERT INTO agent_sessions(id,user_id,title,title_locked,summary,context_epoch,created_at,updated_at)
+      VALUES (1,?,'',0,'',1,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`).run(owner)
+    db.prepare(`INSERT INTO desktop_im_reflection_triggers(owner_id,session_id,passive_count,requested_sequence)
+      VALUES (?,1,7,12)`).run(owner)
+    if (!missing) db.exec('UPDATE desktop_im_reflection_triggers SET idle_due_at_ms=123')
+  } finally { db.close() }
+
+  expect(await migrateSqlite(path, 'check')).toBe('pending')
+  expect(await migrateSqlite(path, 'apply')).toBe('applied')
+  expect(await migrateSqlite(path, 'apply')).toBe('unchanged')
+  const upgraded = new SQLite(path)
+  try {
+    const state = upgraded.prepare('SELECT passive_count,requested_sequence,idle_due_at_ms FROM desktop_im_reflection_triggers')
+    expect(state.get()).toEqual({ passive_count: 7, requested_sequence: 12, idle_due_at_ms: missing ? null : 123 })
+    upgraded.prepare(`INSERT INTO desktop_im_reflection_triggers(owner_id,session_id,idle_due_at_ms) VALUES (?,1,456)
+      ON CONFLICT(owner_id,session_id) DO UPDATE SET idle_due_at_ms=excluded.idle_due_at_ms`).run(owner)
+    expect(state.get()).toEqual({ passive_count: 7, requested_sequence: 12, idle_due_at_ms: 456 })
+  } finally { upgraded.close() }
+})
+
+it('拒绝将不兼容的反思截止时间列登记为已升级', async () => {
+  const path = file()
+  await createPre0096Database(path)
+  const db = new SQLite(path)
+  try {
+    db.exec(`ALTER TABLE desktop_im_reflection_triggers DROP COLUMN idle_due_at_ms;
+      ALTER TABLE desktop_im_reflection_triggers ADD COLUMN idle_due_at_ms TEXT`)
+  } finally { db.close() }
+  await expect(migrateSqlite(path, 'apply')).rejects.toMatchObject({ code: 'schema_upgrade_required' })
+  expect(await migrateSqlite(path, 'check')).toBe('pending')
+})

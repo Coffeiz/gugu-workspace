@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dateInputNeedsYear, normalizeDateInput } from '../../../src/agent/tools/date-input.js'
+import { dateInputNeedsYear, normalizeDateInput } from '@gugu/agent/tools/date-input'
 
 // 明确注入年份，避免测试绑定本机时钟。
 const cases: [string, string][] = [

@@ -28,7 +28,7 @@ async function reveal() {
 </script>
 
 <template>
-  <ActionButton fit variant="secondary" class="file-toolbar-icon-button"
+  <ActionButton icon-only size="sm" variant="secondary"
     :aria-label="t('filesUi.revealDesktopFile')" :title="t('filesUi.revealDesktopFile')" @click.stop="reveal">
     <Icon name="file.folder-open" :size="13" />
   </ActionButton>

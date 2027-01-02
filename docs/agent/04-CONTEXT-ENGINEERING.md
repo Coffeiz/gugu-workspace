@@ -2,7 +2,9 @@
 
 [目录](00-INDEX.md) · [English](en/04-CONTEXT-ENGINEERING.md)
 
-[Core 上下文目录](../../packages/core/src/agent/context/)负责把宿主已授权的数据转换为有序的模型输入。检查“为什么这次没看到某条信息”时，区分来源是否可读、片段是否入选、适配器最后发送了什么。
+[Core 上下文目录](../../packages/agent/src/context)负责把宿主已授权的数据转换为有序的模型输入。检查“为什么这次没看到某条信息”时，区分来源是否可读、片段是否入选、适配器最后发送了什么。
+
+[历史实现](../../packages/agent/src/context/history/)按消息区复用摘要和已编码前缀。只有已封存消息、标准摘要算法和同一修订可复用完整快照。替换、修改、压缩和反序列化恢复须重新验证。图片、工具结果及嵌套对象从可变输入隔离，仍检查附件引用及持久化限制。服务端前缀命中率与这项本地优化分开计量。
 
 ## 请求构建与两种压缩时机
 
@@ -15,7 +17,7 @@ flowchart TD
   H["重新组装"] --> C["上下文预算"]
 ```
 
-[压缩运行时](../../packages/core/src/agent/context/compaction-runtime.ts)按需创建摘要能力。在 `idle` 阶段达到使用量阈值时，检查 `usage_threshold` 事件。模型拒绝超长请求时，检查 `provider_overflow` 和重试状态。两条路径都要核对 `applied`，仅出现开始事件无法说明历史已替换。
+[压缩运行时](../../packages/agent/src/context/compaction-runtime.ts)按需创建摘要能力。在 `idle` 阶段达到使用量阈值时，检查 `usage_threshold` 事件。模型拒绝超长请求时，检查 `provider_overflow` 和重试状态。两条路径都要核对 `applied`，仅出现开始事件无法说明历史已替换。
 
 回归时准备一段较早的工具结果、一组近期调用与结果以及一条新输入。连续压缩两次，对比摘要、保留片段和最终请求。新输入应只出现一次，保留的工具结果应能找到对应调用。恢复交互时还要单独核对持久回执。
 
@@ -30,9 +32,9 @@ flowchart TD
 
 ## 预压缩的触发条件
 
-[预算判断](../../packages/core/src/agent/context/budget.ts)使用有效的输入用量和上下文窗口。设窗口为 W，本轮记录的 `contextInput` 为 U。当 `U ≥ 0.85 × W` 时达到预压缩阈值。用量未知时该判断返回否。模型拒绝超长输入的恢复另行处理。
+[预算判断](../../packages/agent/src/context/budget.ts)使用有效的输入用量和上下文窗口。设窗口为 W，本轮记录的 `contextInput` 为 U。当 `U ≥ 0.85 × W` 时达到预压缩阈值。用量未知时该判断返回否。模型拒绝超长输入的恢复另行处理。
 
-[组装器](../../packages/core/src/agent/context/assemble.ts)还会检查最近失败的输入量。如果已记录失败点，输入量比失败时增长不足 8,000 tokens，返回 `retry_deferred`，避免每轮重复请求摘要。
+[组装器](../../packages/agent/src/context/assemble.ts)还会检查最近失败的输入量。如果已记录失败点，输入量比失败时增长不足 8,000 tokens，返回 `retry_deferred`，避免每轮重复请求摘要。
 
 例如窗口为 100,000 tokens，84,999 尚未触发，85,000 达到阈值。如果在 85,000 失败且失败标记仍在，92,999 仍会延后，到 93,000 才通过这两项检查。通过检查只表示允许尝试，最终是否替换历史要看 `applied`。
 
@@ -50,10 +52,10 @@ flowchart TD
 
 ## 本轮检索用哪段文字
 
-[`currentRunQuery`](../../packages/core/src/agent/context/assemble.ts) 优先使用显式查询，包括空字符串。没有显式查询时，批量入站按顺序拼接有效正文，保留内容相同的独立消息，避免重复拼入单条入口。来自其他会话的消息带有任务资料标记，不能当成本人新表达的偏好。
+[`currentRunQuery`](../../packages/agent/src/context/assemble.ts) 优先使用显式查询，包括空字符串。没有显式查询时，批量入站按顺序拼接有效正文，保留内容相同的独立消息，避免重复拼入单条入口。来自其他会话的消息带有任务资料标记，不能当成本人新表达的偏好。
 
 ## 源码入口
 
 先找请求的实际输入，再核对预算和摘要调用。
 
-[`context/assemble.ts`](../../packages/core/src/agent/context/assemble.ts) → [`context/budget.ts`](../../packages/core/src/agent/context/budget.ts) → [`context/compaction-runtime.ts`](../../packages/core/src/agent/context/compaction-runtime.ts)
+[`context/assemble.ts`](../../packages/agent/src/context/assemble.ts) → [`context/budget.ts`](../../packages/agent/src/context/budget.ts) → [`context/compaction-runtime.ts`](../../packages/agent/src/context/compaction-runtime.ts)

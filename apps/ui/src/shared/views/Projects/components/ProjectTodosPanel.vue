@@ -55,18 +55,18 @@ const emit = defineEmits<{
 
 <style scoped>
 .todo-list {
-  padding: 2px 0 8px 30px; display: flex; flex-direction: column; gap: 3px;
+  padding: 2px 0 var(--space-sm) 30px; display: flex; flex-direction: column; gap: var(--space-xs);
   background-image: linear-gradient(90deg,transparent 0%,var(--panel-divider) 20%,var(--panel-divider) 80%,transparent 100%);
   background-size: 100% 1px; background-repeat: no-repeat; background-position: center bottom;
 }
 .todo-list.is-last { background-image: none; }
-.todo-items { display: flex; flex-direction: column; gap: 3px; }
-.todo-item { display: flex; align-items: center; gap: 6px; min-height: 24px; }
+.todo-items { display: flex; flex-direction: column; gap: var(--space-xs); }
+.todo-item { display: flex; align-items: center; gap: var(--space-sm); min-height: 24px; }
 .todo-item + .todo-item { border-top: 1px solid var(--panel-divider); }
 .todo-check, .todo-del { margin-top: 0; }
 .todo-name {
   flex: 1; min-width: 0; padding: 2px 0; cursor: grab;
-  font-size: 12px; line-height: 1.5; color: var(--content-primary);
+  font-size: var(--font-size-sm); line-height: 1.5; color: var(--content-primary);
   overflow-wrap: break-word; word-break: break-word; white-space: normal;
 }
 .todo-item:active .todo-name { cursor: grabbing; }
@@ -80,7 +80,7 @@ const emit = defineEmits<{
 .todo-check.checked { background: var(--status-success); border-color: var(--status-success); color: var(--content-on-accent); }
 .todo-input {
   flex: 1; min-width: 0; height: var(--input-control-height-compact); padding: 0 5px; box-sizing: border-box;
-  font: 12px var(--font-sans); line-height: var(--line-height-ui); color: var(--input-fg); background: transparent;
+  font: var(--font-size-sm) var(--font-sans); line-height: var(--line-height-ui); color: var(--input-fg); background: transparent;
   border: 1.5px solid transparent; border-radius: var(--radius-compact); outline: none;
   transition: background-color var(--motion-hover-control) var(--motion-ease-standard), border-color var(--motion-hover-control) var(--motion-ease-standard), box-shadow var(--motion-hover-control) var(--motion-ease-standard);
 }
@@ -102,10 +102,10 @@ const emit = defineEmits<{
 }
 .todo-del:focus-visible { opacity: 1; outline: none; box-shadow: var(--control-focus-shadow); }
 .todo-add-btn {
-  display: flex; align-items: center; gap: 4px; height: 24px; margin-top: 2px; margin-right: 18px;
+  display: flex; align-items: center; gap: var(--space-xs); height: 24px; margin-top: 2px; margin-right: 18px;
   padding: 0 10px; border-radius: var(--radius-compact); border: 1px dashed var(--option-border);
   background: var(--option-bg); color: var(--option-fg);
-  font: 500 11px var(--font-sans); cursor: pointer;
+  font: var(--font-weight-medium) var(--font-size-xs) var(--font-sans); cursor: pointer;
   transition: color var(--motion-hover-control) var(--motion-ease-standard), background-color var(--motion-hover-control) var(--motion-ease-standard), border-color var(--motion-hover-control) var(--motion-ease-standard);
 }
 .todo-add-btn:hover { border-color: var(--option-border-hover); color: var(--action-primary); background: var(--option-bg-hover); }

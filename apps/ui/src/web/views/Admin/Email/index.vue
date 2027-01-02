@@ -15,21 +15,27 @@
       <section class="editor-card">
         <div class="section-title">{{ t('adminEmailUi.content') }}</div>
         <div class="locale-row">
-          <button v-for="item in locales" :key="item.value" class="chip" :class="{ active: activeLocale === item.value }" @click="switchLocale(item.value)">{{ t(`adminEmailUi.languages.${item.value}`) }}</button>
-          <ActionButton variant="primary" fit :disabled="translating" @click="translateAll">{{ translating ? t('adminEmailUi.translating') : t('adminEmailUi.translate') }}</ActionButton>
+          <div class="locale-tabs">
+            <button v-for="item in locales" :key="item.value" class="chip" :class="{ active: activeLocale === item.value }" @click="switchLocale(item.value)">{{ t(`adminEmailUi.languages.${item.value}`) }}</button>
+          </div>
+          <div class="translate-tools">
+            <AdminSelect v-if="modelOptions.length" v-model="selectedModelId" class="model-select" :options="modelOptions" />
+            <div v-else class="model-empty">无可用模型</div>
+            <ActionButton variant="primary" fit :disabled="translating" @click="translateAll">{{ translating ? t('adminEmailUi.translating') : t('adminEmailUi.translate') }}</ActionButton>
+          </div>
         </div>
         <div class="field-grid">
-          <div class="field-control"><span>{{ t('adminEmailUi.template') }}</span><AdminSelect v-model="form.template" :options="templates" class="template-select" /></div>
-          <div class="field-control"><span>{{ t('adminEmailUi.subject') }}</span><input v-model="form.subject" class="form-input" maxlength="200" :placeholder="t('adminEmailUi.subjectPlaceholder')" :aria-label="t('adminEmailUi.subject')" /></div>
-          <div class="field-control"><span>{{ t('adminEmailUi.titleLabel') }}</span><input v-model="form.title" class="form-input" maxlength="200" :placeholder="t('adminEmailUi.titlePlaceholder')" :aria-label="t('adminEmailUi.titleLabel')" /></div>
-          <div class="field-control"><span>{{ t('adminEmailUi.preheader') }}</span><input v-model="form.preheader" class="form-input" maxlength="180" :placeholder="t('adminEmailUi.preheaderPlaceholder')" :aria-label="t('adminEmailUi.preheader')" /></div>
+          <div class="field-control"><span class="form-field-title">{{ t('adminEmailUi.template') }}</span><AdminSelect v-model="form.template" :options="templates" class="template-select" /></div>
+          <div class="field-control"><span class="form-field-title">{{ t('adminEmailUi.subject') }}</span><input v-model="form.subject" class="form-input" maxlength="200" :placeholder="t('adminEmailUi.subjectPlaceholder')" :aria-label="t('adminEmailUi.subject')" /></div>
+          <div class="field-control"><span class="form-field-title">{{ t('adminEmailUi.titleLabel') }}</span><input v-model="form.title" class="form-input" maxlength="200" :placeholder="t('adminEmailUi.titlePlaceholder')" :aria-label="t('adminEmailUi.titleLabel')" /></div>
+          <div class="field-control"><span class="form-field-title">{{ t('adminEmailUi.preheader') }}</span><input v-model="form.preheader" class="form-input" maxlength="180" :placeholder="t('adminEmailUi.preheaderPlaceholder')" :aria-label="t('adminEmailUi.preheader')" /></div>
         </div>
         <div class="toggle-row">
           <div class="toggle-group"><span>{{ t('adminEmailUi.theme') }}</span><div class="toggle-options"><button v-for="item in themes" :key="item" class="chip" :class="{ active: form.theme === item }" @click="form.theme = item">{{ item === 'light' ? t('adminEmailUi.light') : t('adminEmailUi.dark') }}</button></div></div>
           <div class="toggle-group"><span>{{ t('adminEmailUi.palette') }}</span><div class="toggle-options"><button v-for="item in palettes" :key="item.value" class="chip" :class="{ active: form.palette === item.value }" @click="form.palette = item.value">{{ item.label }}</button></div></div>
         </div>
         <div class="field-block">
-          <span class="field-label">{{ t('adminEmailUi.body') }}</span>
+          <span class="form-field-title">{{ t('adminEmailUi.body') }}</span>
           <textarea v-model="form.body" class="form-input control-resizable scroll-surface scroll-surface--editor body-editor" rows="7" maxlength="20000" :placeholder="t('adminEmailUi.bodyPlaceholder')" />
         </div>
 
@@ -52,7 +58,8 @@
 
       <section class="preview-card">
         <div class="preview-head"><span>{{ t('adminEmailUi.preview') }}</span><code>{{ activeLocale }} · {{ form.template }} · {{ form.theme }} · {{ form.palette }}</code><ActionButton variant="secondary" fit @click="refreshPreview">{{ t('adminEmailUi.refreshPreview') }}</ActionButton></div>
-        <iframe class="preview-frame" :class="`preview-frame--${form.theme}`" :title="t('adminEmailUi.previewTitle')" :srcdoc="previewHtml" />
+        <iframe v-if="previewHtml" sandbox="" class="preview-frame" :class="`preview-frame--${form.theme}`" :title="t('adminEmailUi.previewTitle')" :srcdoc="previewHtml" />
+        <div v-else class="preview-loading">{{ previewLoading ? `${t('adminEmailUi.preview')}…` : '请填写邮件主题、标题和正文以预览' }}</div>
       </section>
     </div>
   </div>
@@ -88,7 +95,10 @@ const locales: Array<{ value: Locale }> = [{ value: 'zh-CN' }, { value: 'ja-JP' 
 const activeLocale = ref<Locale>('zh-CN')
 const translations = reactive<Partial<Record<Locale, LocalizedContent>>>({})
 const translating = ref(false)
+const modelOptions = ref<Array<{ value: string; label: string }>>([])
+const selectedModelId = ref('')
 const previewHtml = ref('')
+const previewLoading = ref(false)
 const recipientCount = ref<number | null>(null)
 const countLoading = ref(false)
 const testRecipient = ref('')
@@ -162,10 +172,19 @@ async function request(path: string, options: RequestInit = {}) {
 async function refreshPreview() {
   const content = snapshot()
   if (![content.subject, content.title, content.body].every(value => value.trim() && !isPlaceholder(value))) {
+    previewLoading.value = false
     previewHtml.value = ''
     return
   }
-  try { previewHtml.value = (await request('/preview', { method: 'POST', body: JSON.stringify({ ...form, sections: form.sections, actions: form.actions }) })).html } catch (error) { showAppError(error instanceof Error ? error.message : t('adminEmailUi.previewFailed')) }
+  previewLoading.value = true
+  try { previewHtml.value = (await request('/preview', { method: 'POST', body: JSON.stringify({ ...form, locale: activeLocale.value, sections: form.sections, actions: form.actions }) })).html } catch (error) { showAppError(error instanceof Error ? error.message : t('adminEmailUi.previewFailed')) } finally { previewLoading.value = false }
+}
+async function loadModels() {
+  try {
+    const data = await request('/models')
+    modelOptions.value = (data.items || []).map((item: { id: string; name: string; model: string }) => ({ value: item.id, label: item.name || item.model }))
+    if (!selectedModelId.value && modelOptions.value.length) selectedModelId.value = modelOptions.value[0].value
+  } catch { /* 宿主未提供模型列表接口时保持为空 */ }
 }
 async function loadCount() { countLoading.value = true; try { recipientCount.value = (await request('/recipient-count')).count } catch (error) { showAppError(error instanceof Error ? error.message : t('adminEmailUi.countFailed')) } finally { countLoading.value = false } }
 function addSection() { if (form.sections.length < 8) form.sections.push({ heading: '', text: '' }) }
@@ -182,7 +201,7 @@ async function translateAll() {
   delete translations['en-US']
   translating.value = true
   try {
-    const data = await request('/translate', { method: 'POST', body: JSON.stringify({ ...form, ...base, translations: {} }) })
+    const data = await request('/translate', { method: 'POST', body: JSON.stringify({ ...form, ...base, ...(selectedModelId.value ? { modelId: selectedModelId.value } : {}), translations: {} }) })
     Object.assign(translations, data.translations || {})
     const generated = (['ja-JP', 'en-US'] as Locale[]).filter(locale => Boolean(data.translations?.[locale]))
     if (generated.length) applyLocale(generated[0])
@@ -199,24 +218,29 @@ async function publish() {
 restoreDraft()
 watch(form, () => { clearTimeout(previewTimer); previewTimer = setTimeout(refreshPreview, 180); persistDraft() }, { deep: true })
 watch(translations, persistDraft, { deep: true })
-onMounted(() => { void Promise.all([refreshPreview(), loadCount()]) })
+onMounted(() => { void Promise.all([refreshPreview(), loadCount(), loadModels()]) })
 </script>
 
 <style scoped>
-.email-page { min-height:100%; padding:var(--admin-page-top) var(--admin-page-inset) var(--admin-page-bottom); color:rgba(255,255,255,.88); }
-.preview-head,.publish-row,.send-row { display:flex; align-items:center; justify-content:space-between; gap:14px; }
-.recipient-stat { display:flex; align-items:center; gap:10px; color:rgba(255,255,255,.48); font-size:12px; } .recipient-stat strong { font-size:22px; color:rgba(255,255,255,.9); }
-.email-grid { display:grid; grid-template-columns:minmax(420px, 520px) minmax(0,1fr); gap:calc(var(--space-lg) + var(--space-xs)); align-items:start; }
-.editor-card,.preview-card { background:rgba(255,255,255,.045); border:1px solid rgba(255,255,255,.1); border-radius:14px; padding:22px; min-width:0; }
-.section-title,.subhead { font-size:13px; font-weight:700; color:rgba(255,255,255,.72); margin-bottom:var(--space-lg); } .subhead { display:flex; align-items:center; gap:var(--space-sm); margin-top:22px; margin-bottom:9px; } .subhead > button { margin-left:auto; } .locale-row { display:flex; align-items:center; flex-wrap:wrap; gap:7px; margin:calc(-1 * var(--space-xs)) 0 var(--space-lg); } .locale-row :deep(.app-action-button) { margin-left:auto; }
-.field-grid { display:grid; grid-template-columns:1fr 1fr; gap:13px; }.field-control { display:flex; flex-direction:column; gap:7px; color:rgba(255,255,255,.42); font-size:11px; }
-.field-block { display:flex; flex-direction:column; gap:7px; margin-top:15px; } .field-label { color:rgba(255,255,255,.42); font-size:11px; } .body-editor { min-height:130px; }
-.template-select { display:block; width:100%; } :deep(.template-select .asel-trigger) { width:100%; height:41px; box-sizing:border-box; }
-.toggle-row { display:flex; flex-direction:column; gap:var(--space-md); width:100%; margin:17px 0 2px; color:rgba(255,255,255,.4); font-size:11px; } .toggle-group { display:flex; min-width:0; flex-direction:column; gap:7px; } .toggle-options { display:flex; gap:7px; min-width:0; width:100%; } .toggle-options .chip { flex:1 1 0; min-width:0; }
-.chip,.small-btn,.remove-btn { box-sizing:border-box; min-height:34px; border:1px solid rgba(255,255,255,.13); border-radius:8px; background:rgba(255,255,255,.05); color:rgba(255,255,255,.62); padding:var(--space-sm) 10px; cursor:pointer; font:12px/1.2 var(--font-sans); } .chip { display:inline-flex; align-items:center; justify-content:center; text-align:center; } .chip.active { border-color:color-mix(in srgb, var(--action-primary) 58%, transparent); color:var(--content-on-accent); background:var(--action-primary-bg); }
+.email-page { min-height:100%; padding:var(--admin-page-top) var(--admin-page-inset) var(--admin-page-bottom); color: var(--content-primary); }
+.preview-head,.publish-row,.send-row { display:flex; align-items:center; justify-content:space-between; gap:var(--space-md); }
+.recipient-stat { display:flex; align-items:center; gap:var(--space-sm); color: var(--content-secondary); font-size:var(--font-size-sm); } .recipient-stat strong { font-size:22px; color: var(--content-primary); }
+.email-grid { display:grid; grid-template-columns:minmax(420px, 520px) minmax(0,1fr); gap:var(--admin-page-panel-gap); align-items:start; }
+.editor-card,.preview-card { background:rgba(255,255,255,.045); border:1px solid rgba(255,255,255,.1); border-radius:14px; padding:var(--space-lg) var(--space-xl); min-width:0; }
+.section-title,.subhead { font-size:var(--font-size-ui); font-weight:var(--font-weight-semibold); color: var(--content-heading); margin-bottom:var(--space-lg); } .subhead { display:flex; align-items:center; gap:var(--space-sm); margin-top:22px; margin-bottom:9px; } .subhead > button { margin-left:auto; } .locale-row { display:flex; flex-direction:column; align-items:stretch; gap:var(--space-sm); margin:calc(-1 * var(--space-xs)) 0 var(--space-lg); }
+.locale-tabs { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:var(--space-xs); width:100%; }
+.locale-tabs .chip { width:100%; min-width:0; }
+.translate-tools { display:grid; grid-template-columns:minmax(0, 1fr) auto; align-items:center; gap:var(--space-xs); width:100%; }
+.model-select { width:100%; min-width:0; }
+.model-empty { display:flex; align-items:center; height:var(--control-height-md); padding:0 var(--space-md); border-radius:9px; border:1px solid var(--border-subtle); background:var(--input-bg); color:var(--content-tertiary); font-size:var(--font-size-ui); }
+.field-grid { display:grid; grid-template-columns:1fr 1fr; gap:var(--space-md); }.field-control { display:flex; flex-direction:column; gap:var(--space-xs); color: var(--content-secondary); font-size:var(--font-size-xs); }
+.field-block { display:flex; flex-direction:column; gap:var(--space-xs); margin-top:15px; } .body-editor { min-height:130px; }
+.template-select { display:block; width:100%; }
+.toggle-row { display:flex; flex-direction:column; gap:var(--space-md); width:100%; margin:17px 0 2px; color: var(--content-secondary); font-size:var(--font-size-xs); } .toggle-group { display:flex; min-width:0; flex-direction:column; gap:var(--space-sm); } .toggle-options { display:flex; gap:var(--space-xs); min-width:0; width:100%; } .toggle-options .chip { flex:1 1 0; min-width:0; }
+.chip,.small-btn,.remove-btn { box-sizing:border-box; min-height: var(--control-height-sm); border:1px solid rgba(255,255,255,.13); border-radius:8px; background:rgba(255,255,255,.05); color: var(--content-body); padding:var(--space-sm) 10px; cursor:pointer; font:var(--font-size-sm)/1.2 var(--font-sans); } .chip { display:inline-flex; align-items:center; justify-content:center; text-align:center; } .chip.active { border-color:color-mix(in srgb, var(--action-primary) 58%, transparent); color:var(--content-on-accent); background:var(--action-primary-bg); }
 .repeat-row { display:grid; grid-template-columns:1fr 1.4fr auto; gap:var(--space-sm); margin-bottom:var(--space-sm); } .remove-btn { color:#d49494; }
-.send-panel { border-top:1px solid var(--panel-divider); margin-top:23px; padding-top:17px; } .send-row input { flex:1; } :deep(.send-row .app-action-button) { height:41px; min-height:41px; } .hint { margin:var(--space-sm) 0 17px; font-size:11px; } .publish-row { align-items:center; flex-wrap:wrap; padding-top:15px; border-top:1px solid var(--panel-divider); font-size:12px; color:rgba(255,255,255,.5); } .publish-row > span { min-width:0; flex:1 1 180px; line-height:1.45; }
-.preview-card { min-height:720px; } .preview-head { margin-bottom:13px; color:rgba(255,255,255,.55); font-size:12px; } .preview-head code { margin-left:auto; color:rgba(255,255,255,.28); } .preview-frame { display:block; width:100%; height:690px; border:0; border-radius:10px; background:#f3f4f8; } .preview-frame--dark { background:#171925; }
+.send-panel { border-top:1px solid var(--panel-divider); margin-top:23px; padding-top:17px; } .send-row input { flex:1; min-width:0; } .hint { margin:var(--space-sm) 0 17px; font-size:var(--font-size-xs); } .publish-row { align-items:center; flex-wrap:wrap; padding-top:15px; border-top:1px solid var(--panel-divider); font-size:var(--font-size-sm); color: var(--content-secondary); } .publish-row > span { min-width:0; flex:1 1 180px; line-height:1.45; }
+.preview-card { min-height:720px; } .preview-head { margin-bottom:13px; color: var(--content-body); font-size:var(--font-size-sm); } .preview-head code { margin-left:auto; color: var(--content-tertiary); } .preview-frame { display:block; width:100%; height:690px; border:0; border-radius:10px; background:#f3f4f8; } .preview-frame--dark { background:var(--surface-page); } .preview-loading { display:grid; place-items:center; width:100%; height:690px; border-radius:10px; background:rgba(255,255,255,.03); color: var(--content-secondary); font-size:var(--font-size-sm); }
 .send-panel, .publish-row { border-top-color: var(--panel-divider); }
 @media (max-width:1000px) { .email-grid { grid-template-columns:1fr; } .preview-card { min-height:500px; } .preview-frame { height:600px; } } @media (max-width:620px) { .field-grid { grid-template-columns:1fr; } .repeat-row { grid-template-columns:1fr; } .page-header { flex-direction:column; } }
 </style>

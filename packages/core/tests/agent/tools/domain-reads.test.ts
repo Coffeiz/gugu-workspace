@@ -6,15 +6,15 @@ import { sql, Kysely, SqliteDialect } from 'kysely'
 import Database from 'better-sqlite3'
 import { beforeEach, afterEach, expect, it, vi } from 'vitest'
 import { dataContext } from '../../../src/contracts/index.js'
-import { initializeSqlite, openSqliteRuntime } from '../../../src/data/sqlite.js'
-import type { SqlDataRuntime } from '../../../src/data/runtime.js'
+import { initializeSqlite, openSqliteRuntime } from '@gugu/core/host/worker-data'
+import type { SqlDataRuntime } from '@gugu/core/host/worker-data'
 import { createAgentCalendarReader } from '../../../src/calendar/application/event-read.js'
 import { createKyselyCalendarAgentReadPort } from '../../../src/calendar/read-store.js'
 import { createAgentWorkspaceQueries } from '../../../src/workspaces/workspace-list.js'
 import { createKyselyAgentWorkspaceReader } from '../../../src/workspaces/workspace-list-store.js'
-import { createListEventsTool } from '../../../src/agent/tools/calendar/index.js'
-import { createWorkspaceReadTools } from '../../../src/agent/tools/workspaces/index.js'
-import { createToolRegistry } from '../../../src/agent/tools/registry.js'
+import { createListEventsTool } from '../../../src/calendar/agent-tools.js'
+import { createWorkspaceReadTools } from '../../../src/workspaces/agent-tools.js'
+import { createToolRegistry } from '@gugu/agent/tools/registry'
 import { collect, fixture } from '../run/fixtures.js'
 
 let folder: string, core: SqlDataRuntime, owner: string, other: string, allowed: boolean
@@ -121,4 +121,88 @@ it('三个工具经过实际Agent循环和SQLite，结果进入Provider续轮而
   const wire=vi.mocked(f.ports.provider.stream).mock.calls[1]![0].context.join('\n')
   expect(wire).toContain('自有顶层目录'); expect(wire).toContain('活动2')
   expect(wire).not.toContain('他人声明');expect(wire).not.toContain('他人文件夹')
+})
+
+it('外部索引先按同一账号与条件检索再限制条数，丢弃任务指令、提醒和画布数据', async () => {
+  const { readExternalTool } = await import('@gugu/agent-host/desktop/external-read')
+  const read = (name: string, args = {}) => readExternalTool(core, owner, { name, args }, scope().signal)
+  await core.transaction(dataContext(owner), async data => {
+    for (let n = 0; n < 55; n++) await data.projects.create({ name: '新增' + n })
+  })
+  const end = { has_more: false, next_offset: null }
+  expect(await read('list_projects', { query: '新增' })).toMatchObject({ total: 55, has_more: true, next_offset: 50 })
+  expect(await read('list_projects', { query: '新增', offset: 50 })).toMatchObject({ ...end, total: 55, items: Array(5).fill(expect.any(Object)) })
+  expect(await read('list_projects', { query: '项目' })).toMatchObject({ ...end, total: 2, items: [{ name: '项目乙' }, { name: '项目甲' }] })
+  expect(await read('list_projects', { query: '项目', status: 'active' })).toEqual({ ...end, total: 1, items: [{
+    id: expect.any(Number), name: '项目甲', status: 'active', stages_done: expect.any(Number), stages_total: expect.any(Number),
+  }] })
+  await expect(read('list_projects', { archived: true })).rejects.toThrow()
+  await expect(read('list_projects', { ownerId: other })).rejects.toThrow()
+  const range = { from: '2026-11-15', to: '2026-11-16' }
+  const events = await read('list_events', range)
+  if (!events || !('items' in events)) throw new Error('缺少日程分页')
+  expect(events.items).toHaveLength(2)
+  expect(await dispatch('list_events', range)).toMatchObject({ value: events.items })
+  expect(await read('list_events', { ...range, limit: 1 })).toMatchObject({ has_more: true, next_offset: 1 })
+  expect(await read('list_events', { ...range, limit: 1, offset: 1 })).toMatchObject({ ...end, items: [{ id: 2 }] })
+  expect(await read('list_events', { ...range, query: '活动2', limit: 1 })).toEqual({ ...end, items: [
+    { id: 2, title: '活动2', date: '2026-11-16', time: '09:00', end_time: null },
+  ] })
+  const key = owner.replaceAll('-', '')
+  for (const id of [1, 2]) await sql`INSERT INTO mind_maps(id,user_id,title,data_json,created_at,updated_at)
+    VALUES(${id},${key},'同名','{"private":true}','2026-11-01 00:00:00.000000','2026-11-01 00:00:00.000000')`.execute(core.db)
+  expect(await read('canvas_list', { query: '同名' })).toEqual({ ...end, total: 2, canvases: [
+    { canvas_id: 2, title: '同名' }, { canvas_id: 1, title: '同名' },
+  ] })
+  for (let i = 0; i < 60; i++) await sql`INSERT INTO scheduled_tasks(user_id,name,payload,cron,schedule_kind,channels,enabled,created_at,updated_at)
+    VALUES(${key},${i ? '无关' : '目标'},'内部指令','0 0 * * *','cron','web',1,'2026-11-01 00:00:00.000000','2026-11-01 00:00:00.000000')`.execute(core.db)
+  expect(await read('list_scheduled_tasks', { query: '目标' })).toEqual({ ...end, total: 1, items: [
+    { id: expect.any(Number), name: '目标', when: expect.any(String), schedule_status: 'active' },
+  ] })
+  expect(await read('list_scheduled_tasks', { query: '提醒' })).toEqual({ ...end, total: 0, items: [] })
+  const [task] = await core.db.selectFrom('scheduled_tasks').select('id').where('name', '=', '目标').execute()
+  const detail = await read('get_scheduled_task', { task_id: Number(task!.id) })
+  expect(detail).toMatchObject({ name: '目标', enabled: true, schedule_status: 'active', cron: '0 0 * * *' })
+  expect(JSON.stringify(detail)).not.toContain('内部指令')
+  const canvas = await read('canvas_get', { canvas_id: 1 })
+  expect(canvas).toEqual({ canvas: { canvas_id: 1, title: '同名' }, nodes: [], relations: [],
+    relation_count: 0, pagination: { limit: 20, offset: 0, total: 0, next_offset: null } })
+  const [project] = await core.transaction(dataContext(owner), data => data.projects.list(false))
+  const projectDetail = await read('get_project', { project_id: project!.id })
+  expect(projectDetail).toMatchObject({ name: project!.name, stages: expect.any(Array) })
+  expect(projectDetail).not.toHaveProperty('contact_id')
+  for (const [name, args] of Object.entries({ get_project: { project_id: project!.id },
+    canvas_get: { canvas_id: 1 }, get_scheduled_task: { task_id: Number(task!.id) } })) {
+    expect(await readExternalTool(core, other, { name, args }, scope().signal)).toHaveProperty('error')
+  }
+})
+
+it('MCP 与内置会话共享消息序列、来源与截断，排除 IM、摘要及其他账号', async () => {
+  const { readExternalTool } = await import('@gugu/agent-host/desktop/external-read')
+  const { createSqlAgentSessionDirectoryReader } = await import('@gugu/agent-store/sessions/session-tools')
+  const read = (name: string, args = {}) => readExternalTool(core, owner, { name, args }, scope().signal)
+  const key = owner.replaceAll('-', '')
+  for (const id of [1, 2]) await sql`INSERT INTO agent_sessions(id,user_id,title,source,summary,title_locked,context_epoch,last_message_seq,created_at,updated_at)
+    VALUES(${id},${key},'测试','web','私有摘要',0,0,8,'2026-11-01 00:00:00.000000','2026-11-01 00:00:00.000000')`.execute(core.db)
+  await sql`INSERT INTO desktop_im_sessions(owner_id,platform,connection_id,session_id) VALUES(${key},'qq','example',2)`.execute(core.db)
+  const content = JSON.stringify([{ type: 'agent-message', from_session_id: 7, from_session_title: '来源', from_agent: 'Codex' }])
+  await sql`INSERT INTO agent_messages(id,session_id,message_seq,role,content,content_json,created_at)
+    VALUES(21,1,5,'user',${'😀'.repeat(1201)},${content},'2026-11-01 00:00:00.000000'),(25,1,8,'assistant','完成',NULL,'2026-11-02')`.execute(core.db)
+  const sessions = await read('agent_list')
+  expect(sessions).toMatchObject([{ session_id: 1 }])
+  expect(JSON.stringify(sessions)).not.toContain('私有摘要')
+  expect(await readExternalTool(core, owner, { name: 'session_target', args: 2 }, scope().signal)).toBeNull()
+  expect(await readExternalTool(core, owner, { name: 'session_target', args: 1 }, scope().signal)).toMatchObject({ session_id: 1 })
+  expect(await read('agent_read', { session_id: 2 })).toHaveProperty('error')
+  expect(await readExternalTool(core, other, { name: 'agent_read', args: { session_id: 1 } }, scope().signal)).toHaveProperty('error')
+  const args = { session_id: 1, before_seq: 8, limit: 1 }
+  const result = await read('agent_read', args)
+  expect(result).toMatchObject({ messages: [{ message_id: 21, seq: 5, received_from_session_id: 7,
+    received_from_session_title: '来源', received_from_agent: 'Codex', content: '😀'.repeat(1200) }], has_more: false })
+  expect(result).not.toBeNull()
+  if (result === null) throw new Error('会话读取返回空结果')
+  // reader 已把 platform 迁移为 driver，除该字段外应与 agent_read 返回一致
+  const { platform: legacyPlatform, ...expected } = result as Record<string, unknown> & { platform?: string }
+  expect(await createSqlAgentSessionDirectoryReader(core.db, 'sqlite').read(identity(), args, scope().signal))
+    .toMatchObject({ ...expected, driver: legacyPlatform })
 })

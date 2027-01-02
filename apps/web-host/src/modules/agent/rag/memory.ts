@@ -1,5 +1,5 @@
 import { openLocalFile, UnsafeLocalPathError } from '@gugu/fs/node'
-import type { MemoryRagStorageReader } from '@gugu/core/agent/rag'
+import type { MemoryRagStorageReader } from '@gugu/core/rag'
 
 const OWNER = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
 const COMPONENT = '(?:[A-Za-z0-9._~-]|%[0-9a-fA-F]{2})+'

@@ -4,8 +4,11 @@ import { mkdtemp, open, readFile, rm, symlink, writeFile } from 'node:fs/promise
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { createToolRegistry } from '@gugu/core/tools'
-import { createToolResultCheckpoint, createViewMediaTool as createCoreViewMediaTool, stableJson, type ContextReferenceCodec } from '@gugu/core/agent'
+import { createToolRegistry } from '@gugu/agent/tools/registry'
+import { assertDurableCanonical, createToolResultCheckpoint } from '@gugu/agent/context/history/attachment-refs'
+import { createViewMediaTool as createCoreViewMediaTool } from '@gugu/agent/tools/files/view-media'
+import { stableJson } from '@gugu/agent/context/history/canonical-history'
+import { type ContextReferenceCodec } from '@gugu/agent/ports'
 import { renderOpenaiHistory } from '@gugu/model-gateway/providers/openai/history'
 import { projectAnthropicHistory } from '@gugu/model-gateway/providers/anthropic/history'
 import { adapterFor } from '@gugu/model-gateway/providers'
@@ -23,6 +26,10 @@ for (const [extension, mime, bytes, size] of [['png', 'image/png', png, 1], ['gi
   test(`view_media 将原始 ${extension} 送给 Provider，检查点只保存 Run 引用`, async () => {
     const tool = createViewMediaTool({
       authorize: async () => true, supportsImage: async () => true, mount: async () => null,
+      async cachePreview(_identity, image) {
+        assert.deepEqual(image, { bytes, mime, width: size, height: size })
+        return 'ab'.repeat(8)
+      },
       async open() { return { status: 200, headers: {}, body: (async function* () { yield bytes })(), cancel() {} } },
     })
     const registry = createToolRegistry({ tools: [tool], authorize: async () => true })
@@ -30,7 +37,8 @@ for (const [extension, mime, bytes, size] of [['png', 'image/png', png, 1], ['gi
     const result = await registry.tools.dispatch(call, scope)
     assert.equal(result.kind, 'completed')
     if (result.kind !== 'completed') return
-    assert.deepEqual(result.value, { mime, width: size, height: size })
+    assert.deepEqual(result.value, { mime, width: size, height: size, previewAttachId: 'ab'.repeat(8) })
+    assert.ok(!stableJson(result.modelValue).includes('ab'.repeat(8)))
     const codec = withViewMediaReferences(base)
     const checkpoint = createToolResultCheckpoint(codec, { digest: value => createHash('sha256').update(stableJson(value)).digest('hex') })
     const coordinate = { identity, round: 1, call }
@@ -41,7 +49,7 @@ for (const [extension, mime, bytes, size] of [['png', 'image/png', png, 1], ['gi
     assert.equal(restored.kind, 'completed')
     if (restored.kind !== 'completed') return
     const body = renderOpenaiHistory([{ role: 'user', content: [{
-      type: 'tool_result', tool_call_id: call.id, content: restored.modelValue as import('@gugu/core/agent').Json,
+      type: 'tool_result', tool_call_id: call.id, content: restored.modelValue as import('@gugu/agent/models').Json,
     }] }])
     assert.ok(stableJson(body).includes(`data:${mime};base64,${bytes.toString('base64')}`))
     const entry = { message: { role: 'user', content: result.modelValue }, source: 'tool_round' } as Parameters<ContextReferenceCodec['hydrate']>[0]
@@ -98,6 +106,16 @@ test('跨 Run 只恢复同一会话中仍获授权且字节一致的图片附件
     assert.equal(prefix(deduped[0]!), prefix(original))
     assert.deepEqual(deduped.map(prefix), baseline.map(prefix))
     assert.ok(prefix(original).includes(png.toString('base64')))
+    const redehydrated = await codec.dehydrate({ ...entry, message: deduped[0]! }, next)
+    assert.match(stableJson(redehydrated), /view-media-ref/u)
+    assert.doesNotMatch(stableJson(redehydrated), /"type":"image"/u)
+    assertDurableCanonical(redehydrated)
+    if (codec.dehydrateBatch) {
+      const [batchDehydrated] = await codec.dehydrateBatch([{ ...entry, message: deduped[0]! }], next)
+      assert.match(stableJson(batchDehydrated), /view-media-ref/u)
+      assert.doesNotMatch(stableJson(batchDehydrated), /"type":"image"/u)
+      assertDurableCanonical(batchDehydrated!)
+    }
     const cancelled = AbortSignal.abort()
     await assert.rejects(codec.hydrate(entry, next, cancelled), { name: 'AbortError' })
     for (const other of [{ ...next, ownerId: 'other' }, { ...next, sessionId: '2' }])
@@ -328,7 +346,9 @@ test('群聊可查看本会话附件和公网图片，拒绝宿主路径、越�
   const root = await mkdtemp(join(tmpdir(), 'gugu-group-view-media-'))
   const ownId = 'a'.repeat(32)
   let allowed = true, attached = 0, requested = 0
+  let cacheAttempts = 0
   const tool = createCoreViewMediaTool({
+    async cachePreview() { cacheAttempts++; throw new Error('合成缓存容量不足') },
     groupImagesOnly: true, authorize: async () => allowed, supportsImage: async () => true,
     async openPath() { assert.fail('群聊不能访问宿主路径') },
     async openAttachment(candidate, id) {
@@ -363,6 +383,7 @@ test('群聊可查看本会话附件和公网图片，拒绝宿主路径、越�
     const revoked = await dispatch({ url: 'https://example.test/image' })
     assert.equal(revoked.kind === 'completed' && revoked.successful, false)
     assert.equal(attached, 1)
+    assert.equal(cacheAttempts, 1)
     assert.equal(requested, 2)
   } finally { await rm(root, { recursive: true, force: true }) }
 })

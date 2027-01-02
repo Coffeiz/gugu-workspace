@@ -1,16 +1,20 @@
+import { agentActivity } from '../../../../../../packages/database/src/migrations/0100_agent_activity.js'
+import { agentRunRounds } from '../../../../../../packages/database/src/migrations/0103_agent_run_rounds.js'
+import { compileLogicalMigrations } from '../../../../../../packages/database/src/migrations/plan.js'
 import { checkpointContextSql } from '../../../helpers/checkpoint-schema.js'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import test from 'node:test'
-import { createAgentRunner, type AgentRunnerPorts } from '@gugu/core/agent'
+import { createAgentRunner } from '@gugu/agent/harness/index'
+import { type AgentRunnerPorts } from '@gugu/agent/ports'
 import { withPostgresTransaction } from '../../../../src/adapters/database/postgres-transaction.js'
-import { createAgentDispatchWorker } from '@gugu/core/agent'
-import { enqueueAgentRunLocked, createPostgresAgentDispatch } from '../../../../src/modules/agent/run/dispatch.js'
-import { createPostgresAgentRunStore } from '../../../../src/modules/agent/run/store.js'
-import { createPostgresAgentRunLeasePort } from '../../../../src/modules/agent/run/lease.js'
-import { createPostgresInteractionActivator } from '../../../../src/modules/agent/interactions/activate.js'
-import { createPostgresInteractionProjection } from '../../../../src/modules/agent/interactions/projection.js'
-import { createInteractionResumeEnqueuer } from '../../../../src/modules/agent/interactions/resume.js'
+import { createAgentDispatchWorker } from '@gugu/agent-host/worker'
+import { enqueueAgentRunLocked, createPostgresAgentDispatch } from '@gugu/agent-store/run/postgres/dispatch'
+import { createPostgresAgentRunStore } from '@gugu/agent-host/postgres/store'
+import { createPostgresAgentRunLeasePort } from '@gugu/agent-store/run/postgres/lease'
+import { createPostgresInteractionActivator } from '@gugu/agent-store/interaction/postgres/activate'
+import { createPostgresInteractionProjection } from '@gugu/agent-store/interaction/postgres/projection'
+import { createInteractionResumeEnqueuer } from '@gugu/agent-store/interaction/postgres/resume'
 import { createAgentInteractionRespondService } from '../../../../src/modules/agent/interactions/respond.js'
 import { createImInteractionRecovery } from '../../../../src/modules/im/gateway/interactions/recover.js'
 
@@ -40,6 +44,9 @@ test('隔离PG：正式DispatchWorker等待结束后，真实交互收据重新�
       CREATE TABLE mcp_secret_inputs(user_id uuid,session_id integer,status text,encrypted_payload text,payload_nonce text,encrypted_data_key text);
       CREATE TABLE gugu_im_inbound_receipts(user_id uuid,session_id integer,run_id text,state text);
       CREATE TABLE histories(run_id text PRIMARY KEY,body text)`)
+    for (const step of compileLogicalMigrations('postgres', [agentActivity, agentRunRounds]).flatMap(m => m.statements)) {
+      await pool.query(step.sql)
+    }
     await pool.query('INSERT INTO users VALUES($1)', [owner])
     await pool.query('INSERT INTO agent_sessions(id,user_id)VALUES(1,$1),(2,$1),(3,$1)', [owner])
     await pool.query("INSERT INTO agent_messages VALUES(1,1,'user','im-run'),(2,2,'user','web-run'),(3,3,'user','cancelled-run')")
@@ -69,7 +76,7 @@ test('隔离PG：正式DispatchWorker等待结束后，真实交互收据重新�
       execution: { async execute() { assert.fail('不应执行外部进程') } }, reply: { async evaluate() { return 'accept' } }, sanitizeText: v => v,
       createStreamSanitizer: () => ({ feed: v => v, flush: () => '' }), presentError: () => ({ code: 'failed', text: '合成失败' }), async presentToolResult(v) { return v }, async publish() {}, diagnose() {} }
     const harness = createAgentRunner(ports)
-    const reconstruct = async (lease: import('../../../../src/modules/agent/run/dispatch.js').AgentDispatchLease) => {
+    const reconstruct = async (lease: import('@gugu/agent-store/run/postgres/dispatch').AgentDispatchLease) => {
       activeLease = lease
       return { harness, cancellation: ports.cancellation, async close() { activeLease = null } }
     }

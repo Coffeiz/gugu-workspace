@@ -1,4 +1,5 @@
 export interface FlipOptions {
+  verticalOnly?: boolean
   duration?: number
   easing: string
   onBeforePlay?: () => void
@@ -421,7 +422,10 @@ export function createFlipTransaction(options: FlipOptions): FlipTransaction {
       for (const [key, element] of items) {
         const from = before.get(key), to = after.get(key)
         if (!from || !to || !element.isConnected || from.width === 0 || from.height === 0 || to.width === 0 || to.height === 0) continue
-        const dx = from.left - to.left, dy = from.top - to.top
+        const scaleX = element.offsetWidth > 0 && to.width > 0 ? to.width / element.offsetWidth : 1
+        const scaleY = element.offsetHeight > 0 && to.height > 0 ? to.height / element.offsetHeight : 1
+        const dx = options.verticalOnly ? 0 : (from.left - to.left) / scaleX
+        const dy = (from.top - to.top) / scaleY
         if (Math.abs(dx) >= 0.5 || Math.abs(dy) >= 0.5) moving.push({ element, dx, dy })
       }
       if (!moving.length) return Promise.resolve('skipped')
@@ -433,17 +437,21 @@ export function createFlipTransaction(options: FlipOptions): FlipTransaction {
         suppressComponentMove(element)
         owners.set(element, token)
         ownerCancels.set(element, cancelSelf)
+        const baseTransform = element.style.transform
+        const writtenTransform = baseTransform
+          ? `translate(${dx.toFixed(2)}px, ${dy.toFixed(2)}px) ${baseTransform}`
+          : `translate(${dx.toFixed(2)}px, ${dy.toFixed(2)}px)`
         snapshots.set(element, {
-          transform: element.style.transform,
+          transform: baseTransform,
           transition: element.style.transition,
           ownerAttribute: element.getAttribute('data-flip-owner'),
-          writtenTransform: `translate(${dx.toFixed(2)}px, ${dy.toFixed(2)}px)`,
+          writtenTransform,
           writtenTransition: 'none',
         })
         pending.add(element)
         element.setAttribute('data-flip-owner', 'coordinator')
         element.style.setProperty('transition', 'none', 'important')
-        element.style.transform = snapshots.get(element)!.writtenTransform
+        element.style.transform = writtenTransform
       })
       return new Promise<FlipResult>(resolve => {
         resolvePlay = resolve
@@ -453,10 +461,11 @@ export function createFlipTransaction(options: FlipOptions): FlipTransaction {
           pending.forEach(element => {
             if (owners.get(element) !== token || !element.isConnected) return
             element.style.setProperty('transition', transition, 'important')
-            element.style.transform = ''
             const snapshot = snapshots.get(element)
+            const targetTransform = snapshot?.transform ?? ''
+            element.style.transform = targetTransform
             if (snapshot) {
-              snapshot.writtenTransform = ''
+              snapshot.writtenTransform = targetTransform
               snapshot.writtenTransition = transition
             }
             const onTransitionEnd = (event: TransitionEvent) => {

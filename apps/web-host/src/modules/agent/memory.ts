@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyRequest, preHandlerHookHandler } from 'fastify'
-import type { createMemoryClearer } from '@gugu/core/agent/memory-clear'
+import type { createMemoryClearer } from '@gugu/agent/memory-clear'
 
 export interface MemoryClearOptions {
   requireUser: preHandlerHookHandler

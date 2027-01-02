@@ -6,6 +6,7 @@ permissions:
 
 jobs:
   runtime:
+    name: Typecheck, tests and build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

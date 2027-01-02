@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createChatAttachmentDraftClearer } from '../../../src/agent/attachments/clear-drafts.js'
+import { createChatAttachmentDraftClearer } from '@gugu/agent/attachments/clear-drafts'
 
 describe('聊天附件批量草稿清理用例', () => {
   it('按 owner 删除 draft 行，去重清理共享字节，并计入旧 Redis 草稿', async () => {

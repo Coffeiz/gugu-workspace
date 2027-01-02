@@ -1,0 +1,26 @@
+{
+  "name": "@gugu/demo",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    "./i18n": "./src/i18n/index.ts",
+    "./stories": "./src/i18n/stories.ts",
+    "./preview": "./src/i18n/preview.ts",
+    "./pace": "./src/motion/pace.ts",
+    "./workspace": "./src/components/workspaceApp.ts",
+    "./drivers": "./src/agents/drivers.ts",
+    "./agents": "./src/agents/Agents.vue",
+    "./phone": "./src/agents/IPhoneChat.vue",
+    "./DemoCursor": "./src/components/DemoCursor.vue",
+    "./WorkspaceShell": "./src/components/WorkspaceShell.vue",
+    "./DemoFigure": "./src/components/DemoFigure.vue",
+    "./RealApp": "./src/components/RealApp.vue",
+    "./ProjectCardApp": "./src/components/ProjectCardApp.vue",
+    "./chatFixtures": "./src/fixtures/chatFixtures.ts",
+    "./projectFixtures": "./src/fixtures/projectFixtures.ts",
+    "./workspaceFixtures": "./src/fixtures/workspaceFixtures.ts",
+    "./pathFileFixtures": "./src/fixtures/pathFileFixtures.ts",
+    "./vite": "./vite.ts"
+  }
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createAgentSessionStateReader } from '../../../src/agent/sessions/state.js'
+import { createAgentSessionStateReader } from '@gugu/agent/sessions/state'
 
 describe('Agent 会话状态读取', () => {
   it('先校验 owner，再恢复孤儿并刷新状态，最后读取运行态', async () => {

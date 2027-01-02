@@ -1,4 +1,4 @@
-import type { ContextDataPorts } from '@gugu/core/agent'
+import type { ContextDataPorts } from '@gugu/agent/ports'
 import type { Pool } from 'pg'
 import { agentContextSubject } from './subject.js'
 import { normalizeOwnerId } from '../../../shared/owner-context.js'

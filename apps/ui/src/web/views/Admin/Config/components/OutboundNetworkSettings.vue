@@ -14,15 +14,15 @@
 
     <div class="field-grid">
       <div class="field span2">
-        <span id="safe-egress-proxy-url-label" class="field-label">{{ t('adminConfig.proxyUrl') }}</span>
+        <span id="safe-egress-proxy-url-label" class="form-field-title">{{ t('adminConfig.proxyUrl') }}</span>
         <input id="safe-egress-proxy-url" v-model.trim="draft.proxy_url" class="form-input" aria-labelledby="safe-egress-proxy-url-label" type="url" inputmode="url" autocomplete="url" placeholder="http://proxy.example:7890" />
       </div>
       <div class="field">
-        <span id="safe-egress-proxy-username-label" class="field-label">{{ t('adminConfig.proxyUsername') }}</span>
+        <span id="safe-egress-proxy-username-label" class="form-field-title">{{ t('adminConfig.proxyUsername') }}</span>
         <input id="safe-egress-proxy-username" v-model="draft.proxy_username" class="form-input" aria-labelledby="safe-egress-proxy-username-label" autocomplete="off" />
       </div>
       <div class="field">
-        <span id="safe-egress-proxy-password-label" class="field-label">{{ t('adminConfig.proxyPassword') }}</span>
+        <span id="safe-egress-proxy-password-label" class="form-field-title">{{ t('adminConfig.proxyPassword') }}</span>
         <input id="safe-egress-proxy-password" v-model="draft.proxy_password" class="form-input" aria-labelledby="safe-egress-proxy-password-label" type="password" autocomplete="new-password" :placeholder="state.has_auth ? t('adminConfig.authConfigured') : ''" />
       </div>
     </div>
@@ -149,22 +149,21 @@ onMounted(load)
 </script>
 
 <style scoped>
-.outbound-card { display: flex; flex-direction: column; gap: 14px; }
-.outbound-card .card-head { display: flex; align-items: center; gap: 13px; margin: 0; }
+.outbound-card { display: flex; flex-direction: column; gap: var(--space-md); }
+.outbound-card .card-head { display: flex; align-items: center; gap: var(--space-md); margin: 0; }
 .card-icon { width: 38px; height: 38px; border-radius: 11px; background: var(--ic); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .card-icon :deep(svg) { width: 18px; height: 18px; color: var(--stroke); }
 .card-title-block { min-width: 0; flex: 1; }
-.card-title-block h3 { margin: 0; color: var(--content-primary); font-size: 14px; font-weight: 700; line-height: 1.4; }
-.card-title-block p { margin: 2px 0 0; color: var(--content-secondary); font-size: 12px; line-height: 1.5; }
-.scope-note { margin: 0; color: var(--content-secondary); font-size: 12px; line-height: 1.5; }
+.card-title-block h3 { margin: 0; color: var(--content-heading); font-size: var(--font-size-md); font-weight: var(--font-weight-semibold); line-height: 1.4; }
+.card-title-block p { margin: 2px 0 0; color: var(--content-secondary); font-size: var(--font-size-sm); line-height: 1.5; }
+.scope-note { margin: 0; color: var(--content-secondary); font-size: var(--font-size-sm); line-height: 1.5; }
 .field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-md); }
-.field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.field-label { color: var(--content-secondary); font-size: 12px; line-height: 1.4; }
+.field { display: flex; flex-direction: column; gap: var(--space-xs); min-width: 0; }
 .field .form-input { width: 100%; min-width: 0; }
 .span2 { grid-column: span 2; }
-.actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-sm); flex-wrap: wrap; }
-.proxy-toggle { display: inline-flex; align-items: center; gap: var(--space-sm); color: var(--content-secondary); font-size: 12px; white-space: nowrap; }
-.result { margin-right: auto; color: var(--status-success); font-size: 12px; line-height: 1.45; }
+.actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-xs); flex-wrap: wrap; }
+.proxy-toggle { display: inline-flex; align-items: center; gap: var(--space-sm); color: var(--content-secondary); font-size: var(--font-size-sm); white-space: nowrap; }
+.result { margin-right: auto; color: var(--status-success); font-size: var(--font-size-sm); line-height: 1.45; }
 .result.error { color: var(--status-danger); }
 @media (max-width: 640px) { .field-grid { grid-template-columns: 1fr; } .span2 { grid-column: auto; } .actions { justify-content: flex-start; } .result { flex-basis: 100%; } }
 </style>

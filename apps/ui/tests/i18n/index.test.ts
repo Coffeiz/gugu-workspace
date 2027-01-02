@@ -4,6 +4,15 @@ import { createI18n } from 'vue-i18n'
 import { detectBrowserLocale, mapBrowserLocale, localeOptions } from '@/i18n/types'
 import { getLocale, setLocale } from '@/i18n'
 import { messages } from '@/i18n/messages'
+import { preview } from '@gugu/demo/preview'
+
+function previewTextFor(locale: string, key: string) {
+  const segments = key.split('.')
+  let node: any = preview
+  for (const part of [locale, ...segments]) node = node?.[part]
+  if (typeof node !== 'string') throw new Error(`缺少预览文案：${locale} ${key}`)
+  return node
+}
 
 describe('i18n locale policy', () => {
   function messagePaths(value: unknown, prefix = ''): string[] {
@@ -27,13 +36,17 @@ describe('i18n locale policy', () => {
     expect(messages['en-US'].layout.followSystemOption).toBe('Follow system')
   })
   it.each([
-    ['zh-CN', '待开始', '作品集', '港湾蓝'],
-    ['ja-JP', '未着手', 'ポートフォリオ', '港の青'],
-    ['en-US', 'Backlog', 'Portfolio', 'Harbor'],
-  ])('共享语言包能渲染 %s 的引导预览和配色', (locale, backlog, portfolio, palette) => {
-    const { global } = createI18n({ legacy: false, locale, messages, fallbackLocale: false })
-    expect(global.t('onboardingUi.demo.board.backlog')).toBe(backlog)
-    expect(global.t('onboardingUi.demo.board.portfolio')).toBe(portfolio)
+    ['zh-CN', '新书初稿', '个人', '港湾蓝'],
+    ['ja-JP', '新刊の初稿', '個人', '港の青'],
+    ['en-US', 'Book manuscript', 'Personal', 'Harbor'],
+  ])('共享语言包能渲染 %s 的引导预览和配色', (locale, project, personal, palette) => {
+    // 引导预览复用真实应用，内容文案来自 demo 预览语言包，配色名仍在共享语言包。
+    const { global } = createI18n({
+      legacy: false, locale, fallbackLocale: false,
+      messages: { [locale]: { preferences: messages[locale as 'zh-CN'].preferences } },
+    })
+    expect(previewTextFor(locale, 'project.book')).toBe(project)
+    expect(previewTextFor(locale, 'client.personal')).toBe(personal)
     expect(global.t('preferences.paletteNames.blue')).toBe(palette)
   })
   it('自动模式名称在各语言界面中保持一致', () => {
@@ -41,11 +54,11 @@ describe('i18n locale policy', () => {
       profileWorkspacesUi: { automaticMode: string }
     }).profileWorkspacesUi
     const zhChat = (messages['zh-CN'] as unknown as {
-      chat: { automaticMode: string; automaticModeOn: string; automaticModeOff: string }
+      chat: { automaticMode: string }
     }).chat
     expect(messages['zh-CN'].agent.automaticMode).toBe('自动模式')
     expect(zhProfile.automaticMode).toBe('自动模式')
-    expect(zhChat).toMatchObject({ automaticMode: '自动模式', automaticModeOn: '关闭自动模式', automaticModeOff: '开启自动模式' })
+    expect(zhChat.automaticMode).toBe('自动模式')
     expect(messages['ja-JP'].agent.automaticMode).toBe('自動モード')
     expect((messages['ja-JP'] as unknown as { chat: { automaticMode: string } }).chat.automaticMode).toBe('自動モード')
     expect(messages['en-US'].agent.automaticMode).toBe('Automatic mode')

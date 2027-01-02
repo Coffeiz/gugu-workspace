@@ -12,7 +12,7 @@ test('搜索测试配置按配置优先级读取环境基础值并由 override �
     SEARCH__DEEP_RESEARCH_YOU_API_KEY: 'env-you',
   }
   assert.deepEqual(adminSearchTestSettings({ search: { tavily_api_key: 'override-tavily' } }, environment), {
-    tavily_api_key: 'override-tavily', baidu_qianfan_api_key: '', deep_research_provider: 'you',
+    tavily_api_key: 'override-tavily', baidu_qianfan_api_key: '', image_search_deepseek_api_key: '', deep_research_provider: 'you',
     deep_research_baidu_api_key: '', deep_research_you_api_key: 'env-you',
   })
 })
@@ -49,7 +49,7 @@ test('缺少凭据不探测；无结果深研失败，Tavily 和相似图成功�
   assert.deepEqual(await run({ target: 'deep_research', deep_research_provider: 'unknown' }), { ok: false, message: '未配置 unknown 深度研究 API Key' })
   assert.deepEqual(await run({ target: 'deep_research' }), { ok: false, message: 'baidu 已连通但没有返回研究结果' })
   assert.deepEqual(await run({ target: 'tavily', tavily_api_key: 'draft-tavily' }), { ok: true, message: 'OK — Tavily Key 有效（本次测试消耗 1 次调用）' })
-  assert.deepEqual(await run({ target: 'baidu_similar_images' }), { ok: true, message: '百度千帆相似图搜索连接正常（本次测试可能消耗 1 次调用）' })
+  assert.deepEqual(await run({ target: 'baidu_similar_images' }), { ok: true, message: '百度千帆图片搜索连接正常（本次测试可能消耗 1 次调用）' })
   assert.deepEqual(calls, [
     { target: 'deep_research', provider: 'baidu', api_key: 'saved-deep-baidu' },
     { target: 'tavily', provider: 'tavily', api_key: 'draft-tavily' },

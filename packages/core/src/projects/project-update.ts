@@ -1,3 +1,4 @@
+import { projectFileDirectory } from './file-paths.js'
 export { matchContact } from '../clients/link.js'
 import { CoreError, dataContext } from '../contracts/index.js'
 import type { Fields, ProjectRecord } from '../contracts/index.js'
@@ -227,9 +228,8 @@ function snapshot(project: ProjectRecord): Record<string, unknown> {
 }
 
 function prefix(project: ProjectRecord, name: string): string {
-  const safe = name.replace(/[\\/:*?"<>|]/g, '_')
   const date = project.start_date || project.created_at
-  return `${project.user_id}/项目文件/${date.slice(0, 4)}/${date.slice(5, 7)}/${safe} #${project.id}`
+  return `${project.user_id}/${projectFileDirectory(name, project.id, date)}`
 }
 
 function makeUndo(ownerId: string, context: string, before: ProjectRecord, after: ProjectRecord): ProjectUpdateUndoRecord {

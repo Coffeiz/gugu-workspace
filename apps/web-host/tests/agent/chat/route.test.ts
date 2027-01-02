@@ -118,7 +118,7 @@ test('客户端断开聊天 SSE 会释放订阅，但不取消已入队的后台
 })
 
 test('Web 聊天与 Desktop Core RPC 接受相同的显式消息标识和语言', async t => {
-  const { validateCommandParams } = await import('@gugu/core/transport')
+  const { validateCommandParams } = await import('@gugu/agent-host/desktop/commands')
   const app = Fastify()
   t.after(() => app.close())
   registerAgentChatRoutes(app, {

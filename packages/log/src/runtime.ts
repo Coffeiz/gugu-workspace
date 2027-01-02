@@ -1,9 +1,11 @@
 export type RuntimeEvent =
+  | 'host.renderer_unresponsive' | 'host.renderer_responsive' | 'host.renderer_exit' | 'host.gpu_exit'
   | 'host.shutdown_requested' | 'host.shutdown_phase_started' | 'host.shutdown_phase_finished'
   | 'host.shutdown_phase_slow' | 'host.shutdown_phase_failed'
   | 'host.started' | 'host.stopped' | 'host.start_failed' | 'host.stop_failed'
   | 'host.core_worker_exit' | 'host.core_timeout' | 'host.core_recovered' | 'host.core_recovery_failed'
   | 'host.database_unavailable' | 'host.rag_unavailable'
+  | 'external.recovery_failed' | 'external.probe_failed' | 'external.creation_failed'
   | 'scheduled_tasks.check_failed'
   | 'calendar.sync_failed'
   | 'web_push.failed'
@@ -14,10 +16,13 @@ export type RuntimeEvent =
   | 'sandbox.probe_failed' | 'sandbox.command_failed' | 'sandbox.system_completed'
 
 export type ShutdownPhase = 'http' | 'gateway' | 'account_memory' | 'web_push' | 'workers' | 'scheduled_runs' | 'agent_runs'
-  | 'mcp' | 'embedding_rebuild' | 'embedding_transport' | 'loopscope' | 'loopscope_transport' | 'im_transports'
+  | 'mcp' | 'embedding_rebuild' | 'model_transports' | 'embedding_transport' | 'loopscope' | 'loopscope_transport' | 'im_transports'
   | 'im_delivery_pool' | 'project_journal_pool' | 'core' | 'postgres_pool'
 
 export type RuntimeLog = (event: RuntimeEvent, details?: {
+  externalCreation?: { driver:string; stage:string; code:string; reason:string; elapsedMs:number
+    catalogMs?:number; connectMs?:number; nativeCreateMs?:number }
+  externalProbe?: { driver: string; stage: string; reason: string; elapsedMs: number; interactive: boolean }
   phase?: ShutdownPhase
   signal?: 'SIGINT' | 'SIGTERM'
   elapsedMs?: number
@@ -42,11 +47,14 @@ import { errorFrames, failureCode } from './redact.js'
 export { errorFrames } from './redact.js'
 
 const levels = new Map(Object.entries({
+  'host.renderer_unresponsive': 'warn', 'host.renderer_responsive': 'info',
+  'host.renderer_exit': 'error', 'host.gpu_exit': 'warn',
   'host.started': 'info', 'host.stopped': 'info', 'host.start_failed': 'error',
   'host.shutdown_requested': 'info', 'host.shutdown_phase_started': 'info', 'host.shutdown_phase_finished': 'info',
   'host.shutdown_phase_slow': 'warn', 'host.shutdown_phase_failed': 'error',
   'host.core_worker_exit': 'error', 'host.core_timeout': 'warn',
   'host.core_recovered': 'info', 'host.core_recovery_failed': 'error',
+  'external.recovery_failed': 'warn', 'external.probe_failed': 'warn', 'external.creation_failed': 'warn',
   'host.stop_failed': 'error', 'host.database_unavailable': 'warn', 'host.rag_unavailable': 'warn',
   'scheduled_tasks.check_failed': 'warn',
   'calendar.sync_failed': 'warn',
@@ -72,8 +80,10 @@ const conditions = new Set((
   'secret_wake_pending session_delete_cleanup_pending session_delete_notification_pending ' +
   'shortcut_notification_pending shortcut_read_unavailable start stop typing poll-unavailable ' +
   'config-unavailable listener-unavailable connection-failed cleanup-failed post-commit-pending qface-unavailable ' +
+  'qq_text_aborted qq_text_auth qq_text_request qq_text_local ' +
+  'im_final_recovery_unknown im_final_send_unknown im_final_rejected im_final_shutdown_timeout ' +
   'im_command_reply_failed im_reply_send_failed pending_ask_dispatch ' +
-  'qq_reference_write qq_group_dispatch qq_group_recovery qq_cancel_reply qq_media_address qq_media_download qq_media_size qq_media_stage qq_quote_unavailable wechat-schedule-reach-unavailable ' +
+  'qq_reference_write qq_group_dispatch qq_group_recovery qq_cancel_reply qq_prompt_rejected qq_prompt_unknown qq_control_reply_rejected qq_control_reply_unknown qq_media_address qq_media_download qq_media_size qq_media_stage qq_quote_unavailable wechat-schedule-reach-unavailable ' +
   'im_delivery_policy_changed im_dispatch_order_unavailable im_preferences_unavailable im_model_unavailable ' +
   'platform-unavailable admission-pending admission-unknown admission-unavailable callback-cleanup-pending ' +
   'telegram-poll-unavailable telegram-cleanup-failed telegram-media-notice-failed wechat-voice-notice-failed wechat-cleanup-failed wechat-poll-unavailable wechat-sender-unmatched wechat-start-notify-unavailable wechat-stop-notify-unavailable wechat-typing-ticket-unavailable wechat-typing-unavailable wechat-typing-revoked wechat-typing-stop-unavailable ' +
@@ -92,7 +102,7 @@ const migrationEvents = new Set(['host.rag_unavailable', 'host.trash_purge_unava
 
 const shutdownPhases = new Set([
   'http', 'gateway', 'account_memory', 'web_push', 'workers', 'scheduled_runs', 'agent_runs', 'mcp',
-  'embedding_rebuild', 'embedding_transport', 'loopscope', 'loopscope_transport', 'im_transports',
+  'embedding_rebuild', 'model_transports', 'embedding_transport', 'loopscope', 'loopscope_transport', 'im_transports',
   'im_delivery_pool', 'project_journal_pool', 'core', 'postgres_pool',
 ])
 const signals = new Set(['SIGINT', 'SIGTERM'])
@@ -131,7 +141,8 @@ export function createRuntimeLog({ regular, diagnostic, hostKind }: {
     const { error, code, exitCode, frames, ok, timedOut, phase, signal, elapsedMs, pid, rpcMethod } = details
     const incident = error === undefined ? undefined : randomUUID()
     const allowedCodes = event === 'gateway.degraded' ? conditions : migrationEvents.has(event) ? migrationConditions : null
-    const lifecycle = event.startsWith('host.shutdown_') || event === 'host.started' || event === 'host.stopped' || event === 'host.stop_failed'
+    const windowEvent = event.startsWith('host.renderer_') || event === 'host.gpu_exit'
+    const lifecycle = windowEvent || event.startsWith('host.shutdown_') || event === 'host.started' || event === 'host.stopped' || event === 'host.stop_failed'
     const dispatchFailure = event === 'gateway.degraded' && code === 'dispatch_unavailable'
     const extra = error && typeof error === 'object' ? error as Record<string, unknown> : undefined
     const busyPhase = extra?.code === 'busy' && (dispatchFailure || event === 'scheduled_tasks.check_failed')
@@ -144,7 +155,31 @@ export function createRuntimeLog({ regular, diagnostic, hostKind }: {
       || code === 'feishu-event-failed' && errorCode === 'feishu_media_download') ? extra?.httpStatus : undefined
     const iLinkDetails = typeof code === 'string' && code.startsWith('wechat-') ? safeILinkDetails(error) : {}
     const { uploadStage, httpStatus, upstreamCode, deliveryOutcome } = details
+    const creation = event === 'external.creation_failed' ? details.externalCreation : undefined
+    const probe = details.externalProbe
     const attributes = {
+      ...(creation ? {
+        ...(['codex', 'antigravity', 'dsh', 'workbuddy'].includes(creation.driver) ? { driver:creation.driver } : {}),
+        ...(['binding','model_catalog','model_selection','approval','client_connect','workspace','native_create',
+          'local_save','first_dispatch'].includes(creation.stage) ? { stage:creation.stage } : {}),
+        ...(['client_unavailable','workspace_unavailable','model_catalog_unavailable','model_selection_changed',
+          'unsupported','model_not_found','ambiguous_model','denied','stale_target','source_unavailable',
+          'creation_failed','outcome_unknown','native_startup_failed'].includes(creation.code) ? { code:creation.code } : {}),
+        ...(['failed','incompatible','authorization_required','timeout','rejected','process_exited','changed',
+          'empty_catalog','denied','unavailable'].includes(creation.reason) ? { reason:creation.reason } : {}),
+        ...Object.fromEntries((['elapsedMs','catalogMs','connectMs','nativeCreateMs'] as const).flatMap(key => {
+          const ms = creation[key]
+          return typeof ms === 'number' && Number.isSafeInteger(ms) && ms >= 0 ? [[key, ms]] : []
+        })),
+      } : {}),
+      ...(event === 'external.probe_failed' && probe ? {
+        ...(['codex', 'antigravity', 'dsh', 'workbuddy'].includes(probe.driver) ? { driver: probe.driver } : {}),
+        ...(['discovery', 'version', 'startup', 'handshake', 'login'].includes(probe.stage) ? { stage: probe.stage } : {}),
+        ...(['failed', 'incompatible', 'authorization_required', 'timeout', 'rejected', 'process_exited'].includes(probe.reason)
+          ? { reason: probe.reason } : {}),
+        ...(Number.isSafeInteger(probe.elapsedMs) && probe.elapsedMs >= 0 ? { elapsedMs: probe.elapsedMs } : {}),
+        ...(typeof probe.interactive === 'boolean' ? { interactive: probe.interactive } : {}),
+      } : {}),
       ...(['host.started', 'host.stopped'].includes(event) && hostKind === 'desktop' ? { hostKind } : {}),
       ...(event === 'gateway.qq_upload_timing' ? Object.fromEntries(
         ['prepareMs', 'transferMs', 'putMs', 'finishMs', 'completeMs', 'parts', 'concurrency', 'elapsedMs']
@@ -155,7 +190,8 @@ export function createRuntimeLog({ regular, diagnostic, hostKind }: {
       ) : {}),
       ...(event === 'gateway.qq_file_delivery_result' && ['accepted', 'rejected', 'unknown'].includes(deliveryOutcome ?? '')
         ? { deliveryOutcome } : {}),
-      ...(['gateway.qq_upload_failed', 'gateway.qq_file_message_failed'].includes(event) ? {
+      ...(['gateway.qq_upload_failed', 'gateway.qq_file_message_failed'].includes(event)
+        || (event === 'gateway.degraded' && code?.startsWith('qq_text_') && conditions.has(code)) ? {
         ...(['input', 'prepare', 'part', 'finish', 'complete', 'close'].includes(uploadStage ?? '') ? { uploadStage } : {}),
         ...(typeof httpStatus === 'number' && Number.isInteger(httpStatus) && httpStatus >= 100 && httpStatus <= 599 ? { httpStatus } : {}),
         ...(Number.isSafeInteger(upstreamCode) ? { upstreamCode } : {}),
@@ -163,6 +199,9 @@ export function createRuntimeLog({ regular, diagnostic, hostKind }: {
       ...(event === 'host.core_timeout' && ['queue_wait', 'execution', 'watchdog_timeout'].includes(code ?? '')
         && typeof elapsedMs === 'number' && Number.isSafeInteger(elapsedMs) && elapsedMs >= 0 && typeof rpcMethod === 'string'
         && /^[a-z][a-zA-Z0-9_.-]{1,79}$/.test(rpcMethod) ? { code, rpcMethod, elapsedMs } : {}),
+      ...((event === 'host.renderer_exit' || event === 'host.gpu_exit')
+        && ['abnormal-exit', 'killed', 'crashed', 'oom', 'launch-failed', 'integrity-failure', 'memory-eviction'].includes(code ?? '')
+        && Number.isSafeInteger(exitCode) ? { code, exitCode } : {}),
       ...(event === 'host.core_worker_exit' && ['out_of_memory', 'uncaught_exception', 'unexpected_exit', 'watchdog_timeout'].includes(code ?? '')
         && Number.isSafeInteger(exitCode) ? { code, exitCode } : {}),
       ...(event.startsWith('host.shutdown_phase_') && shutdownPhases.has(phase ?? '') ? { phase } : {}),
@@ -181,7 +220,7 @@ export function createRuntimeLog({ regular, diagnostic, hostKind }: {
     const record = { time: new Date().toISOString(), level: levels.get(event), event,
       ...(incident ? { incident } : {}), ...(Object.keys(attributes).length ? { attributes } : {}) }
     writeLogRecord(regular, record)
-    if (['host.core_timeout', 'host.core_recovered', 'host.core_recovery_failed'].includes(event))
+    if (windowEvent || ['host.core_timeout', 'host.core_recovered', 'host.core_recovery_failed'].includes(event))
       writeLogRecord(diagnostic, record)
     if (event === 'host.core_worker_exit' && attributes.code) {
       const locations = Array.isArray(frames) ? frames.slice(0, 8)

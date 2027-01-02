@@ -1,5 +1,5 @@
 import { createPostgresAgentGroupNames } from '@gugu/core/agent-sessions'
-import { extractPlatformMentionIds } from '@gugu/core/agent/context/messages'
+import { extractPlatformMentionIds } from '@gugu/agent/context/messages/index'
 import type { Pool } from 'pg'
 
 export interface GroupMentionSession {

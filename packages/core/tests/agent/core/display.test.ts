@@ -1,5 +1,7 @@
 import { describe,expect,it } from 'vitest'
-import { canonicalToolsUsed,sealDisplayTimeline,updateDisplayItem, type MessageEntry, type RunCheckpoint } from "../../../src/agent/index.js"
+import { canonicalToolsUsed } from '@gugu/agent/harness/lifecycle/finalization'
+import { sealDisplayTimeline, updateDisplayItem } from '@gugu/agent/harness/index'
+import { type MessageEntry, type RunCheckpoint } from '@gugu/agent/models'
 
 const scope = { anchorMessageId: '17', now: '2026-01-01T00:00:00Z' }
 const tool = { kind: 'tool' as const, runId: 'run-synthetic', roundId: 'round-synthetic', toolCallId: 'call-synthetic', toolStatus: 'running' }

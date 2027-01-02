@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createPostgresAgentRunStartupStore } from '../../../src/modules/agent/run/start.js'
+import { createPostgresAgentRunStartupStore } from '@gugu/agent-store/run/postgres/start'
 const owner = { ownerId: 'owner-a', sessionId: '1', runId: 'run-a' }
 function setup() {
   const entries = new Map<string, string>(); let activeLease = false, checkpoint = false

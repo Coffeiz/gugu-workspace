@@ -23,7 +23,7 @@ defineProps({
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 9px;
+  gap: var(--space-sm);
   padding: 28px 18px;
   text-align: center;
 }
@@ -40,14 +40,14 @@ defineProps({
 }
 .first-use-empty__title {
   color: var(--text-primary);
-  font-size: 14px;
-  font-weight: 650;
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-medium);
   line-height: 1.45;
 }
 .first-use-empty__description {
   max-width: var(--empty-description-width, 260px);
   color: var(--text-secondary);
-  font-size: 12.5px;
+  font-size: var(--font-size-ui);
   line-height: 1.6;
 }
 </style>

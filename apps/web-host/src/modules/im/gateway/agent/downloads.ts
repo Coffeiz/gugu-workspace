@@ -1,5 +1,6 @@
+import { attachmentIssue, saveSizeIssue, type AttachmentCode } from '@gugu/agent/attachments/issues'
 import { openAnchoredLocalFile } from '@gugu/fs/node'
-import type { ToolDefinition } from '@gugu/core/tools'
+import type { ToolDefinition } from '@gugu/agent/tools/contracts'
 import { z } from 'zod'
 import { saveAgentDownload, agentDownloadsLimit } from '../../../agent/tools/files/downloads.js'
 import { isOwnedFilePath } from '../../../files/store.js'
@@ -8,7 +9,8 @@ import { imConversationScopeHash } from './identity.js'
 import { createImRunScope } from './scope.js'
 
 const schema = z.object({ attach_id: z.string().min(1).max(128) }).strict()
-const unavailable = () => ({ kind: 'completed', successful: false, mutated: false, value: { error: '此附件不在当前私聊的可保存范围内或已失效' } } as const)
+const unavailable = (code: AttachmentCode = 'attachment_unavailable', message?: string) =>
+  ({ kind: 'completed', successful: false, mutated: false, value: attachmentIssue(code, message) } as const)
 
 export function createImSaveAttachmentTool(options: Parameters<typeof createImRunScope>[0] & { storageRoot: string; ownerAttachment?: ToolDefinition }): ToolDefinition {
   const proof = createImRunScope(options)
@@ -55,7 +57,8 @@ export function createImSaveAttachmentTool(options: Parameters<typeof createImRu
       const source = await openAnchoredLocalFile(options.storageRoot, row.storage_key)
       if (!source) return unavailable()
       try {
-        if (source.size > agentDownloadsLimit) return unavailable()
+        const issue = saveSizeIssue(source.size, agentDownloadsLimit)
+        if (issue) return unavailable(issue.code, issue.error)
         const name = row.ext && !row.name.toLowerCase().endsWith('.' + row.ext.toLowerCase()) ? `${row.name}.${row.ext}` : row.name
         return await saveAgentDownload(options.storageRoot, name, source.handle.createReadStream({ autoClose: false }), scope, call, authorize)
       } finally { await source.handle.close() }

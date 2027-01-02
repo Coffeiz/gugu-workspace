@@ -47,9 +47,9 @@
       <button :title="t('mindUi.newCanvasNote')" @click="emit('createNote')"><PhNotePencil :size="16" weight="bold" /></button>
       <button :title="t(fileReferencesEnabled ? 'mindUi.addObject' : 'mindUi.addProjectOrEvent')" :class="{ active: pickerOpen }" @click="togglePicker"><PhPlus :size="16" weight="bold" /></button>
       <span class="tool-divider"></span>
-      <button :title="t('mindUi.zoomOut')" @click="emit('zoom', -0.12)"><PhMinus :size="15" weight="bold" /></button>
+      <button :title="t('mindUi.zoomOut')" @click="emit('zoom', -0.12)"><PhMinus :size="16" weight="bold" /></button>
       <button :title="t('mindUi.resetZoom')" class="zoom-label" @click="emit('resetView')">{{ Math.round(scale * 100) }}%</button>
-      <button :title="t('mindUi.zoomIn')" @click="emit('zoom', 0.12)"><PhPlus :size="15" weight="bold" /></button>
+      <button :title="t('mindUi.zoomIn')" @click="emit('zoom', 0.12)"><PhPlus :size="16" weight="bold" /></button>
       <span class="tool-divider"></span>
       <button :title="t('mindUi.locateCanvasCard')" :class="{ active: locateOpen }" @click="toggleLocate"><RiMapPin2Line class="ri-map-pin-2-line" size="16" /></button>
     </div>
@@ -181,10 +181,11 @@ function pickRef(item: MindRefSuggestItem) {
   transform: translateX(-50%);
 }
 .canvas-toolbar { position: relative; display: flex; align-items: center; gap: var(--space-xs); border-radius: var(--radius-pill); corner-shape: round; }
-.canvas-toolbar button { display: inline-flex; align-items: center; justify-content: center; width: var(--toolbar-compact-control-height); height: var(--toolbar-compact-control-height); border: 0; border-radius: 999px; background: none; color: var(--text-secondary); cursor: pointer; }
+.canvas-toolbar button { display: inline-flex; align-items: center; justify-content: center; width: var(--control-height-md); height: var(--control-height-md); border: 0; border-radius: var(--radius-pill); background: none; color: var(--text-secondary); cursor: pointer; transition: color var(--motion-hover-control) var(--motion-ease-standard), background-color var(--motion-hover-control) var(--motion-ease-standard); }
+.canvas-toolbar button :deep(svg) { width: var(--icon-size-md); height: var(--icon-size-md); }
 .canvas-toolbar button:hover { color: var(--color-primary); background: color-mix(in srgb, var(--action-primary) 11%, transparent); }
 .canvas-toolbar button.active { background: color-mix(in srgb, var(--action-primary) 15%, transparent); color: var(--color-primary); }
-.canvas-toolbar .zoom-label { width: 45px; font-size: 11px; font-weight: 700; }
+.canvas-toolbar .zoom-label { width: 45px; font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); }
 /* 占位沿用实际按钮盒，加载结束时不改变工具栏宽度。 */
 .canvas-toolbar-wrap.is-loading button { position: relative; color: transparent; }
 .canvas-toolbar-wrap.is-loading button :deep(svg) { visibility: hidden; }
@@ -200,12 +201,12 @@ function pickRef(item: MindRefSuggestItem) {
 .tool-divider { width: 1px; height: 17px; margin: 0 var(--space-xs); background: color-mix(in srgb, var(--action-primary) 18%, transparent); }
 
 .note-picker { display: flex; flex-direction: column; width: 270px; max-height: min(390px, calc(100dvh - 100px)); overflow: hidden; padding: var(--popup-content-inset); }
-.np-head { flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; padding: var(--space-xs) var(--space-xs) var(--space-sm); color: var(--text-secondary); font-size: 12px; font-weight: 700; }
+.np-head { flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; padding: var(--space-xs) var(--space-xs) var(--space-sm); color: var(--text-secondary); font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); }
 .np-search {
   flex: 0 0 auto;
   width: 100%; height: 31px; box-sizing: border-box; margin: 0; padding: 0 var(--space-sm);
   border: 1px solid var(--input-border); border-radius: 6px; outline: 0;
-  background: var(--input-bg); color: var(--input-fg); font: inherit; font-size: 11.5px;
+  background: var(--input-bg); color: var(--input-fg); font: inherit; font-size: var(--font-size-sm);
   box-shadow: var(--input-hover-shadow), 0 0 0 0 transparent;
   transition: background-color var(--motion-hover-control) var(--motion-ease-standard),
               border-color var(--motion-hover-control) var(--motion-ease-standard),
@@ -222,7 +223,7 @@ function pickRef(item: MindRefSuggestItem) {
 .np-copy { display: flex; flex-direction: column; gap: var(--space-xs); min-width: 0; line-height: 1.5; }
 .np-type-icon { flex: none; }
 .np-note strong, .np-note span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.np-note strong { font-size: 12px; }
-.np-note span, .np-empty { color: var(--text-secondary); font-size: 11px; }
+.np-note strong { font-size: var(--font-size-sm); }
+.np-note span, .np-empty { color: var(--text-secondary); font-size: var(--font-size-xs); }
 .np-empty { padding: var(--space-lg) var(--space-sm); text-align: center; }
 </style>

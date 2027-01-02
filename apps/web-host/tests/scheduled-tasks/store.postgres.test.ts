@@ -4,8 +4,10 @@ import test from 'node:test'
 import { randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import { Pool } from 'pg'
-import { createScheduledTaskDeleteTool, createScheduledTaskWriteTools, createConfirmationGate, createToolRegistry } from '@gugu/core/tools'
-import type { ConfirmationIntent } from '@gugu/core/tools'
+import { createScheduledTaskDeleteTool, createScheduledTaskWriteTools } from '@gugu/core/tools'
+import { createConfirmationGate } from '@gugu/agent/tools/confirmation'
+import { createToolRegistry } from '@gugu/agent/tools/registry'
+import type { ConfirmationIntent } from '@gugu/agent/tools/confirmation'
 import { createPostgresRuntime, tablesSql } from '@gugu/core/data'
 import { createApp } from '../../src/app.js'
 import { signedUserToken } from '../helpers/auth.js'
@@ -250,7 +252,7 @@ test('定时任务写入验证 owner、事务与实际到期消费', { skip: !ur
       let claimed = 0
       const deleteRegistry = createToolRegistry({
         authorize: async candidate => candidate.ownerId === owner,
-        tools: [createScheduledTaskDeleteTool(core, {
+        confirmationGatedDestructiveTools: [createScheduledTaskDeleteTool(core, {
           gate, async claim() { claimed++; return true },
         }, async (_, id) => { published.push(id) })],
       })

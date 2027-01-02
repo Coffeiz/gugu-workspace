@@ -1,6 +1,7 @@
 import { isValidTimezone } from '@gugu/core/date-time'
 import type { Pool } from 'pg'
-import type { ContextDataPorts, HistoryIdentity, Json } from '@gugu/core/agent'
+import type { ContextDataPorts } from '@gugu/agent/ports'
+import type { HistoryIdentity, Json } from '@gugu/agent/models'
 import { agentContextSubject } from './subject.js'
 import type { PreferenceTextFiles } from '@gugu/core'
 

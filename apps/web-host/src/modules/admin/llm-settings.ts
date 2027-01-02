@@ -10,7 +10,7 @@ import { listProviderModels,type ProviderTransport } from '@gugu/model-gateway/p
 
 import { createNodeProviderTransport } from '@gugu/model-gateway/node'
 
-import { stableJson } from '@gugu/core/agent'
+import { stableJson } from '@gugu/agent/context/history/canonical-history'
 
 import { readConfigOverride,type ConfigDocument } from '../../adapters/config/config-override-file.js'
 
@@ -18,7 +18,7 @@ import type { AdminLlmPresetOptions } from './llm.js'
 
 import type { FastifyInstance,FastifyReply,preHandlerHookHandler } from 'fastify'
 
-import type { createLlmPresetMutations } from '@gugu/core/agent/config/llm-preset-mutations'
+import type { createLlmPresetMutations } from '@gugu/agent/config/llm-preset-mutations'
 
 import { parseQueryBoolean } from '../../http/query-boolean.js'
 
@@ -85,7 +85,7 @@ export function createAdminProviderModelFetcher(options: { allowLocal: boolean; 
 }
 
 export interface LlmPresetMutationOptions {requireAdmin:preHandlerHookHandler;operations:ReturnType<typeof createLlmPresetMutations>}
-const strings=['name','provider','api_key','base_url','model','thinking','reasoning_effort','reasoning_persistence','image_detail','api_format','ollama_mode','ollama_api_mode','ollama_keep_alive','deployment_mode','local_runtime']
+const strings=['name','provider','api_key','base_url','model','thinking','reasoning_persistence','image_detail','api_format','ollama_mode','ollama_api_mode','ollama_keep_alive','deployment_mode','local_runtime']
 const booleans=['image','video','audio','web_search_enabled']
 function boolean(value:unknown):boolean{
  if(value===null||Array.isArray(value))throw new Error('布尔参数无效')

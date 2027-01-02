@@ -3,7 +3,7 @@ import test from 'node:test'
 import Fastify from 'fastify'
 import { createApp } from '../../../src/app.js'
 import { registerAgentCapabilityCatalogRoute } from '../../../src/modules/admin/llm.js'
-import { createCapabilityCatalog } from '@gugu/core/agent/capabilities'
+import { createCapabilityCatalog } from '@gugu/agent/capabilities/catalog'
 import { createBuiltinSkillDefinitions } from '@gugu/core/skills'
 import { createBundledSkillDocuments } from '@gugu/core/skills/bundled'
 

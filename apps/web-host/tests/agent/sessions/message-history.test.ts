@@ -2,12 +2,8 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { Pool } from 'pg'
 import test from 'node:test'
-import {
-  createPostgresAgentInteractionHistory,
-  projectAgentMessageBodies as projectMessageBodies,
-  projectAgentMessageBodiesWithMentions as projectMessageBodiesWithMentions,
-  projectAgentTimelineEvents as projectTimelineEvents,
-} from '@gugu/core/agent-sessions'
+import { createPostgresAgentInteractionHistory } from '@gugu/agent-store/sessions/interaction-history'
+import { projectAgentMessageBodies as projectMessageBodies, projectAgentMessageBodiesWithMentions as projectMessageBodiesWithMentions, projectAgentTimelineEvents as projectTimelineEvents } from '@gugu/core/agent-sessions'
 import {
   AgentSessionNotFoundError,
   createAgentMessageHistory,
@@ -38,7 +34,7 @@ test('跨会话来源和发送回执只投影导航字段', () => {
     agent_message: { type: 'agent-message', from_session_id: 1, from_session_title: '来源', from_message_id: 3, sent_at: null, private: '不应显示' },
   }])
   assert.deepEqual(row?.agentMessage, { from_session_id: 1, from_session_title: '来源', from_message_id: 3, sent_at: null })
-  const [event] = projectTimelineEvents([{ id: 1, displayTimeline: [{ kind: 'tool', toolName: 'session_send',
+  const [event] = projectTimelineEvents([{ id: 1, displayTimeline: [{ kind: 'tool', toolName: 'agent_send',
     toolResult: { target_session_id: 2, message_id: 10, private: '不应显示' } }] }]) as Array<Record<string, unknown>>
   assert.deepEqual(event?.sessionSendReceipt, { target_session_id: 2, message_id: 10 })
   assert.equal(event?.toolResult, undefined)

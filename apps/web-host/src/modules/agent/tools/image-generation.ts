@@ -1,20 +1,23 @@
+import { confirmBatch, batchApprovalMode } from '@gugu/agent/tools/confirmation'
+import { bindMediaSource } from '@gugu/agent/tools/files/media-source'
 import { preferredPreset } from '../../byok/preference.js'
 import { saveAgentDownload } from './files/downloads.js'
 import { createHash } from 'node:crypto'
-import { createImageGenerationTool, imageGenerationDestination, imageGenerationConfirmationSummary, type ImageGenerationPorts } from '@gugu/core/tools/media-generation'
+import type { SqlDataRuntime } from '@gugu/core/data'
+import { createImageGenerationTool, imageGenerationDestination, imageGenerationConfirmationSummary, type ImageGenerationPorts } from '@gugu/agent/tools/media-generation/index'
 import type { Pool } from 'pg'
 import { readConfigOverride } from '../../../adapters/config/config-override-file.js'
 import { createConfiguredByokEnvelope } from '../../byok/crypto.js'
 import { createByokGateReader } from '../../byok/policy.js'
 import type { EmbeddingCredentialEnvelope } from '../../byok/store.js'
-import type { AgentDispatchLease } from '../run/dispatch.js'
+import type { AgentDispatchLease } from '@gugu/agent-store/run/postgres/dispatch'
 import type { createWebAgentToolConfirmation } from './confirm.js'
 import { readActiveImagePreset } from './image-presets.js'
 import { createWebMediaReaders } from './files/media.js'
 
 export async function bindWebImageGeneration(options: {
   pool: Pool
-  core: ImageGenerationPorts['core']
+  core: SqlDataRuntime
   lease: AgentDispatchLease
   configurationPath: string
   env: NodeJS.ProcessEnv
@@ -47,21 +50,16 @@ export async function bindWebImageGeneration(options: {
   const media = createWebMediaReaders({ authorize, currentSessionOnly: true, mount: options.mount, attachments: { pool, download: options.download } })
   return createImageGenerationTool({
     core, authorize, binding, withTransport: options.withTransport,
-    async openReference(reference, scope, call) {
-      return 'path' in reference ? media.openPath(scope.identity, reference.path, scope.signal, scope, call)
-        : await media.openAttachment?.(scope.identity, reference.attach_id, scope.signal) ?? null
-    },
+    openReference: bindMediaSource(media),
     async confirm(scope, call, { references, count, fingerprint }) {
-      if (!scope.resolution && await options.automatic()) return true
+      if (await batchApprovalMode(scope, ['session'], options.automatic) === 'execute') return true
       if (!confirmation) return { error: '当前 IM 渠道需要开启自动模式才能生图' }
       const args = createHash('sha256').update(JSON.stringify(call.input)).digest('hex')
       const snapshot = { targetsDigest: fingerprint, versionsDigest: selected.version, targetRefs: { image_binding: [selected.version] },
         displaySummary: imageGenerationConfirmationSummary(selected, references, count) }
-      if (!scope.resolution) {
-        const result = await confirmation.gate.prepare(call, scope, args, snapshot)
-        return result.ok ? { kind: 'waiting', interaction: result.value } : { error: '无法申请生图确认' }
-      }
-      const result = await confirmation.gate.verify(call, scope, args, snapshot)
+      const result = await confirmBatch(confirmation.gate, call, scope, args, snapshot)
+      if (result.kind === 'waiting') return result
+      if (result.kind === 'rejected') return { error: '无法申请生图确认' }
       return result.ok && await core.db.transaction().execute(tx => confirmation.claim(tx, result.value, scope.signal))
         ? true : { error: '生图权限、配置或参考图已变化，请重新发起' }
     },

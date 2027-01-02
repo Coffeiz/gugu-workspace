@@ -6,17 +6,17 @@
         <CloseButton card-corner @click="emit('close')" />
       </div>
 
-      <div class="form-field"><span class="field-label">{{ t('skillsMcpUi.name') }}</span><input v-model.trim="form.name" class="form-input" maxlength="64" autocomplete="off" :aria-label="t('skillsMcpUi.name')" /></div>
+      <div class="form-field"><span class="form-field-title">{{ t('skillsMcpUi.name') }}</span><input v-model.trim="form.name" class="form-input" maxlength="64" autocomplete="off" :aria-label="t('skillsMcpUi.name')" /></div>
       <div class="form-row">
-        <div class="form-field"><span class="field-label">{{ t('skillsMcpUi.transport') }}</span><SelectPopup v-model="form.transport" :options="transportOptions" /></div>
-        <div class="form-field"><span class="field-label">{{ t('skillsMcpUi.timeout') }}</span><input v-model.number="form.timeout_seconds" class="form-input" type="number" min="1" max="300" :aria-label="t('skillsMcpUi.timeout')" /></div>
+        <div class="form-field"><span class="form-field-title">{{ t('skillsMcpUi.transport') }}</span><SelectPopup v-model="form.transport" :options="transportOptions" /></div>
+        <div class="form-field"><span class="form-field-title">{{ t('skillsMcpUi.timeout') }}</span><input v-model.number="form.timeout_seconds" class="form-input" type="number" min="1" max="300" :aria-label="t('skillsMcpUi.timeout')" /></div>
       </div>
-      <div v-if="form.transport === 'http'" class="form-field"><span class="field-label">{{ t('skillsMcpUi.endpoint') }}</span><input v-model.trim="form.endpoint" class="form-input" autocomplete="url" :aria-label="t('skillsMcpUi.endpoint')" /></div>
-      <div v-else class="form-field"><span class="field-label">{{ t('skillsMcpUi.command') }}</span><input v-model.trim="form.command" class="form-input" autocomplete="off" spellcheck="false" :aria-label="t('skillsMcpUi.command')" /></div>
-      <div class="form-field"><span class="field-label">{{ t('skillsMcpUi.allowlist') }}</span><input v-model.trim="form.tool_allowlist_text" class="form-input" autocomplete="off" :aria-label="t('skillsMcpUi.allowlist')" /></div>
-      <div class="form-field"><span class="field-label">{{ t('skillsMcpUi.confirmMode') }}</span><SelectPopup v-model="form.confirm_mode" :options="confirmOptions" /></div>
+      <div v-if="form.transport === 'http'" class="form-field"><span class="form-field-title">{{ t('skillsMcpUi.endpoint') }}</span><input v-model.trim="form.endpoint" class="form-input" autocomplete="url" :aria-label="t('skillsMcpUi.endpoint')" /></div>
+      <div v-else class="form-field"><span class="form-field-title">{{ t('skillsMcpUi.command') }}</span><input v-model.trim="form.command" class="form-input" autocomplete="off" spellcheck="false" :aria-label="t('skillsMcpUi.command')" /></div>
+      <div class="form-field"><span class="form-field-title">{{ t('skillsMcpUi.allowlist') }}</span><input v-model.trim="form.tool_allowlist_text" class="form-input" autocomplete="off" :aria-label="t('skillsMcpUi.allowlist')" /></div>
+      <div class="form-field"><span class="form-field-title">{{ t('skillsMcpUi.confirmMode') }}</span><SelectPopup v-model="form.confirm_mode" :options="confirmOptions" /></div>
 
-      <div v-if="form.transport === 'http'" class="form-field"><span class="field-label">{{ t('skillsMcpUi.credentialSlots') }}</span><textarea v-model="form.credential_slots_text" class="form-input credential-slots-input control-resizable" :placeholder="credentialSlotsPlaceholder" autocomplete="off" spellcheck="false" :aria-label="t('skillsMcpUi.credentialSlots')" /></div>
+      <div v-if="form.transport === 'http'" class="form-field"><span class="form-field-title">{{ t('skillsMcpUi.credentialSlots') }}</span><textarea v-model="form.credential_slots_text" class="form-input credential-slots-input control-resizable" :placeholder="credentialSlotsPlaceholder" autocomplete="off" spellcheck="false" :aria-label="t('skillsMcpUi.credentialSlots')" /></div>
       <p v-if="form.transport === 'http'" class="form-hint">{{ t('skillsMcpUi.credentialSlotsHint') }}</p>
 
       <p v-if="formError || submitError" class="form-error" role="alert">{{ submitError || formError }}</p>
@@ -144,10 +144,10 @@ function submit() {
 </script>
 
 <style scoped>
-.skill-form { position:relative; z-index:1; isolation:isolate; --card-actions-inset: 24px; padding: 24px var(--card-actions-inset) 0; color:var(--content-primary); max-height:calc(100vh - 48px); overflow-y:auto; scrollbar-width:thin; scrollbar-color:var(--scrollbar-thumb) transparent; }
-.form-head { display:flex; justify-content:space-between; align-items:flex-start; padding-right:calc(var(--card-close-safe-area) - var(--space-xl)); margin-bottom:20px; }.form-head h2 { margin:0; font-size:20px; }.form-head p { margin:6px 0 0; color:var(--content-secondary); font-size:12px; }.form-row { display:grid; grid-template-columns:minmax(0,1fr) 130px; gap:12px var(--space-xs); }
-.form-field { display:flex; flex-direction:column; gap:6px; margin-top:13px; color:var(--content-secondary); font-size:12px; }.field-label { display:block; line-height:var(--line-height-ui); }.form-field :deep(.select-popup) { width:100%; }.form-field :deep(.select-popup-trigger) { width:100%; }
-.form-input { box-sizing:border-box; width:100%; min-height:var(--control-height-md); padding:6px 12px; border:1px solid var(--input-border); border-radius:var(--radius-xs); background:var(--input-bg); color:var(--input-fg); font:var(--font-weight-regular) var(--font-size-body)/var(--line-height-body) var(--font-sans); outline:none; box-shadow:var(--input-hover-shadow); transition:background-color var(--motion-hover-control) var(--motion-ease-standard), border-color var(--motion-hover-control) var(--motion-ease-standard), box-shadow var(--motion-hover-control) var(--motion-ease-standard), color var(--motion-hover-control) var(--motion-ease-standard); }.form-input:hover { background:var(--input-bg-hover); border-color:var(--input-border-hover); }.form-input:focus { background:var(--input-bg-focus); border-color:var(--input-border-focus); box-shadow:var(--input-hover-shadow); }.credential-slots-input { min-height:140px; }.form-hint { margin:6px 0 0; color:var(--content-tertiary); font-size:11px; }.form-error { margin:12px 0 0; color:var(--status-danger); font-size:12px; }
+.skill-form { position:relative; z-index:1; isolation:isolate; --card-actions-inset: var(--card-close-inset); padding: var(--card-close-inset) var(--card-actions-inset) 0; color:var(--content-primary); max-height:calc(100vh - 48px); overflow-y:auto; scrollbar-width:thin; scrollbar-color:var(--scrollbar-thumb) transparent; }
+.form-head { display:flex; justify-content:space-between; align-items:flex-start; padding-right:calc(var(--card-close-safe-area) - var(--card-close-inset)); margin-bottom:var(--space-md); }.form-head h2 { margin:0; font-size:var(--font-size-lg); font-weight:var(--font-weight-semibold); line-height:1.35; }.form-head p { margin:var(--space-xs) 0 0; color:var(--content-secondary); font-size:var(--font-size-sm); }.form-row { display:grid; grid-template-columns:minmax(0,1fr) 130px; gap: var(--space-md) var(--space-xs); }
+.form-field { display:flex; flex-direction:column; gap:var(--space-xs); margin-top:13px; color:var(--content-secondary); font-size:var(--font-size-sm); }.form-field :deep(.select-popup) { width:100%; }.form-field :deep(.select-popup-trigger) { width:100%; }
+.credential-slots-input { min-height:140px; }.form-hint { margin:6px 0 0; color:var(--content-tertiary); font-size:var(--font-size-xs); }.form-error { margin:var(--space-md) 0 0; color:var(--status-danger); font-size:var(--font-size-sm); }
 .form-actions.app-card-actions { display:flex; align-items:center; gap:var(--space-xs); margin-top:22px; }.form-action-spacer { flex:1; }
 @media (max-width:620px) { .form-row { grid-template-columns:1fr; } }
 </style>

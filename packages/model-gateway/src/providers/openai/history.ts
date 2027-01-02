@@ -35,7 +35,7 @@ function mediaBlock(block: Record<string, unknown>): JsonObject {
 /** 将 Canonical 语义投影成 Chat wire；不修改输入，不携带 Area 私有元数据。 */
 export function renderOpenaiHistory(messages: readonly CanonicalMessage[], options: ProjectionOptions = {}, toolMedia?: { image: boolean; audio: boolean; video: boolean; caption?: string }): JsonObject[] {
   const result: JsonObject[] = []
-  for (const rendered of renderCanonicalEvents(clone([...messages]))) {
+  for (const rendered of renderCanonicalEvents(messages)) {
     const role = rendered.role
     const content = rendered.content
     if (!Array.isArray(content)) {
@@ -75,10 +75,15 @@ export function renderOpenaiHistory(messages: readonly CanonicalMessage[], optio
 
 /** 截断历史只保留完整的相邻调用/结果，重复 id 只保留首个；不会重排真实消息。 */
 export function sanitizeOpenaiToolHistory(messages: readonly JsonObject[], onSanitization?: (value: HistorySanitization) => void): JsonObject[] {
+  return clone(selectToolRows(messages, onSanitization))
+}
+
+/** 只读筛选，修改工具清单时才复制所在行。调用方在实际输出边界隔离嵌套对象。 */
+function selectToolRows(messages: readonly JsonObject[], onSanitization?: (value: HistorySanitization) => void): JsonObject[] {
   const output: JsonObject[] = [], retained: number[] = []
   const emit = (row: JsonObject, index: number) => { output.push(row); retained.push(index) }
   for (let index = 0; index < messages.length;) {
-    const message = clone(messages[index]!), calls = array(message.tool_calls).map(record)
+    const message = messages[index]!, calls = array(message.tool_calls).map(record)
     if (message.role !== 'assistant' || !calls.length) {
       if (message.role !== 'tool') emit(message, index)
       index++; continue
@@ -86,19 +91,22 @@ export function sanitizeOpenaiToolHistory(messages: readonly JsonObject[], onSan
     const byId = new Map<string, Record<string, unknown>>()
     for (const call of calls) if (text(call.id) && !byId.has(text(call.id))) byId.set(text(call.id), call)
     const results: JsonObject[] = []; let cursor = index + 1
-    while (cursor < messages.length && messages[cursor]!.role === 'tool') results.push(clone(messages[cursor++]!))
+    while (cursor < messages.length && messages[cursor]!.role === 'tool') results.push(messages[cursor++]!)
     const matched = new Set(results.map(row => text(row.tool_call_id)).filter(id => byId.has(id)))
     if (matched.size) {
-      message.tool_calls = [...byId.entries()].filter(([id]) => matched.has(id)).map(([, call]) => call as JsonObject)
-      emit(message, index)
+      const tool_calls = [...byId.entries()].filter(([id]) => matched.has(id)).map(([, call]) => call as JsonObject)
+      emit({ ...message, tool_calls }, index)
       const emitted = new Set<string>()
       results.forEach((row, offset) => { const id = text(row.tool_call_id); if (matched.has(id) && !emitted.has(id)) { emit(row, index + offset + 1); emitted.add(id) } })
-    } else if ((Array.isArray(message.content) ? message.content.length > 0 : !!message.content) && (typeof message.content !== 'string' || message.content.trim())) { delete message.tool_calls; emit(message, index) }
+    } else if ((Array.isArray(message.content) ? message.content.length > 0 : !!message.content) && (typeof message.content !== 'string' || message.content.trim())) {
+      const { tool_calls: _calls, ...withoutCalls } = message
+      emit(withoutCalls, index)
+    }
     index = cursor
   }
   if (onSanitization) {
     const indexes = new Set(retained), removed = messages.flatMap((_, index) => indexes.has(index) ? [] : [index])
-    const modified = retained.filter((index, clean) => stableJson(messages[index]) !== stableJson(output[clean]))
+    const modified = retained.filter((index, clean) => messages[index] !== output[clean] && stableJson(messages[index]) !== stableJson(output[clean]))
     const changed = [...removed, ...modified]
     onSanitization({ applied: true, changed: changed.length > 0, removed_messages: removed.length, modified_messages: modified.length, first_changed_index: changed.length ? Math.min(...changed) : null })
   }
@@ -106,7 +114,11 @@ export function sanitizeOpenaiToolHistory(messages: readonly JsonObject[], onSan
 }
 
 export function mergeOpenaiSystemMessages(messages: readonly JsonObject[], system = ''): JsonObject[] {
-  const rows = clone([...messages]), systems = rows.filter(row => row.role === 'system')
+  return clone(mergeSystemRows([...messages], system))
+}
+
+function mergeSystemRows(rows: JsonObject[], system = ''): JsonObject[] {
+  const systems = rows.filter(row => row.role === 'system')
   if (system && !(systems.length && plainContent(systems[0]!.content).startsWith(system))) systems.unshift({ role: 'system', content: system })
   if (!systems.length) return rows
   let content: Json
@@ -117,6 +129,16 @@ export function mergeOpenaiSystemMessages(messages: readonly JsonObject[], syste
     content = parts
   }
   return [{ ...systems[0]!, role: 'system', content }, ...rows.filter(row => row.role !== 'system')]
+}
+
+/** 中间行仅供请求组装读取。prepareOpenAiCache 递归去除缓存标记时才复制整个出站消息。 */
+export function prepareOpenaiRows(messages: readonly JsonObject[], stableSize: number, system: string) {
+  const stable = selectToolRows(messages.slice(0, stableSize))
+  const dynamic = selectToolRows(messages.slice(stableSize))
+  const history = mergeSystemRows([...stable, ...dynamic], system)
+  // 动态区的系统行也可能并入开头，不能简单用总行数减去动态区长度。
+  const stableCount = dynamic.length ? mergeSystemRows(stable, system).length : history.length
+  return { history, stableCount }
 }
 
 export function plainContent(value: unknown): string {
@@ -168,7 +190,7 @@ export function projectOpenai(messages: readonly CanonicalMessage[], config: Pro
   const toolMedia = { image: (config.capability_overrides?.image ?? config.image ?? policy.capabilities(config).image) === true, audio: true, video: true }
   const stable = renderOpenaiHistory(messages.slice(0, split), options, toolMedia), dynamic = renderOpenaiHistory(messages.slice(split), options, toolMedia)
   const reports: HistorySanitization[] = []
-  const projected = mergeOpenaiSystemMessages([...sanitizeOpenaiToolHistory(stable, value => reports.push(value)), ...sanitizeOpenaiToolHistory(dynamic, value => reports.push(value))])
+  const projected = mergeSystemRows([...selectToolRows(stable, value => reports.push(value)), ...selectToolRows(dynamic, value => reports.push(value))])
   const first = [reports[0]!.first_changed_index, reports[1]!.first_changed_index === null ? null : stable.length + reports[1]!.first_changed_index!].filter((index): index is number => index !== null)
   options.onSanitization?.({ applied: true, changed: reports.some(value => value.changed), removed_messages: reports.reduce((sum, value) => sum + value.removed_messages, 0), modified_messages: reports.reduce((sum, value) => sum + value.modified_messages, 0), first_changed_index: first.length ? Math.min(...first) : null })
   for (const row of projected) for (const call of array(row.tool_calls)) delete record(call).responses_item_id

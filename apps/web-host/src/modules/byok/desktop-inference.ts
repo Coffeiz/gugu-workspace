@@ -8,7 +8,7 @@ import { capabilitySnapshot, normalizedApiKey, providerSelection, type JsonObjec
 import { desktopByokEndpoints, desktopByokModelSchema, desktopByokRefPattern, desktopPlatformRefPattern } from '@gugu/model-gateway/desktop-inference'
 import { resolveByokLlmAsync } from '../agent/llm/byok.js'
 import { readPostgresLlmCredentialSnapshot, type ByokCredential } from './store.js'
-import { ByokDisabled } from '@gugu/core/agent/config'
+import { ByokDisabled } from '@gugu/agent/config/index'
 import type { createDesktopPlatformModel } from './desktop-platform-model.js'
 import { observeRelayBody } from '@gugu/model-gateway'
 import { recordDesktopPlatformUsage } from './desktop-platform-usage.js'

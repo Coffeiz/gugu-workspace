@@ -1,24 +1,8 @@
+import { projectFileDirectory, safeName } from '@gugu/core/project-file-paths'
 import { sandboxTarget } from '../workspaces/roots.js'
-import type { ResolvedObjectPath } from '@gugu/core/agent'
+import type { ResolvedObjectPath } from '@gugu/agent/sessions/reference-context'
 import { CoreError } from '@gugu/core'
 import type { PoolClient } from 'pg'
-
-const invalidPathChars = /[\\/:*?"<>|]/g
-
-function safePathName(value: string): string {
-  const safe = value.replace(invalidPathChars, '_')
-  if (!safe || safe === '.' || safe === '..') throw new Error('项目路径包含无效目录段')
-  return safe
-}
-
-function projectPathSegments(projectId: number, name: string, startDate: unknown, createdAt: unknown): string[] {
-  const source = startDate ?? createdAt
-  const text = source instanceof Date ? source.toISOString().slice(0, 10) : String(source ?? '')
-  const match = /^(\d{4})-(\d{2})/.exec(text)
-  const year = match?.[1] ?? ''
-  const month = match?.[2] ?? ''
-  return ['项目文件', ...(year && month ? [year, month] : []), `${safePathName(name)} #${projectId}`]
-}
 
 /** 项目磁盘目录与 Shell 挂载共用同一套命名规则。 */
 export function projectFilePath(
@@ -28,7 +12,11 @@ export function projectFilePath(
   startDate: unknown,
   createdAt: unknown,
 ): string {
-  return [ownerId, ...projectPathSegments(projectId, name, startDate, createdAt)].join('/')
+  const source = startDate ?? createdAt
+  const text = source instanceof Date ? source.toISOString() : String(source ?? '')
+  const date = /^\d{4}-\d{2}/.exec(text)?.[0] ?? ''
+  if (['', '.', '..'].includes(safeName(name))) throw new Error('项目路径包含无效目录段')
+  return `${ownerId}/${projectFileDirectory(name, projectId, date)}`
 }
 
 async function readOwnedProjectPathRow(client: Pick<PoolClient, 'query'>, ownerId: string, projectId: number) {

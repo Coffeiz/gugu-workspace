@@ -1,10 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { readAgentPrompt } from '@gugu/core/agent/context/prompts'
-import { ProviderRuntime } from '@gugu/core/providers'
-import { stableJson, type CanonicalRunContext, type RunIdentity } from '@gugu/core/agent'
-import { decryptAgentDispatchInput } from '../../../agent/run/dispatch.js'
-import { createPostgresCheckpointCodec, type StoredCheckpoint } from '../../../agent/run/checkpoint.js'
-import { createCanonicalHistoryWriter } from '../../../agent/chat/write.js'
+import { readAgentPrompt } from '@gugu/agent/context/prompts'
+import { ProviderRuntime } from '@gugu/agent/providers/index'
+import { stableJson } from '@gugu/agent/context/history/canonical-history'
+import { type CanonicalRunContext, type RunIdentity } from '@gugu/agent/models'
+import { decryptAgentDispatchInput } from '@gugu/agent-store/run/postgres/dispatch'
+import { createPostgresCheckpointCodec, type StoredCheckpoint } from '@gugu/agent-store/run/postgres/checkpoint'
+import { createCanonicalHistoryWriter } from '@gugu/agent-host/postgres/history'
 import { imActorInputForDispatch } from '../agent/reconstruct.js'
 import { createImContextReferenceCodec } from '../agent/references.js'
 import type { ImProductionResourcesOptions } from '../agent/resources.js'
@@ -12,7 +13,7 @@ import type { ImReflectionRuntime, ImReflectionService, ImReflectionServiceOptio
 import { imProductionProvider } from '../agent/resources.js'
 import { createImRuntimeBindingStore } from '../agent/store.js'
 import { createWebOwnerMemorySearchPort } from '../../../agent/tools/memory/search.js'
-import { imOwnerMemoryMaintenanceAllowed } from '@gugu/core/agent/scenes/im'
+import { imOwnerMemoryMaintenanceAllowed } from '@gugu/agent/scenes/im/index'
 
 type Options = Omit<ImProductionResourcesOptions, 'reflection'>
 const digest = (value: unknown) => createHash('sha256').update(stableJson(value)).digest('hex')

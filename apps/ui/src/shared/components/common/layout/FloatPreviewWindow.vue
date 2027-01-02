@@ -228,8 +228,8 @@ const isCsv = computed(() => isCsvExt(props.win.file.ext))
 const isOffice = computed(() => isOfficeExt(props.win.file.ext) || isCsv.value)
 const isXlsx = computed(() => (props.win.file.ext ?? '').toLowerCase() === 'xlsx')
 const isSpreadsheet = computed(() => isXlsx.value || isCsv.value)
-const csvTextMode = ref(false)
-watch(() => [props.win.file.filePath, props.win.file.ext, props.win.reloadToken], () => { csvTextMode.value = false })
+const csvTextMode = ref(!!props.win.file.sourceLines)
+watch(() => [props.win.file.filePath, props.win.file.ext, props.win.reloadToken, props.win.file.sourceLines], () => { csvTextMode.value = !!props.win.file.sourceLines })
 const isVirtual = computed(() => props.win.sourceText !== undefined && !!props.win.saveSource)
 const _SVG_EXTS = new Set(['SVG'])
 // 矢量图放大无损：开窗尺寸与内部适配都允许超过折算 natural 尺寸
@@ -968,7 +968,7 @@ onUnmounted(() => {
 <style scoped>
 .fpw-ext {
   font-size: 8px;
-  font-weight: 800;
+  font-weight: var(--font-weight-medium);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   border-radius: 4px;
@@ -976,9 +976,9 @@ onUnmounted(() => {
   flex-shrink: 0;
 }
 .fpw-name {
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   line-height: 18px;
-  font-weight: 600;
+  font-weight: var(--font-weight-medium);
   color: var(--text-primary);
   white-space: nowrap;
   overflow: hidden;
@@ -997,7 +997,7 @@ onUnmounted(() => {
 }
 .fpw-btn[aria-pressed='true'].active { color: var(--text-primary); background: var(--status-info-bg); }
 .fpw-font-size {
-  font-size: 10px; font-weight: 600; color: var(--text-secondary);
+  font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); color: var(--text-secondary);
   min-width: 18px; text-align: center; line-height: 26px; user-select: none;
 }
 
@@ -1017,7 +1017,7 @@ onUnmounted(() => {
   position: absolute; inset: 0;
   display: flex; flex-direction: column;
   align-items: center; justify-content: center;
-  gap: 10px; color: var(--text-secondary); font-size: 12px;
+  gap: var(--space-sm); color: var(--text-secondary); font-size: var(--font-size-sm);
 }
 .fpw-error { color: rgba(180, 80, 80, 0.8); }
 .fpw-loading {

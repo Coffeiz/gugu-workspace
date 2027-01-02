@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
 
-import { chatTextFromDoc } from '@/components/common/gugu-chat/messages/cards/chatDocText'
+import { chatTextFromDoc } from '@/components/common/chat/messages/cards/chatDocText'
 
 const text = (t: string) => ({ type: 'text', text: t })
 const para = (...content: any[]) => ({ type: 'paragraph', content })
@@ -9,6 +9,15 @@ const listItem = (...content: any[]) => ({ type: 'listItem', content })
 const bulletList = (...items: any[]) => ({ type: 'bulletList', content: items })
 
 describe('chatTextFromDoc', () => {
+  it('命令胶囊自动与参数分隔，单独发送时保留原命令', () => {
+    const command = { type: 'chatCommand', attrs: { command: '/goal' } }
+    expect(chatTextFromDoc({ content: [{ type: 'paragraph', content: [command] }] })).toBe('/goal')
+    for (const text of ['整理笔记', ' 整理笔记']) {
+      expect(chatTextFromDoc({ content: [{ type: 'paragraph', content: [command, { type: 'text', text }] }] }))
+        .toBe('/goal 整理笔记')
+    }
+  })
+
   it('空 doc / 无 content → 空串', () => {
     expect(chatTextFromDoc(null)).toBe('')
     expect(chatTextFromDoc({ type: 'doc' })).toBe('')

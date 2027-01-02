@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { PoolClient } from 'pg'
-import type { CanonicalRunContext } from '@gugu/core/agent'
-import { lockCanonicalHistoryBaseline } from '../../../src/modules/agent/chat/baseline.js'
+import type { CanonicalRunContext } from '@gugu/agent/models'
+import { lockCanonicalHistoryBaseline } from '@gugu/core/sessions/postgres-baseline'
 
 const identity = { ownerId: 'synthetic-owner', sessionId: '12', runId: 'synthetic-run' }
 const context = { identity, historyBaseline: { baselineSeq: 3, baselineHash: 'old-hash', snapshotHash: 'old-snapshot' },

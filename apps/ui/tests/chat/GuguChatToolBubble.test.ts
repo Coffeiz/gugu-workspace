@@ -3,20 +3,20 @@ import { createPinia, setActivePinia } from 'pinia'
 import { useUiStore } from '@/stores/ui'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h, nextTick, reactive, ref } from 'vue'
-import { chatToolDetailsKey } from '@/components/common/gugu-chat/messages/chatPresentationAccess'
+import { chatToolDetailsKey } from '@/components/common/chat/messages/chatPresentationAccess'
 import { readDesktopChatToolDetails } from '../../src/desktop/shell/agent-chat'
-import GuguChatAgentMessageSource from '@/components/common/gugu-chat/messages/GuguChatAgentMessageSource.vue'
-import GuguChatToolBubble from '@/components/common/gugu-chat/messages/tools/GuguChatToolBubble.vue'
-import type { ChatMessage } from '@/components/common/gugu-chat/chatTypes'
+import ChatMessageSource from '@/components/common/chat/messages/ChatMessageSource.vue'
+import ChatToolBubble from '@/components/common/chat/messages/tools/ChatToolBubble.vue'
+import type { ChatMessage } from '@/components/common/chat/chatTypes'
 import { agentApi } from '@/services/api'
 
-vi.mock('@/services/api', () => ({ agentApi: { getToolEventDetails: vi.fn() } }))
+vi.mock('@/services/api', () => ({ agentApi: { tracking: vi.fn(), getToolEventDetails: vi.fn() } }))
 vi.mock('vue-i18n', async importOriginal => ({
   ...await importOriginal<typeof import('vue-i18n')>(),
   useI18n: () => ({ t: (key: string) => key, te: (key: string) => key === 'toolNames.list_projects' }) }))
 
 const mounted: Array<{ app: ReturnType<typeof createApp>; host: HTMLElement }> = []
-function mountBubble(overrides: Partial<ChatMessage> = {}, readDetails?: typeof readDesktopChatToolDetails) {
+function mountBubble(overrides: Partial<ChatMessage> = {}, readDetails?: typeof readDesktopChatToolDetails, openExternal?: (id: number) => void) {
   const msg = reactive<ChatMessage>({ id: 1, role: 'tool', text: '', time: '', toolName: 'shell',
     toolStatus: 'success', toolDetailsAvailable: true,
     _toolDetailsSource: { kind: 'timeline', messageId: 11, index: 0 }, ...overrides })
@@ -24,9 +24,10 @@ function mountBubble(overrides: Partial<ChatMessage> = {}, readDetails?: typeof 
   const changes = vi.fn((value: boolean) => { expanded.value = value })
   const host = document.createElement('div')
   document.body.appendChild(host)
-  const app = createApp(defineComponent({ setup: () => () => h(GuguChatToolBubble, {
+  const app = createApp(defineComponent({ setup: () => () => h(ChatToolBubble, {
     msg, sessionId: 7, expanded: expanded.value, 'onUpdate:expanded': changes,
   }) }))
+  if (openExternal) app.provide('agentSessionLink', (id: number) => () => openExternal(id))
   if (readDetails) app.provide(chatToolDetailsKey, readDetails)
   app.mount(host)
   mounted.push({ app, host })
@@ -141,6 +142,19 @@ it('详情返回前保持折叠，完整输入和结果就绪后只展开一次'
   expect(bubble.host.querySelector('.tool-detail-shell')?.textContent).toContain('pwd')
 })
 
+it('展开动画中卸载会释放详情计时器', async () => {
+  vi.useFakeTimers()
+  const bubble = mountBubble({ toolInput: {}, toolResult: '缓存结果', _toolDetailsLoaded: true })
+  bubble.click()
+  await nextTick()
+  await vi.advanceTimersByTimeAsync(50)
+  expect(vi.getTimerCount()).toBeGreaterThan(0)
+  bubble.app.unmount()
+  mounted.pop()
+  bubble.host.remove()
+  expect(vi.getTimerCount()).toBe(0)
+})
+
 it('已有详情直接展开，不重复请求', async () => {
   const bubble = mountBubble({ toolInput: {}, toolResult: '缓存结果', _toolDetailsLoaded: true })
   bubble.click()
@@ -161,7 +175,7 @@ it('已展开卡片接管到历史投影时自动加载详情并避免空白', a
   })
   const host = document.createElement('div')
   document.body.appendChild(host)
-  const app = createApp(defineComponent({ setup: () => () => h(GuguChatToolBubble, {
+  const app = createApp(defineComponent({ setup: () => () => h(ChatToolBubble, {
     msg: current.value, sessionId: 7, expanded: true,
   }) }))
   app.mount(host)
@@ -244,14 +258,47 @@ it('虚拟滚动卸载后不再请求展开，也不写入旧组件的详情状�
 
 it('折叠的跨会话发送回执也能跳转到接收消息', () => {
   setActivePinia(createPinia())
-  const { host } = mountBubble({ toolName: 'session_send', sessionSendReceipt: { target_session_id: 12, message_id: 34 } })
+  const { host } = mountBubble({ toolName: 'agent_send', sessionSendReceipt: { target_session_id: 12, message_id: 34 } })
   host.querySelector<HTMLButtonElement>('.session-send-receipt')!.click()
   expect(useUiStore().pendingChatNavigation).toMatchObject({ sessionId: 12, messageId: 34 })
 })
 
+it('外部投递回执按会话编号打开智能体，不把投递编号交给内置聊天', () => {
+  setActivePinia(createPinia())
+  const open = vi.fn()
+  const { host } = mountBubble({ toolName: 'agent_send',
+    sessionSendReceipt: { target_session_id: 2147483649, message_id: 8 },
+  }, undefined, open)
+  host.querySelector<HTMLButtonElement>('.session-send-receipt')!.click()
+  expect(open).toHaveBeenCalledWith(2147483649)
+  expect(useUiStore().pendingChatNavigation).toBeNull()
+})
+
+it('新建收据即使首发待核对也可接管，并忽略其他会话的消息引用', () => {
+  setActivePinia(createPinia())
+  const { host } = mountBubble({ toolName: 'agent_create', toolResult: {
+    created: true, session_id: 12, dispatch_error: { code: 'outcome_unknown' },
+    first_dispatch: { target_session_id: 21, message_id: 34 },
+  } })
+  expect(host.textContent).toContain('chatUi.sessionFirstDispatchUnknown')
+  host.querySelector<HTMLButtonElement>('.session-send-receipt')!.click()
+  expect(useUiStore().pendingChatNavigation).toMatchObject({ sessionId: 12, messageId: null })
+})
+
+it('外部空建收据打开实际外部会话', () => {
+  setActivePinia(createPinia())
+  const open = vi.fn()
+  const { host } = mountBubble({ toolName: 'agent_create', toolResult: {
+    created: true, session_id: 2147483649,
+  } }, undefined, open)
+  host.querySelector<HTMLButtonElement>('.session-send-receipt')!.click()
+  expect(open).toHaveBeenCalledExactlyOnceWith(2147483649)
+  expect(useUiStore().pendingChatNavigation).toBeNull()
+})
+
 it('点击收到的咕咕消息来源可定位发送会话的原消息', () => {
   const host = document.createElement('div')
-  const app = createApp(GuguChatAgentMessageSource, {
+  const app = createApp(ChatMessageSource, {
     source: { from_session_id: 21, from_session_title: '合成来源', from_message_id: 43, sent_at: null },
   })
   app.use(createPinia())
@@ -261,4 +308,41 @@ it('点击收到的咕咕消息来源可定位发送会话的原消息', () => {
   expect(button.textContent).toContain('合成来源')
   button.click()
   expect(useUiStore().pendingChatNavigation).toMatchObject({ sessionId: 21, messageId: 43 })
+})
+
+it('智能体页内点击带消息编号的咕咕消息来源优先在当前页切换会话', () => {
+  setActivePinia(createPinia())
+  const open = vi.fn()
+  const host = document.createElement('div')
+  const app = createApp(ChatMessageSource, {
+    source: { from_session_id: 21, from_session_title: '合成来源', from_message_id: 43, sent_at: null },
+  })
+  app.provide('agentSessionLink', (id: number, message?: number | null) => () => open(id, message))
+  app.mount(host)
+  mounted.push({ app, host })
+  host.querySelector('button')!.click()
+  expect(open).toHaveBeenCalledExactlyOnceWith(21, 43)
+  expect(useUiStore().pendingChatNavigation).toBeNull()
+})
+
+it('切换派发后忽略迟到的状态，停止跟踪只提交当前收据一次', async () => {
+  const request = vi.mocked(agentApi.tracking)
+  const first = Promise.withResolvers<Awaited<ReturnType<typeof agentApi.tracking>>>()
+  request.mockReturnValueOnce(first.promise)
+    .mockResolvedValueOnce({tracking:true,event:'interaction'})
+    .mockResolvedValueOnce({tracking:false,event:'interaction'})
+  const receipt = {target_session_id:12,message_id:34,delivery_id:'first'}
+  const { host, msg } = mountBubble({toolName:'agent_send',sessionSendReceipt:receipt})
+  msg.sessionSendReceipt = {...receipt,delivery_id:'second'}
+  await vi.waitFor(() => expect(host.textContent).toContain('chatUi.tracking.stop'))
+  first.resolve({tracking:false,event:'completed'})
+  await first.promise
+  await nextTick()
+  expect(host.textContent).toContain('chatUi.tracking.interaction')
+  const stop = Array.from(host.querySelectorAll('button')).find(b => b.textContent.includes('chatUi.tracking.stop'))!
+  stop.click()
+  stop.click()
+  await vi.waitFor(() => expect(host.textContent).not.toContain('chatUi.tracking.stop'))
+  expect(request).toHaveBeenLastCalledWith(7,{action:'stop',delivery_id:'second'})
+  expect(request).toHaveBeenCalledTimes(3)
 })

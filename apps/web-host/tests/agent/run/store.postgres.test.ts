@@ -1,10 +1,15 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { Kysely, PostgresDialect } from 'kysely'
+import { Kysely, PostgresDialect, sql } from 'kysely'
 import { Pool } from 'pg'
 import test from 'node:test'
-import { createAgentInbox, createSubagentDeliveryStore, RunStoreRejected } from '@gugu/core/agent'
-import type { Lease, RunCheckpoint, RunEvent, RunIdentity } from '@gugu/core/agent'
+import { agentPeerWaits } from '../../../../../packages/database/src/migrations/0101_agent_peer_waits.js'
+import { subagentBackgroundWaits } from '../../../../../packages/database/src/migrations/0061_subagent_background_waits.js'
+import { registerBackgroundWait, flushBackgroundWaits } from '@gugu/agent-store/subagent/ports'
+import { createAgentInbox } from '@gugu/agent-store/subagent/inbox'
+import { createSubagentDeliveryStore } from '@gugu/agent-store/subagent/registration'
+import { RunStoreRejected } from '@gugu/agent/models'
+import type { Lease, RunCheckpoint, RunEvent, RunIdentity } from '@gugu/agent/models'
 import type { Database } from '@gugu/core/data'
 import { imGatewaySql } from '@gugu/database/postgres/migrations/0013_im_gateway'
 import { subagentDeliverySchema } from '../../../../../packages/database/src/shared/subagent-deliveries.js'
@@ -12,12 +17,17 @@ import { subagentConversations } from '../../../../../packages/database/src/post
 import { subagentContinuations } from '../../../../../packages/database/src/postgres/test-fixtures/0034_subagent_continuations.js'
 import { subagentExecutions } from '../../../../../packages/database/src/postgres/test-fixtures/0035_subagent_executions.js'
 import { subagentSessions } from '../../../../../packages/database/src/postgres/test-fixtures/0029_subagent_sessions.js'
+import { subagentWaitSchema } from '../../../../../packages/database/src/shared/subagent-waits.js'
 import { agentInboxSchema } from '../../../../../packages/database/src/shared/agent-inbox.js'
 import { subagentLaunches } from '../../../../../packages/database/src/postgres/test-fixtures/0030_subagent_launches.js'
-import { createPostgresAgentRunLeasePort } from '../../../src/modules/agent/run/lease.js'
-import { createPostgresAgentRunStore } from '../../../src/modules/agent/run/store.js'
+import { createPostgresAgentRunLeasePort } from '@gugu/agent-store/run/postgres/lease'
+import { createPostgresAgentRunStore } from '@gugu/agent-host/postgres/store'
 import { checkpointContextSql } from '../../helpers/checkpoint-schema.js'
-import { createAgentRunCodec } from '@gugu/core/agent/run/codec'
+import { compileLogicalMigrations } from '../../../../../packages/database/src/migrations/plan.js'
+import { agentActivity } from '../../../../../packages/database/src/migrations/0100_agent_activity.js'
+import { agentRunRounds } from '../../../../../packages/database/src/migrations/0103_agent_run_rounds.js'
+import { inboxDeliveries } from '../../../../../packages/database/src/migrations/0105_agent_inbox_deliveries.js'
+import { createAgentRunCodec } from '@gugu/agent/harness/persistence/codec'
 import { definePostgresLogicalMigrations, runPostgresMigrations } from '../../../../../packages/database/src/postgres/migrate.js'
 import { backgroundShell } from '../../../../../packages/database/src/migrations/0085_background_shell.js'
 import { backgroundSlots } from '../../../../../packages/database/src/migrations/0086_background_slots.js'
@@ -196,6 +206,8 @@ test('隔离 PostgreSQL 的跨身份密文复制及事件篡改不能通过认�
       CREATE TABLE agent_run_leases(user_id uuid,session_id integer,run_id text,token text,fence bigint,expires_at timestamptz);
       CREATE TABLE agent_run_checkpoints(user_id uuid,session_id integer,run_id text,version bigint,sequence bigint,status text,phase text,nonce bytea,payload bytea,created_at timestamptz,updated_at timestamptz,PRIMARY KEY(user_id,session_id,run_id));
       ${checkpointContextSql};
+      CREATE TABLE agent_session_send_receipts(session_id integer,run_id text,round_id text,tool_call_id text,target_session_id integer,message_id integer,target_run_id text,dispatch text);
+      ${compileLogicalMigrations('postgres', [agentActivity, agentRunRounds, inboxDeliveries]).flatMap(m => m.statements).map(s => s.sql).join(';\n')};
       CREATE TABLE agent_run_events(user_id uuid,session_id integer,run_id text,event_id text,sequence bigint,nonce bytea,payload bytea,created_at timestamptz,acknowledged_at timestamptz,PRIMARY KEY(user_id,session_id,run_id,event_id))`)
     const otherOwner = randomUUID(), other = { ownerId: otherOwner, sessionId: '92', runId: 'other-run' }
     await pool.query("INSERT INTO agent_sessions VALUES (91,$1),(92,$2)", [ownerId, otherOwner])
@@ -436,6 +448,10 @@ test('PostgreSQL RunStore integration persists owner-scoped encrypted checkpoint
       PRIMARY KEY (user_id, session_id, run_id)
     )`)
     await pool.query(checkpointContextSql)
+    await pool.query('CREATE TABLE agent_session_send_receipts(session_id integer,run_id text,round_id text,tool_call_id text,target_session_id integer,message_id integer,target_run_id text,dispatch text)')
+    for (const step of compileLogicalMigrations('postgres', [agentActivity, agentRunRounds, inboxDeliveries]).flatMap(m => m.statements)) {
+      await pool.query(step.sql)
+    }
     await pool.query(`CREATE TABLE agent_run_events (
       user_id uuid NOT NULL, session_id integer NOT NULL, run_id varchar(128) NOT NULL,
       event_id varchar(128) NOT NULL, sequence bigint NOT NULL, nonce bytea NOT NULL,
@@ -474,7 +490,7 @@ test('PostgreSQL RunStore integration persists owner-scoped encrypted checkpoint
     await store.create(checkpoint(0, 1, { privateContext: 'private-run-text' }), lease, [event(1)])
     assert.equal((await store.read(identity))?.context && (await store.read(identity))?.version, 0)
     assert.deepEqual((await store.pendingEvents(identity)).map((item) => item.id), ['event-1'])
-    await pool.query('CREATE TABLE agent_messages (id integer PRIMARY KEY)')
+    await pool.query('CREATE TABLE agent_messages (id integer PRIMARY KEY, session_id integer, run_id text, role text, content_json jsonb)')
     await pool.query(imGatewaySql.conversation)
     await pool.query(subagentDeliverySchema('bytea'))
     assert.equal(await subagentSessions.apply(pool), 'applied')
@@ -493,15 +509,19 @@ test('PostgreSQL RunStore integration persists owner-scoped encrypted checkpoint
     ])
     assert.equal((await pool.query('SELECT child_run_id FROM agent_subagent_execution_sessions')).rowCount, 0)
     await pool.query(agentInboxSchema('bytea'))
+    await pool.query(subagentWaitSchema)
+    await pool.query('ALTER TABLE agent_subagent_waits ADD COLUMN deadline_ms bigint')
     const db = new Kysely<Database>({ dialect: new PostgresDialect({ pool }) })
-    for (const migration of [backgroundShell, backgroundSlots, shellBackgroundWaits])
+    for (const migration of [backgroundShell, backgroundSlots, shellBackgroundWaits, agentPeerWaits, subagentBackgroundWaits])
       for (const statement of migration.build(db)) await statement.execute()
     const deliveries = createSubagentDeliveryStore(db, 'synthetic-secret-key', undefined, 'postgres')
     const launch = { input: { task: '合成输入' }, modelIdentity: '合成模型' }
     const admit = () => deliveries.admit(identity, '合成委派', '合成输入', launch)
     const [child, replay] = await Promise.all([admit(), admit()])
     assert.equal(child.runId, replay.runId)
-    assert.deepEqual(await deliveries.readLaunch(identity, child.runId), { ...launch, childId: child.childId })
+    const savedLaunch = await deliveries.readLaunch(identity, child.runId)
+    assert.ok(savedLaunch && typeof savedLaunch.createdAt === 'string' && !Number.isNaN(Date.parse(savedLaunch.createdAt)))
+    assert.deepEqual({ ...savedLaunch, createdAt: undefined }, { ...launch, childId: child.childId, createdAt: undefined })
     assert.equal(await deliveries.readLaunch({ ...identity, ownerId: secondOwner }, child.runId), null)
     assert.equal(Number(child.created) + Number(replay.created), 1)
     const childIdentity = await deliveries.childIdentity(identity, child.runId)
@@ -529,6 +549,26 @@ test('PostgreSQL RunStore integration persists owner-scoped encrypted checkpoint
     assert.deepEqual(await store.readSubagentFinals?.(identity), [
       { childId: child.childId, deliveryRunId: child.runId, status: 'completed', finalMessage: '合成结果' },
     ])
+    await db.transaction().execute(async tx => {
+      await deliveries.setChildWait(tx, identity, child.childId, 1000)
+      await deliveries.setChildWait(tx, identity, child.childId, 5000)
+      const wait = await sql<{ deadline_ms: string }>`SELECT deadline_ms FROM agent_subagent_waits
+        WHERE parent_run_id=${identity.runId}`.execute(tx)
+      assert.equal(Number(wait.rows[0]?.deadline_ms), 5000)
+      await deliveries.setChildWait(tx, identity, null, null)
+    })
+    // 模拟消费批次含无效消息，检查等待、交付和收件箱能否随检查点一同回滚。
+    await assert.rejects(store.commit({
+      identity, expectedVersion: 0, lease, checkpoint: { ...checkpoint(1, 2, null), subagentWaitDeadline: 5000 },
+      events: [event(2)], history: null, interactionReceipt: null,
+      agentInboxWaiting: true, subagentWaitChildId: child.childId,
+      subagentFinalIds: [child.childId], inboxMessageIds: [message.messageId, 'missing'],
+    }), (error: unknown) => error instanceof RunStoreRejected && error.code === 'conflict')
+    assert.equal((await store.read(identity))?.version, 0)
+    assert.equal((await deliveries.read(identity, child.childId))?.consumed, false)
+    assert.equal((await store.readAgentInbox?.(identity))?.length, 1)
+    assert.equal((await pool.query('SELECT 1 FROM agent_inbox_waits WHERE run_id=$1', [identity.runId])).rowCount, 0)
+    assert.equal((await pool.query('SELECT 1 FROM agent_subagent_waits WHERE parent_run_id=$1', [identity.runId])).rowCount, 0)
     // 租约释放按 session → lease 加锁；并发终态提交不得先持有 lease 等待 session。
     const competing = await pool.connect()
     await competing.query('BEGIN')
@@ -562,6 +602,21 @@ test('PostgreSQL RunStore integration persists owner-scoped encrypted checkpoint
     await assert.rejects(store.read({ ...identity, ownerId: secondOwner }), /无法安全处理/)
     await store.acknowledgeEvents(identity, ['event-1'])
     assert.deepEqual((await store.pendingEvents(identity)).map((item) => item.id), ['event-2'])
+    // 批量等待不重复消费已交付的结果，领取和收件箱写入同时回滚。
+    await db.transaction().execute(tx => registerBackgroundWait(tx, identity, {
+      toolCallId: '批量等待', waitId: randomUUID(), deadlineMs: Date.now() + 60000,
+      mode: 'all', onInteraction: 'return', targets: [{ target: 'child:' + child.childId, run_id: child.runId }],
+    }))
+    const flush = (abort = false) => flushBackgroundWaits(db, null, Date.now(), async (tx, wake) => {
+      assert.ok('peer' in wake && wake.peer.state === 'ready')
+      await inbox.enqueueBackgroundWait(tx, wake)
+      if (abort) throw new Error('合成回滚')
+    })
+    await assert.rejects(flush(true), /合成回滚/)
+    assert.deepEqual(await inbox.pending(identity), [])
+    assert.deepEqual((await Promise.all([flush(), flush()])).sort(), [0, 1])
+    assert.equal((await inbox.pending(identity)).length, 1)
+    assert.deepEqual(await store.readSubagentFinals?.(identity), [])
   } finally {
     await pool.end()
     await admin.query(`DROP SCHEMA "${schema}" CASCADE`)

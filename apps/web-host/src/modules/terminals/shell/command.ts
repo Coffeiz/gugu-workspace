@@ -9,7 +9,7 @@ import { randomBytes } from 'node:crypto'
 import type { Kysely } from 'kysely'
 import { createTerminalEventAppender } from '@gugu/core/terminals/append'
 import type { RedisEventPublisher } from '../../../adapters/cache/redis-events.js'
-import { evaluateSandboxShell, type ShellPolicyFacts } from '@gugu/core/agent'
+import { evaluateSandboxShell, type ShellPolicyFacts } from '@gugu/agent/security/shell-policy'
 
 const body = z.object({
   command: z.string().min(1).max(12000), cwd: z.string().max(1000).default('.'),

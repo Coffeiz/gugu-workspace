@@ -263,11 +263,11 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .office-viewer-root { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; }
-.office-container { flex: 1; min-height: 0; overflow: auto; padding: 12px; background: var(--surface-card-solid, var(--bg-primary)); }
+.office-container { flex: 1; min-height: 0; overflow: auto; padding: var(--space-md); background: var(--surface-card-solid, var(--bg-primary)); }
 .pptx-render-surface { width: 96%; min-height: 100%; margin-inline: auto; box-sizing: border-box; }
 .office-viewer-root.pptx-zooming .pptx-render-surface { visibility: hidden; }
 .office-container :deep([data-slide-index] > div) { background: transparent !important; margin-inline: auto; }
 .office-container :deep([data-slide-index]), .office-container :deep([data-slide-index] svg), .office-container :deep([data-slide-index] img) { user-select: none; }
 .office-container :deep([data-slide-index] svg), .office-container :deep([data-slide-index] img) { -webkit-user-drag: none; }
-.office-notice { padding: 11px 14px; border-top: 1px solid var(--panel-glass-border); color: var(--content-secondary); font-size: 12px; }
+.office-notice { padding: 11px 14px; border-top: 1px solid var(--panel-glass-border); color: var(--content-secondary); font-size: var(--font-size-sm); }
 </style>

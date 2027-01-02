@@ -10,6 +10,9 @@ const events = new Map(Object.entries({
   'host.shutdown_phase_slow': '关闭耗时较长',
   'host.shutdown_phase_failed': '关闭失败',
   'host.database_unavailable': '数据库不可用',
+  'external.creation_failed': '外部智能体会话创建或首次启动失败',
+  'external.probe_failed': '外部智能体连接探测失败',
+  'external.recovery_failed': '外部智能体后台投递恢复失败',
   'host.rag_unavailable': '知识检索不可用',
   'host.trash_purge_unavailable': '回收站清理不可用',
   'host.search_usage_unavailable': '搜索用量统计不可用',
@@ -60,6 +63,7 @@ const shutdownPhases = new Map(Object.entries({
   agent_runs: '运行中的任务',
   mcp: 'MCP 连接',
   embedding_rebuild: '向量重建',
+  model_transports: '模型服务连接',
   embedding_transport: '向量服务连接',
   loopscope: 'LoopScope',
   loopscope_transport: 'LoopScope 连接',
@@ -82,12 +86,35 @@ const iLinkOperations = new Map(Object.entries({
 }))
 
 const conditions = new Map(Object.entries({
+  qq_text_aborted: 'QQ 文字发送被中断', qq_text_auth: 'QQ 文字发送鉴权失败',
+  qq_text_request: 'QQ 文字请求未取得成功回执', qq_text_local: 'QQ 文字发送本地异常',
+  im_final_recovery_unknown: '恢复时发现最终回复已登记，未重复发送',
+  im_final_send_unknown: '最终回复的发送结果未确认',
+  im_final_rejected: '最终回复未发送或被拒绝',
+  im_final_shutdown_timeout: '退出等待最终回复回执超时',
   im_provider_failed: 'IM 模型调用失败', im_run_failed: 'IM 任务执行失败', dispatch_unavailable: '消息调度不可用',
   im_model_unavailable: '即时通讯缺少默认模型，消息等待处理',
   'wechat-typing-ticket-unavailable': '微信输入状态不可用，继续处理消息',
   migration_incompatible: '数据库迁移版本不兼容', migration_pending: '数据库迁移尚未执行',
   migration_unavailable: '无法检查数据库迁移状态', platform_unsupported: '当前平台不支持',
 }))
+
+const externalDrivers = new Map([
+  ['codex', 'Codex'], ['antigravity', 'Antigravity'], ['dsh', 'DSH'], ['workbuddy', 'WorkBuddy'],
+])
+const externalStages = new Map([
+  ['binding', '核对客户端和工作区'], ['model_catalog', '查询模型目录'], ['approval', '复核创建批准'],
+  ['workspace','核对工作区'], ['client_connect','连接客户端'], ['model_selection','核对模型和档位'],
+  ['native_create','创建原生会话'], ['local_save','保存本地会话'], ['first_dispatch','首发任务'],
+  ['discovery', '查找客户端'], ['version', '读取客户端版本'], ['startup', '启动客户端'],
+  ['handshake', '协议握手'], ['login', '验证登录'],
+])
+const externalReasons = new Map([
+  ['changed','批准内容已变化'], ['denied','未批准'], ['empty_catalog','模型目录为空'], ['unavailable','目标不可用'],
+  ['failed', '操作失败'], ['incompatible', '版本或协议不兼容'],
+  ['authorization_required', '授权未完成'], ['timeout', '请求超时'],
+  ['rejected', '客户端拒绝请求'], ['process_exited', '客户端进程退出'],
+])
 
 export function eventMessage(record: Record<string, unknown>) {
   if (typeof record?.event !== 'string') return
@@ -99,7 +126,11 @@ export function eventMessage(record: Record<string, unknown>) {
       : events.get(record?.event)
   if (!label) return undefined
   const phase = record.event.startsWith('host.shutdown_phase_') && shutdownPhases.get(text(attributes.phase))
+  const external = record.event === 'external.probe_failed' || record.event === 'external.creation_failed'
   const details = [
+    external ? externalDrivers.get(text(attributes.driver)) : undefined,
+    external ? externalStages.get(text(attributes.stage)) : undefined,
+    external ? externalReasons.get(text(attributes.reason)) : undefined,
     phase || undefined,
     ['SIGINT', 'SIGTERM'].includes(text(attributes.signal)) ? attributes.signal : undefined,
     Number.isSafeInteger(attributes.elapsedMs) ? `耗时 ${attributes.elapsedMs} 毫秒` : undefined,
@@ -112,6 +143,7 @@ export function eventMessage(record: Record<string, unknown>) {
     attributes.upstreamOutcome === 'rejected' ? '上游拒绝' : attributes.upstreamOutcome === 'unknown' ? '上游结果未知' : undefined,
     typeof attributes.httpStatus === 'number' && Number.isInteger(attributes.httpStatus) && attributes.httpStatus >= 100 && attributes.httpStatus <= 599
       ? `HTTP ${attributes.httpStatus}` : undefined,
+    Number.isSafeInteger(attributes.upstreamCode) ? `平台返回码 ${attributes.upstreamCode}` : undefined,
     typeof attributes.upstreamRet === 'number' && Number.isSafeInteger(attributes.upstreamRet) && attributes.upstreamRet !== 0 && attributes.upstreamRet >= -999999 && attributes.upstreamRet <= 999999
       ? `平台返回码 ${attributes.upstreamRet}` : undefined,
   ].filter(Boolean)

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useWindowTitle } from '@desktop/useWindowTitle'
+import { accountBoundaryEpoch } from '@/utils/accountBoundary'
 import DesktopWindowsChrome from './components/DesktopWindowsChrome.vue'
 import PageLoadingState from '@/components/common/feedback/PageLoadingState.vue'
 useWindowTitle('Workbench')
@@ -35,6 +36,7 @@ import { usePreferencesStore } from '@/stores/preferences'
 import { errorMessage, showAppError } from '@/composables/core/useAppToast'
 import ProjectsPage from '../projects/index.vue'
 import ContactsPage from '@/views/Contacts/index.vue'
+import type { NativeDriver } from '../external-agents/types'
 import DesktopPersonalSettings from '../account/DesktopPersonalSettings.vue'
 import WorkspaceRouteSkeleton from '@/components/common/feedback/skeleton/WorkspaceRouteSkeleton.vue'
 import { useRouteSkeleton } from '@/composables/core/useRouteSkeleton'
@@ -56,9 +58,11 @@ import DesktopSchedules from '@/views/Schedules/index.vue'
 import DesktopSkills from '@/views/Skills/index.vue'
 import DesktopMcp from '@/views/Mcp/index.vue'
 import DesktopResources from '../resources/index.vue'
+import DesktopExternalAgents from '../external-agents/AgentsPage.vue'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
 import AppToast from '@/components/common/feedback/AppToast.vue'
 import ConfirmDialog from '@/components/common/overlays/ConfirmDialog.vue'
+import GlobalPreviewLightbox from '@/components/common/viewers/GlobalPreviewLightbox.vue'
 import { useProjectStore } from '@/stores/projects'
 import { useUiStore } from '@/stores/ui'
 import { runtime } from '@/interaction/runtime'
@@ -100,8 +104,10 @@ provideRuntime(runtime)
 
 const personalSettingsOpen = ref(false)
 const personalSettingsMounted = ref(false)
-const personalSettingsTab = ref<'info' | 'prefs'>('info')
-function openPersonalSettings(tab: 'info' | 'prefs' = 'info') {
+const settingsDriver = ref<NativeDriver>()
+const personalSettingsTab = ref<'info' | 'prefs' | 'agents'>('info')
+function openPersonalSettings(tab: 'info' | 'prefs' | 'agents' = 'info', driver?: NativeDriver) {
+  settingsDriver.value = driver
   personalSettingsTab.value = tab
   personalSettingsMounted.value = true
   personalSettingsOpen.value = true
@@ -215,6 +221,16 @@ async function navigateTo(section: string, query?: { object_id: string }) {
 }
 
 const globalSearch = ref<InstanceType<typeof GlobalSearch> | null>(null)
+const agentSessionTarget = computed(() => {
+  const value = route.query.session
+  if (route.name !== 'agents' || typeof value !== 'string') return
+  const id = Number(value)
+  return Number.isSafeInteger(id) && id > 2147483647 ? id : undefined
+})
+function consumeAgentSessionTarget(id: number) {
+  if (agentSessionTarget.value === id) void router.replace({ query: { ...route.query, session: undefined } })
+}
+
 const routedPage = ref<{ openNewDraft?: () => Promise<void> } | null>(null)
 let menuNavigationRequested = false
 
@@ -411,7 +427,7 @@ onMounted(() => perform(async () => {
       />
       <GlobalSearch ref="globalSearch" desktop class="topbar-search" />
     </header>
-    <main id="desktop-home" ref="contentArea" class="desktop-workbench" :class="{ 'is-canvas-workspace': visibleSection === 'canvases', 'is-mail-workspace': visibleSection === 'mail' }">
+    <main id="desktop-home" ref="contentArea" class="desktop-workbench" :class="{ 'is-canvas-workspace': visibleSection === 'canvases', 'is-mail-workspace': visibleSection === 'mail', 'is-agents-workspace': visibleSection === 'agents' }">
     <p v-if="error" class="desktop-error" role="alert">{{ error }}</p>
     <ActionButton v-if="pendingOperation" fit variant="secondary"
       :disabled="busy" @click="perform(recoverPendingOperation)">{{ $t('pageUi.checkPending') }}</ActionButton>
@@ -452,18 +468,21 @@ onMounted(() => perform(async () => {
       <DesktopResources v-if="activeSection === 'terminals'" />
     </KeepAlive>
     <DesktopFiles v-if="activeSection === 'files'" />
+    <KeepAlive :key="accountBoundaryEpoch">
+      <DesktopExternalAgents v-if="activeSection === 'agents'" :target-session="agentSessionTarget" @settings="openPersonalSettings('agents', $event)" @navigated="consumeAgentSessionTarget" />
+    </KeepAlive>
     <ComingSoon v-if="['customers','team'].includes(activeSection)" :section="activeSection" />
     </div>
     </main>
     <DesktopPersonalSettings v-if="personalSettingsMounted" :show="personalSettingsOpen"
-      :initial-nav="personalSettingsTab" @close="personalSettingsOpen = false" :refresh-imported-data="() => perform(refresh)" />
+      :initial-driver="settingsDriver" :initial-nav="personalSettingsTab" @close="personalSettingsOpen = false" :refresh-imported-data="() => perform(refresh)" />
     <NewProjectModal :show="uiStore.openNewProject" :init-status="uiStore.newProjectInitStatus" @close="uiStore.openNewProject = false; uiStore.newProjectInitStatus = null" @create-error="recordPendingOperation" />
     <ProjectModal v-if="!projectWindowBridge" :project="projectStore.modalProject" @close="projectStore.closeModal()" />
     <FilePreviewModal :show="!!previewStore.singleFile" :file="previewStore.singleFile" @close="previewStore.close" />
     <Teleport to="body">
       <FloatPreviewWindow v-for="win in previewStore.windows" :key="win.id" :win="win" />
     </Teleport>
-    <DesktopGuguChat />
+    <DesktopGuguChat :hide-inline-fab="activeSection === 'agents'" />
     <OnboardingModal :show="shouldShowOnboarding" desktop fixed-system-theme
       :write-appearance="patch => desktopData.updateAppearance(patch).catch(error => showAppError(errorMessage(error)))"
       @close="closeOnboarding">
@@ -471,6 +490,7 @@ onMounted(() => perform(async () => {
       <template #im><OnboardingImSetup :desktop-im-adapter="desktopImSettingsAdapter" :connect-telegram="connectOnboardingTelegram" /></template>
     </OnboardingModal>
     <ConfirmDialog teleport-to="body" />
+    <GlobalPreviewLightbox />
     <AppToast />
   </div>
 </template>
@@ -513,6 +533,7 @@ onMounted(() => perform(async () => {
 .topbar-search :deep(.search-input) { height: 36px; min-height: 36px; }
 
 .desktop-workbench {
+  --page-panel-gap: var(--space-sm);
   /* 工作区外框按与窗口边缘的距离收小圆角。 */
   --desktop-l2-corner: max(0px, calc(var(--desktop-shell-corner, var(--radius-md)) - var(--desktop-workspace-edge)));
   /* L2 的底色和边界独立于 Mono 材质和品牌配色，保留系统底层透出的空间。 */
@@ -530,10 +551,10 @@ onMounted(() => perform(async () => {
   border-radius: var(--radius-md);
   border-bottom-right-radius: var(--desktop-l2-corner);
   background: rgb(from var(--desktop-workspace-surface) r g b / 75%);
-  box-shadow: 0 12px 34px rgb(0 0 0 / 8%);
+  box-shadow: 0 12px 34px light-dark(rgb(0 0 0 / 8%), rgb(0 0 0 / 24%));
   scroll-behavior: smooth;
 }
-.desktop-workbench:has(.desktop-calendar-page), .desktop-workbench.is-mail-workspace { display: flex; flex-direction: column; }
+.desktop-workbench:has(.desktop-calendar-page), .desktop-workbench.is-mail-workspace, .desktop-workbench.is-agents-workspace { display: flex; flex-direction: column; }
 .desktop-workbench.is-mail-workspace :deep(.mail-page) { flex: 1 1 0; }
 .desktop-workbench:has(.desktop-mind-page) { display: flex; overflow: hidden; }
 .desktop-workbench.is-canvas-workspace { --desktop-workspace-inset: 0px; }
@@ -559,7 +580,7 @@ onMounted(() => perform(async () => {
 }
 .desktop-mind-page { position: relative; display: flex; flex: 1; min-width: 0; min-height: 0; overflow: hidden; box-sizing: border-box; }
 .desktop-mind-page :deep(.ntp-layout) { box-sizing: border-box; width: 100%; padding: 0; }
-.desktop-calendar-page { position: relative; display: flex; flex: 1; flex-direction: column; gap: var(--space-md); min-width: 0; min-height: 0; }
+.desktop-calendar-page { position: relative; display: flex; flex: 1; flex-direction: column; gap: var(--page-panel-gap); min-width: 0; min-height: 0; }
 .desktop-error { padding: var(--space-md) var(--space-lg); background: var(--control-bg); border: 1px solid var(--status-danger); border-radius: 8px; }
 @media (max-width: 760px) {
   .desktop-shell { grid-template-columns: 64px minmax(0,1fr); }

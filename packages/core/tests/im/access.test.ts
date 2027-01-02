@@ -1,9 +1,9 @@
-import { imLocalReadPermission } from '../../src/agent/scenes/im/owner/tools.js'
-import { sceneAllowsTool } from '../../src/agent/scenes/index.js'
+import { imLocalReadPermission } from '@gugu/agent/scenes/im/owner/tools'
+import { sceneAllowsTool } from '@gugu/agent/scenes/policy'
 import assert from 'node:assert/strict'
 import { test } from 'vitest'
 import { classifyImGroupInbound, defaultImTools, imActorInputFromPayload, imDisplayPolicy, resolveImAccess, resolveImActor } from '../../src/im/access.js'
-import { desktopImGroupToolAllowed, imCanUseGroupOwnerMemory, imCanUseTool, imContextPolicy, imVisibleToolNames } from '../../src/agent/scenes/im/index.js'
+import { desktopImGroupToolAllowed, imCanUseGroupOwnerMemory, imCanUseTool, imContextPolicy, imVisibleToolNames } from '@gugu/agent/scenes/im/index'
 import { userBotGroupFileToolsAllowed, userBotGroupToolFlags } from '../../src/im/user-bots.js'
 import type { ImActorInput, ImBotAccess, ImPlatform } from '../../src/im/access.js'
 
@@ -67,15 +67,15 @@ test('平台身份与Bot所有者、平台和内部ID共同验证，显示身份
 test('群权限保留搜图和发送文件，过滤已退役的文件读取权限', () => {
   const scope = { ...input, platformUserId: 'sender-member' }
   assert.deepEqual(resolveImAccess(scope, {
-    ...bot, groupAllowedTools: ['similar_image_search', 'read_file', 'send_item'],
-  }).allowedToolNames, ['similar_image_search', 'send_item'])
+    ...bot, groupAllowedTools: ['image_search', 'read_file', 'send_item'],
+  }).allowedToolNames, ['image_search', 'send_item'])
   assert.deepEqual(resolveImAccess(scope, {
-    ...bot, groupAllowedTools: ['similar_image_search'],
-  }).allowedToolNames, ['similar_image_search'])
+    ...bot, groupAllowedTools: ['image_search'],
+  }).allowedToolNames, ['image_search'])
 })
 
 test('共享群工具规则保留搜索到HTTP读取的权限映射，但不开放附件准入', () => {
-  const allTools = ['web_search', 'http_get', 'similar_image_search', 'send_item', 'group_context_search']
+  const allTools = ['web_search', 'http_get', 'image_search', 'send_item', 'group_context_search']
   assert.deepEqual(userBotGroupToolFlags(allTools), {
     groupWebToolsEnabled: true, groupProviderSearchEnabled: true, groupHistorySearchEnabled: true,
   })
@@ -219,16 +219,23 @@ test('快照冻结后后续白名单修改不改变本轮权限，下一次解�
   assert.equal(imCanUseTool(revoked, 'web_search'), false)
 })
 
-test('子 Agent 工具只对主人的 IM 私聊开放，即使群聊显式授权也不可用', () => {
-  const delegation = ['agent_message', 'agent_wait', 'agent_inbox', 'agent_cancel', 'agent_inspect']
+test('子 Agent 工具向已验证主人开放（私聊与群聊），普通成员即使显式授权也不可用', () => {
+  const delegation = ['agent_message', 'agent_wait', 'agent_cancel', 'agent_inspect', 'agent_list', 'agent_create',
+    'agent_read', 'agent_send', 'agent_set', 'agent_respond', 'session_search', 'agent_list', 'agent_read', 'agent_send', 'agent_set', 'session_interact']
   const privateInput = { ...input, chatType: 'c2c' as const, chatId: null }
   const ownerPrivate = resolveImActor(privateInput, resolve)
   const memberPrivate = resolveImActor({ ...privateInput, platformUserId: 'sender-member' }, () => ({
     role: 'member', allowedToolNames: delegation,
   }))
+  const memberGroup = resolveImActor({ ...input, platformUserId: 'sender-member' }, () => ({
+    role: 'member', allowedToolNames: delegation,
+  }))
   const ownerGroup = resolveImActor(input, resolve)
+  assert.equal(imCanUseTool(ownerGroup, 'session_search'), true)
+  assert.equal(imCanUseTool(ownerPrivate, 'session_search'), true)
   assert.deepEqual(imVisibleToolNames(ownerPrivate, delegation), delegation)
-  for (const actor of [memberPrivate, ownerGroup]) {
+  assert.deepEqual(imVisibleToolNames(ownerGroup, delegation), delegation)
+  for (const actor of [memberPrivate, memberGroup, { ...ownerGroup, verifiedOwner: false, allowedToolNames: delegation }]) {
     for (const tool of delegation) assert.equal(imCanUseTool(actor, tool), false)
   }
 })

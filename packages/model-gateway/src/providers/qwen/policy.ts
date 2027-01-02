@@ -21,6 +21,12 @@ export const qwenPolicy = createPolicy('qwen', {
   supportedApiFormats: config => qwenAnthropicModels.some(prefix => shared.model(config) === prefix || shared.model(config).startsWith(prefix + '-')) ? ['openai', 'responses', 'anthropic'] : ['openai', 'responses'],
   protocol: config => shared.protocol(config),
   baseUrl: config => shared.baseUrl(config, shared.protocol(config) === 'anthropic' ? 'https://{WorkspaceId}.cn-beijing.maas.aliyuncs.com/apps/anthropic' : 'https://dashscope.aliyuncs.com/compatible-mode/v1'),
+  allowCustomBaseUrl: () => true,
+  endpointPresets: () => [
+    { id: 'dashscope-cn', label: '百炼国内（DashScope）', url: 'https://dashscope.aliyuncs.com/compatible-mode/v1', protocols: ['openai', 'responses'] },
+    { id: 'dashscope-intl', label: '百炼国际（DashScope）', url: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1', protocols: ['openai', 'responses'] },
+    { id: 'bailian-anthropic', label: '百炼 Workspace（Anthropic）', url: 'https://{WorkspaceId}.cn-beijing.maas.aliyuncs.com/apps/anthropic', protocols: ['anthropic'] },
+  ],
   responsesStore: config => shared.protocol(config) === 'responses' ? false : undefined,
   explicitCache: () => true, singleHistoryCacheAnchor: () => true,
   reasoningCapabilities: qwenReasoning,

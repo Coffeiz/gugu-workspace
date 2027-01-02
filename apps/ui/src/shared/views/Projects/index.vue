@@ -194,7 +194,7 @@ function openNewWithStatus(status) {
   isolation: isolate;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-md);
+  gap: var(--page-panel-gap);
   height: 100%;
   align-items: stretch;
 }

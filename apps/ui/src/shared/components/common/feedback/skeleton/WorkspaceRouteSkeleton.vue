@@ -49,7 +49,7 @@ const { t } = useI18n()
 <style scoped>
 .workspace-route-skeleton { position: relative; height: 100%; }
 .route-loading-state { position: absolute; inset: 0; z-index: 9; }
-.calendar-route, .panel-route { display: flex; flex-direction: column; gap: var(--space-md); height: 100%; }
+.calendar-route, .panel-route { display: flex; flex-direction: column; gap: var(--page-panel-gap); height: 100%; }
 .route-toolbar {
   gap: var(--space-xs);
   box-sizing: border-box;
@@ -63,16 +63,16 @@ const { t } = useI18n()
   min-height: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 260px;
-  gap: var(--space-md);
+  gap: var(--page-panel-gap);
 }
 .route-panel { flex: 1; min-width: 0; min-height: 0; display: grid; align-content: start; gap: var(--space-lg); padding: var(--page-content-inset); overflow: hidden; }
-.projects-route { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-md); height: 100%; }
+.projects-route { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--page-panel-gap); height: 100%; }
 .notes-route {
   box-sizing: border-box;
   display: grid;
   grid-template-columns: 316px minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
-  gap: var(--space-md);
+  gap: var(--page-panel-gap);
   height: 100%;
   padding: 0 var(--space-xl) var(--space-xl);
 }
@@ -92,14 +92,14 @@ const { t } = useI18n()
   bottom: var(--floating-edge);
   transform: translateX(-50%);
   /* 五个方形按钮、缩放值、两个分隔线和间距。 */
-  width: calc(5 * var(--toolbar-compact-control-height) + 45px + 2px + 11 * var(--space-xs) + 2 * var(--toolbar-inset) + 2px);
+  width: calc(5 * var(--control-height-md) + 45px + 2px + 11 * var(--space-xs) + (var(--canvas-toolbar-height) - var(--control-height-md)));
 }
 .canvas-route-drawer {
   right: var(--floating-edge);
   top: 50%;
   transform: translateY(-50%);
   width: var(--canvas-toolbar-height);
-  height: calc(var(--canvas-toolbar-height) * 2);
+  height: calc(2 * var(--control-height-md) + var(--space-xs) + (var(--canvas-toolbar-height) - var(--control-height-md)));
   flex-direction: column;
 }
 .card-route { height: 100%; }

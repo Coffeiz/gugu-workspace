@@ -9,7 +9,8 @@ import { desktopSearchAccess } from './search/access'
 import { localPreferencesAccessKey } from '@/services/localPreferencesAccess'
 import { desktopPreferencesAccess } from './account/preferencesAccess'
 import { requestDesktopTerminal } from './bridge/bridge'
-import { localDirectoriesKey, localPtyAccessKey } from '@/views/Terminals/localPtyAccess'
+import { addWorkspaceDirectoryKey, localDirectoriesKey, localPtyAccessKey } from '@/views/Terminals/localPtyAccess'
+import { pickDesktopWorkspace } from './files/useDesktopWorkspaces'
 import { createDesktopPtyTransport } from './terminals/ptyTransport'
 import { mailAccessKey } from '@/api/mail'
 import { desktopMailAccess } from './mail/access'
@@ -25,11 +26,13 @@ import { calendarSyncAccessKey } from '@/services/calendarSyncAccess'
 import { mcpAccessKey } from '@/services/resourceAccess'
 import { i18n } from '@/i18n'
 import { setupInteractionRuntime } from '@/interaction/runtime/setup'
-import { initializeDesktopTheme } from '@/composables/core/useTheme'
+import { initializeDesktopTheme, initializeTheme } from '@/composables/core/useTheme'
 import { chatFabHost } from './chat-fab/bridge'
 import { installEnterDirective } from '@/directives/enter'
 
-initializeDesktopTheme()
+const designPreview = import.meta.env.DEV && /^\/design\/?$/.test(location.pathname)
+if (designPreview) initializeTheme()
+else initializeDesktopTheme()
 setupInteractionRuntime()
 const query = new URLSearchParams(location.search)
 const nativeChatPanel = chatFabHost && query.get('chatFabPanel') === '1'
@@ -38,7 +41,7 @@ const projectId = Number(query.get('projectWindow'))
 const nativeProject = projectWindowBridge && Number.isSafeInteger(projectId) && projectId > 0
 
 export async function mountDesktop() {
-  if (import.meta.env.DEV && /^\/design\/?$/.test(location.pathname)) {
+  if (designPreview) {
     const [{ default: DesignPage }, { default: ConfirmDialog }, { default: AppToast }] = await Promise.all([
       import('@/views/Design/index.vue'),
       import('@/components/common/overlays/ConfirmDialog.vue'),
@@ -46,7 +49,8 @@ export async function mountDesktop() {
     ])
     const app = createApp({ render: () => [h(DesignPage), h(ConfirmDialog, { teleportTo: 'body' }), h(AppToast)] })
     installEnterDirective(app)
-    app.use(createPinia()).use(i18n).use(ArcoVue).mount('#app')
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: DesignPage }] })
+    app.use(router).use(createPinia()).use(i18n).use(ArcoVue).mount('#app')
     installOverlayScrollbars()
     return
   }
@@ -71,6 +75,7 @@ export async function mountDesktop() {
   app.provide(localPreferencesAccessKey, desktopPreferencesAccess)
   if ('guguDesktop' in window) {
     app.provide(localPtyAccessKey, createDesktopPtyTransport)
+    app.provide(addWorkspaceDirectoryKey, pickDesktopWorkspace)
     app.provide(localDirectoriesKey, async () => {
       const { directories } = await requestDesktopTerminal({ action: 'directories' })
       if (!directories) throw new Error('终端目录不可用')
@@ -81,12 +86,14 @@ export async function mountDesktop() {
     api: desktopMcpApi, httpOnly: true, configureWithChat: false, refreshMissingStatuses: false,
   })
   installEnterDirective(app)
+  const router = createDesktopRouter()
   if (chatFabHost && !nativeChatPanel) window.addEventListener(selectionDraftEvent, event => {
+    // 在智能体页且已有打开的会话时，交由当前页面会话（外部智能体或内嵌咕咕）直接接收选区引用。
+    if (router.currentRoute.value.name === 'agents' && document.querySelector('.ea-embedded-host, .ea-detail .chat-input-box')) return
     event.stopImmediatePropagation()
     const { reference, ...selection } = (event as CustomEvent<SelectionDraft>).detail
     chatFabHost.dropReferences([reference], selection)
   }, true)
-  const router = createDesktopRouter()
   app.use(pinia).use(i18n).use(ArcoVue).use(router).mount(nativeProject ? '#project-app' : nativePreview ? '#preview-app' : '#app')
   if (nativeChatPanel) installMailLinks(to => chatFabHost.openMainReference('mail', to))
   else if (!nativePreview && !nativeProject) installMailLinks(to => openMailComposer(router, to))
@@ -100,7 +107,7 @@ function createDesktopRouter() {
       // 普通页面由桌面壳层渲染；笔记和画布在路由提交前解析异步组件。
       { path: '/', name: 'home', components: {} },
       ...(import.meta.env.DEV ? [{ path: '/dev', name: 'dev-workbench', components: {} }] : []),
-      ...['projects', 'calendar', 'schedules', 'files', 'terminals', 'skills', 'mcp', 'mail', 'contacts', 'team', 'notifications']
+      ...['projects', 'agents', 'calendar', 'schedules', 'files', 'terminals', 'skills', 'mcp', 'mail', 'contacts', 'team', 'notifications']
         .map(section => ({ path: `/${section}`, name: section, components: {} })),
       { path: '/notes', name: 'notes', component: () => import('@/views/Mind/NotesThreePaneView.vue') },
       { path: '/canvases', name: 'canvases', component: () => import('@/views/Mind/CanvasView.vue') },

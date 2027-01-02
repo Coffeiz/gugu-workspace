@@ -1,5 +1,5 @@
 import type { Pool } from 'pg'
-import { createWebAgentContextBuilder, type AgentContextBuilderPorts } from '@gugu/core/agent'
+import { createWebAgentContextBuilder, type AgentContextBuilderPorts } from '@gugu/agent/context/builder'
 import { createAgentOverviewSources } from '../../agent/context/overview.js'
 import { createAgentPreferenceContextSources } from '../../agent/context/preferences.js'
 import { createAgentImChannelLoader, type AgentImPlatform } from '../../agent/context/channels.js'

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
-import { renderMd, renderMdStream } from '@/components/common/gugu-chat/messages/markdown'
+import { renderMd, renderMdStream } from '@/components/common/chat/messages/markdown'
 import { splitYamlFrontmatter } from '@/utils/markdown'
 import { renderMarkdownMath, toggleMarkdownMathSource } from '@/utils/chart/math'
 
@@ -176,40 +176,8 @@ describe('聊天 Markdown 表格', () => {
   })
 })
 
-describe('聊天业务对象卡片', () => {
-  it('把项目、活动、画布、笔记和定时任务链接统一渲染成卡片', () => {
-    const html = renderMd([
-      '[项目](gugu://open-object/project/1)',
-      '[活动](gugu://open-object/event/2)',
-      '[画布](gugu://open-object/canvas/3)',
-      '[笔记](gugu://open-object/note/4)',
-      '[任务](gugu://open-object/scheduled-task/5)',
-    ].join('\n'))
-
-    expect((html.match(/class="chat-object-card"/g) || []).length).toBe(5)
-    expect(html).toContain('data-object-type="canvas" href="gugu://open-object/canvas/3"')
-    expect(html).not.toContain('target="_blank"')
-  })
-
-  it('不把普通 gugu 动作链接误判为业务对象卡片', () => {
-    const html = renderMd('[打开文件](gugu://open-file/9)')
-    expect(html).not.toContain('chat-object-card')
-    expect(html).toContain('gugu://open-file/9')
-  })
-})
-
-describe('聊天技能卡片', () => {
-  it('使用独立的 open-skill 协议渲染为可点击技能卡片', () => {
-    const html = renderMd('[晨间简报](gugu://open-skill/U1)')
-
-    expect(html).toContain('class="chat-object-card" data-object-type="skill"')
-    expect(html).toContain('href="gugu://open-skill/U1"')
-    expect(html).toContain('chat-object-card-kind')
-    expect(html).not.toContain('data-object-type="project"')
-  })
-
-  it('只接受格式正确的 Skill ID', () => {
-    const html = renderMd('[技能](gugu://open-skill/../../admin)')
-    expect(html).not.toContain('chat-skill-card')
-  })
+it.each(['open-object/project/1', 'open-file/9', 'open-skill/U1', 'bind-im/qq'])('聊天不再把旧协议 %s 渲染成入口', path => {
+  const html = renderMd(`[示例](gugu://${path})`)
+  expect(html).toContain('示例')
+  expect(html).not.toMatch(/href=|data-smart-|<button/)
 })

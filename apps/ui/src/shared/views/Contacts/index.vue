@@ -150,13 +150,13 @@ watch(selected, client => {
       <nav class="glass-card mail-folders" data-overlay-scrollbar-owner :aria-label="$t('pageUi.contactCategories')">
         <header class="mail-pane-toolbar contacts-toolbar">
           <h2>{{ $t('pageUi.contacts') }}</h2>
-          <ActionButton fit class="toolbar-icon-action" :aria-label="$t('pageUi.newContact')" :title="$t('pageUi.newContact')" :disabled="busy" @click="startCreate"><RiUserAddLine size="16px" aria-hidden="true" /></ActionButton>
+          <ActionButton icon-only size="sm" :aria-label="$t('pageUi.newContact')" :title="$t('pageUi.newContact')" :disabled="busy" @click="startCreate"><RiUserAddLine size="16px" aria-hidden="true" /></ActionButton>
         </header>
         <div class="mail-pane-scroll scroll-surface">
           <button v-for="item in filters" :key="item.id" type="button" class="mail-nav-row"
             :aria-pressed="filter === item.id" @click="filter = item.id; reading = false; cancelEdit()">
             <component :is="item.icon" class="mail-nav-icon" size="15px" aria-hidden="true" />
-            <span>{{ $t(item.label) }}</span><span class="mail-nav-count">{{ counts[item.id] }}</span>
+            <span class="mail-nav-label">{{ $t(item.label) }}</span><span class="mail-nav-count">{{ counts[item.id] }}</span>
           </button>
         </div>
       </nav>
@@ -212,12 +212,12 @@ watch(selected, client => {
                 <h2 v-else>{{ selected?.name }}</h2>
               </div>
               <div class="contacts-profile-actions">
-                <ActionButton fit variant="secondary" :aria-label="favoriteIds.has(selected.id) ? $t('pageUi.unstar') : $t('pageUi.star')" :aria-pressed="favoriteIds.has(selected.id)" @click="toggleStar(selected.id)">
+                <ActionButton icon-only variant="secondary" :aria-label="favoriteIds.has(selected.id) ? $t('pageUi.unstar') : $t('pageUi.star')" :aria-pressed="favoriteIds.has(selected.id)" @click="toggleStar(selected.id)">
                   <RiStarFill v-if="favoriteIds.has(selected.id)" size="18px" aria-hidden="true" />
                   <RiStarLine v-else size="18px" aria-hidden="true" />
                 </ActionButton>
-                <ActionButton fit variant="secondary" :aria-label="$t('pageUi.editContact')" :title="$t('pageUi.editContact')" :disabled="busy" @click="startEdit(selected)"><RiEditLine size="18px" aria-hidden="true" /></ActionButton>
-                <ActionButton fit variant="secondary" :aria-label="$t('pageUi.deleteContact')" :disabled="busy" @click="emit('remove', selected)"><RiDeleteBinLine size="18px" aria-hidden="true" /></ActionButton>
+                <ActionButton icon-only variant="secondary" :aria-label="$t('pageUi.editContact')" :title="$t('pageUi.editContact')" :disabled="busy" @click="startEdit(selected)"><RiEditLine size="18px" aria-hidden="true" /></ActionButton>
+                <ActionButton icon-only variant="secondary" :aria-label="$t('pageUi.deleteContact')" :disabled="busy" @click="emit('remove', selected)"><RiDeleteBinLine size="18px" aria-hidden="true" /></ActionButton>
               </div>
             </div>
             <ContactInformation v-if="editingId === selected.id" v-model="draft" editing :busy="busy" @save="save(false)" @cancel="cancelEdit" />
@@ -237,7 +237,7 @@ watch(selected, client => {
 <style scoped src="../Mail/mail-layout.css"></style>
 <style scoped>
 .contacts-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-xs); }
-.contacts-toolbar h2, .contacts-profile h2 { margin: 0; font-size: var(--font-size-title); overflow-wrap: anywhere; }
+.contacts-toolbar h2, .contacts-profile h2 { margin: 0; font-size: var(--font-size-lg); overflow-wrap: anywhere; }
 .contacts-scroll { min-height: 0; padding: var(--page-content-inset); }
 .contacts-scroll { flex: 1; overflow: auto; }
 .contacts-person, .contacts-star {
@@ -262,16 +262,16 @@ watch(selected, client => {
 }
 .contacts-avatar {
   display: grid; place-items: center; flex: none; inline-size: 38px; block-size: 38px;
-  border-radius: 50%; background: var(--action-soft); color: var(--action-primary); font-weight: var(--font-weight-semibold);
+  border-radius: 50%; background: var(--action-soft); color: var(--action-primary); font-weight: var(--font-weight-medium);
 }
-.contacts-avatar--large { inline-size: 64px; block-size: 64px; font-size: var(--font-size-title); }
+.contacts-avatar--large { inline-size: 64px; block-size: 64px; font-size: var(--font-size-lg); }
 .contacts-star { flex: none; display: grid; place-items: center; padding: var(--space-xs); border-radius: var(--radius-xs); color: var(--content-secondary); }
 .contacts-star[aria-pressed='true'], .contacts-profile-actions [aria-pressed='true'] { color: var(--action-primary); }
 .contacts-person:focus-visible, .contacts-star:focus-visible { outline: 2px solid var(--border-focus); outline-offset: -2px; }
 .contacts-profile { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-md); }
 .contacts-identity { flex: 1 1 7rem; min-width: 0; }
 .contacts-identity :is(h2, .contact-name-input) { font-size: var(--font-size-display); line-height: 1.2; }
-.contact-name-input { width: 100%; min-width: 0; font-weight: var(--font-weight-bold); }
+.contact-name-input { width: 100%; min-width: 0; font-weight: var(--font-weight-medium); }
 .contacts-person-copy { min-width: 0; display: grid; }
 .contacts-person-copy > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: var(--line-height-body); }
 .contacts-person-copy small { color: var(--content-secondary); font-size: var(--font-size-sm); }

@@ -56,9 +56,14 @@ export function registerNotificationRoutes(
     return { ok: true, dismissed: await notifications.clear(user.id, userCreatedAt(user), id) }
   })
 
-  app.delete('/api/v1/notifications', async (request) => {
+  app.delete<{ Querystring: { source?: string } }>('/api/v1/notifications', async (request, reply) => {
     const user = userFromRequest(request)
-    const dismissed = await notifications.clear(user.id, userCreatedAt(user))
+    const rawSource = request.query?.source
+    if (rawSource !== undefined && rawSource !== 'system' && rawSource !== 'scheduled_task')
+      return reply.code(422).send({ detail: '通知分类无效' })
+    const dismissed = rawSource === undefined
+      ? await notifications.clear(user.id, userCreatedAt(user))
+      : await notifications.clear(user.id, userCreatedAt(user), undefined, rawSource)
     if (dismissed) await notifications.onChanged?.(user.id).catch(() => {})
     return { ok: true, dismissed }
   })

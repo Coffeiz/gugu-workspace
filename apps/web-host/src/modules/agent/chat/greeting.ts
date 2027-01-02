@@ -4,12 +4,12 @@ import { readActiveLlmCredential } from '../../byok/store.js'
 import { createHash, randomUUID } from 'node:crypto'
 import type { Pool } from 'pg'
 import { openLocalFile, UnsafeLocalPathError } from '@gugu/fs/node'
-import { createGreetingScene, createGreetingGenerator } from '@gugu/core/agent'
-import { stableJson } from '@gugu/core/agent'
+import { createGreetingScene, createGreetingGenerator } from '@gugu/agent/scenes/greeting/index'
+import { stableJson } from '@gugu/agent/context/history/canonical-history'
 import { capabilitySnapshot, completeStandaloneText } from '@gugu/model-gateway/providers'
 import { createNodeProviderTransport } from '@gugu/model-gateway/node'
 import type { ProviderConfig, ProviderTransport } from '@gugu/model-gateway/providers'
-import type { GreetingCache, GreetingGeneratorPorts, GreetingProject, GreetingSourceId } from '@gugu/core/agent'
+import type { GreetingCache, GreetingGeneratorPorts, GreetingProject, GreetingSourceId } from '@gugu/agent/scenes/greeting/index'
 import { createModelSelector } from '../llm/selection.js'
 import { resolveByokLlmAsync } from '../llm/byok.js'
 import { resolvePlatformModelSettings } from '../llm/platform.js'
@@ -81,14 +81,8 @@ async function readGreetingProfile(root: string, ownerId: string) {
   } catch { return null }
 }
 
-function readStance(root: string, ownerId: string): Promise<{ value: string; updatedAt: Date | null } | null> {
-  return readMemoryFile(root, ownerId, 'stance.json').then(raw => {
-    if (!raw) return null
-    const value: unknown = JSON.parse(raw)
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return null
-    const record = value as Record<string, unknown>
-    return typeof record.stance === 'string' ? { value: record.stance, updatedAt: typeof record.ts === 'number' ? new Date(record.ts * 1000) : null } : null
-  }).catch(() => null)
+function readStance(_root: string, _ownerId: string): Promise<{ value: string; updatedAt: Date | null } | null> {
+  return Promise.resolve(null)
 }
 
 /** 通过已验证的 owner 读取 PostgreSQL 和本机记忆，各类问候上下文独立处理读取失败。 */
@@ -168,7 +162,7 @@ export function createRedisGreetingCache(redis: RedisLeaseCommands, get: (key: s
   }
 }
 
-export type GreetingGenerator = ReturnType<typeof import('@gugu/core/agent').createGreetingGenerator>
+export type GreetingGenerator = ReturnType<typeof import('@gugu/agent/scenes/greeting/index').createGreetingGenerator>
 export type GreetingContextReader = ReturnType<typeof createPostgresGreetingContextReader>
 export type GreetingPorts = Omit<GreetingGeneratorPorts, 'readContext' | 'cache'>
 

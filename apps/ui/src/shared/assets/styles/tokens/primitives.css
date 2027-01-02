@@ -88,6 +88,7 @@
   --font-mono: var(--font-family-mono);
   --font-size-xs: 11px;
   --font-size-sm: 12px;
+  --font-size-ui: 13px;
   --font-size-md: 14px;
   --font-size-lg: 16px;
   --font-size-xl: 20px;
@@ -141,7 +142,6 @@
   /* Raw geometry. Components should prefer semantic/component aliases. */
   --sidebar-width: 200px;
   --floating-edge: 28px;
-  --canvas-toolbar-height: 50px;
   --control-height-xs: 22px;
   --control-height-sm: 30px;
   --control-height-md: 36px;

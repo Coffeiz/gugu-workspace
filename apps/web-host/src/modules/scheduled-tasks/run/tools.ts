@@ -1,10 +1,15 @@
 import { isScheduledTaskWithinEnd } from '@gugu/scheduler'
-import type { RunIdentity } from '@gugu/core/agent'
+import type { RunIdentity } from '@gugu/agent/models'
 import type { SqlDataRuntime } from '@gugu/core/data'
-import { createScheduledTaskGroupMemoryAuthorizer, createScheduledTaskGroupScopeVerifier, createScheduledTaskRunToolPorts, createScheduledOwnerToolDefinitions, createScheduledMcpToolResources, createScheduledTaskSkillRuntime, type ScheduledMcpToolsOptions } from '@gugu/core/agent/scenes/task'
+import { createScheduledTaskGroupMemoryAuthorizer, createScheduledTaskGroupScopeVerifier } from '@gugu/core/tasks/agent-scene'
+import { createScheduledTaskRunToolPorts, createScheduledOwnerToolDefinitions } from '@gugu/agent-host/tools/scheduled'
+import { createScheduledMcpToolResources, type ScheduledMcpToolsOptions } from '@gugu/agent-host/tools/scheduled-mcp'
+import { createScheduledTaskSkillRuntime } from '@gugu/agent/scenes/task/skills'
 import { createKyselyScheduledTaskRunNowReader, hasScheduledEmailAuthorization, type ScheduledTaskExecutionPlan } from '@gugu/core/tasks/execution-read'
 import { createBuiltinSkillMetadataReader, withFileSkillMetadata, type BuiltinSkillDefinition } from '@gugu/core/skills'
-import { createSkillManagementReadTools, type AgentEmailAutomationClaim, type ToolDefinition } from '@gugu/core/tools'
+import { createSkillManagementReadTools } from '@gugu/agent/tools/skill-management/index'
+import { type AgentEmailAutomationClaim } from '@gugu/core/tools'
+import { type ToolDefinition } from '@gugu/agent/tools/contracts'
 
 type RunOptions = Pick<Parameters<typeof createScheduledTaskRunToolPorts>[0], 'identity' | 'assertLease'>
   & { task: Pick<ScheduledTaskExecutionPlan, 'id' | 'ownerId' | 'workspaceId' | 'authorizedTools' | 'groupScope' | 'name' | 'payload'> & Partial<Pick<ScheduledTaskExecutionPlan, 'channels' | 'fireAt'>> }
@@ -50,7 +55,7 @@ export function createWebScheduledTaskToolResources(options: {
       if (!await isCurrent()) throw new Error('定时任务工具授权已失效')
     }
     const skills = skillCatalog && await createScheduledTaskSkillRuntime({
-      ...skillCatalog, identity: run.identity, channels: task.channels, groupChat: Boolean(task.groupScope),
+      ...skillCatalog, identity: run.identity, channels: task.channels,
     })
     if (skillMetadata) enabled.push(...createSkillManagementReadTools(skillMetadata))
     const email = options.email && task.authorizedTools.includes('send_email') ? {

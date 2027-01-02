@@ -8,14 +8,14 @@
 
           <TaskModeSwitch v-model="executionMode" class="sched-mode" />
           <div v-if="executionMode === 'instruction' && scheduleAccess?.listModels" class="field">
-            <span>{{ t('scheduleUi.runModel') }}</span>
+            <span class="form-field-title">{{ t('scheduleUi.runModel') }}</span>
             <ModelSelectPopup :device="props.desktop" v-model="modelId" class="schedule-model-select" :options="modelOptions"
               :aria-label="t('scheduleUi.runModel')" :placeholder="t('scheduleUi.chooseRunModel')" />
           </div>
           <div v-if="!props.desktop" class="divider"></div>
 
           <div class="field reminder-field">
-            <span>{{ t(executionMode === 'reminder' ? 'schedules.reminder' : 'scheduleUi.taskDescription') }}</span>
+            <span class="form-field-title">{{ t(executionMode === 'reminder' ? 'schedules.reminder' : 'scheduleUi.taskDescription') }}</span>
             <textarea v-model="form.payload" ref="payloadRef" rows="3" :placeholder="t(executionMode === 'reminder' ? 'scheduleUi.reminderExample' : 'scheduleUi.taskExample')" :aria-label="t(executionMode === 'reminder' ? 'schedules.reminder' : 'scheduleUi.taskDescription')" @input="resizePayload"></textarea>
           </div>
 
@@ -24,7 +24,7 @@
         <div class="sched-column sched-settings-column">
           <div v-if="props.workspaceSupported && executionMode === 'instruction'" class="field workspace-field">
             <div class="field-heading">
-              <span>{{ t('schedules.workspace') }}</span>
+              <span class="form-field-title">{{ t('schedules.workspace') }}</span>
               <small>{{ t('schedules.workspaceHint') }}</small>
             </div>
             <AdminSelect
@@ -42,7 +42,7 @@
           </div>
           <div v-if="props.workspaceSupported && executionMode === 'instruction'" class="divider"></div>
           <div class="field">
-            <span>{{ t('schedules.repeat') }}</span>
+            <span class="form-field-title">{{ t('schedules.repeat') }}</span>
             <div class="repeat-tabs">
               <button v-for="opt in REPEAT_OPTS" :key="opt.v" type="button" class="repeat-tab"
                 :class="{ on: repeatMode === opt.v }" @click="setRepeatMode(opt.v)">{{ opt.label }}</button>
@@ -69,7 +69,7 @@
 
           <div v-if="repeatMode === 'once'" class="field once-field" data-testid="schedule-once-boundary">
             <div class="field-heading">
-              <span>{{ t('schedules.onceAt') }}</span>
+              <span class="form-field-title">{{ t('schedules.onceAt') }}</span>
               <small>{{ t('schedules.onceHint') }}</small>
             </div>
             <div class="once-controls">
@@ -85,7 +85,7 @@
 
           <div v-if="repeatMode !== 'once'" class="field schedule-window-field">
             <div class="field-heading">
-              <span>{{ t('schedules.scheduleWindow') }}</span>
+              <span class="form-field-title">{{ t('schedules.scheduleWindow') }}</span>
               <small>{{ t('schedules.scheduleWindowHint') }}</small>
             </div>
             <div class="boundary-row" data-testid="schedule-start-boundary">
@@ -116,7 +116,7 @@
           <div v-if="repeatMode !== 'once'" class="divider"></div>
 
           <div class="field">
-            <span>{{ t('schedules.sendTo') }}</span>
+            <span class="form-field-title">{{ t('schedules.sendTo') }}</span>
             <div class="chans">
               <template v-for="channel in CHANNELS" :key="channel.value">
                 <Checkbox v-if="channel.value === 'web' || channel.value === 'email' || props.imChannels.includes(channel.value) || form.channels.includes(channel.value) || (channel.value === 'wechat' && props.wechatNeedsMessage)"
@@ -171,6 +171,7 @@ import { usePreferencesStore } from '@/stores/preferences'
 import {
   buildCron,
   combineScheduleDateTime,
+  formatScheduleDateTime,
   parseCron,
   scheduleDateTimeValue,
   splitScheduleDateTime,
@@ -252,19 +253,11 @@ const workspaceSelectValue = computed({
   set: (value: string) => { form.workspaceId = value ? Number(value) : null },
 })
 
-function pad(value: number) { return String(value).padStart(2, '0') }
 function todayIso() {
-  const date = new Date()
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+  return formatScheduleDateTime(Date.now()).date
 }
 function onceDefault() {
-  const date = new Date()
-  date.setSeconds(0, 0)
-  date.setMinutes(date.getMinutes() + 5)
-  return {
-    date: `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`,
-    time: `${pad(date.getHours())}:${pad(date.getMinutes())}`,
-  }
+  return formatScheduleDateTime(Date.now() + 5 * 60 * 1000)
 }
 function blankForm() {
   return {
@@ -503,39 +496,37 @@ function submit() {
 /* 全套表面/边框/选中态消费语义 token（--input-* / --option-* / --action-*），与
    TimeInput.boxed、活动弹窗输入框同一契约，亮暗主题自动适配；
    亮色下这些 token 的原始值与旧硬编码（黑 10% 描边、白 72% 底、品牌紫渐变）几乎一致。 */
-.sched-modal { max-height: min(88vh, 820px); min-height: 0; box-sizing: border-box; display: flex; flex-direction: column; --card-actions-inset: var(--space-lg); padding: var(--space-lg) var(--card-actions-inset) 0; }
+.sched-modal { max-height: min(88vh, 820px); min-height: 0; box-sizing: border-box; display: flex; flex-direction: column; --card-actions-inset: var(--card-close-inset); padding: var(--card-close-inset) var(--card-actions-inset) 0; }
 .sched-form-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: var(--space-xl); flex: 1 1 auto; min-height: 0; }
 .sched-column { min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding: var(--space-xs) var(--space-sm) var(--space-md) var(--space-xs); }
 .sched-mode { margin-bottom: var(--space-md); }
 .sched-prompt-column { display: flex; flex-direction: column; }
 .divider { height: 1px; background: var(--divider-line); margin: var(--space-xs) 0 var(--space-sm); }
 .divider-full { margin-left: 0; margin-right: 0; }
-.title-input { width: 100%; box-sizing: border-box; outline: none; font-size: 16px; font-weight: 700; color: var(--text-primary); font-family: var(--font-sans); padding: var(--space-xs) var(--space-md); margin-bottom: var(--space-sm); border: 1px solid transparent; border-radius: var(--radius-xs); background: transparent; transition: background-color 0.15s, border-color 0.15s, box-shadow 0.15s; }
+.title-input { width: 100%; box-sizing: border-box; outline: none; font-size: var(--font-size-lg); font-weight: var(--font-weight-semibold); color: var(--text-primary); font-family: var(--font-sans); padding: var(--space-xs) var(--space-md); margin-bottom: var(--space-sm); border: 1px solid transparent; border-radius: var(--radius-xs); background: transparent; transition: background-color 0.15s, border-color 0.15s, box-shadow 0.15s; }
 
 .title-input:hover { background: var(--input-bg-hover); border-color: var(--input-border-hover); }
 .title-input:focus { background: var(--input-bg-focus); border-color: var(--input-border-focus); }
 .field { display: block; margin-bottom: var(--space-md); }
-.field > span { display: block; font-size: 12px; font-weight: 700; color: var(--text-secondary); margin-bottom: var(--space-xs); }
+.field > span { display: block; margin-bottom: var(--space-xs); }
 .schedule-model-select,
 .schedule-model-select :deep(.select-popup-trigger) { width: 100%; }
-.field-heading { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-sm); margin-bottom: var(--space-sm); }
-.field-heading > span { font-size: 12px; font-weight: 700; color: var(--text-secondary); }
-  .field-heading small { color: var(--content-tertiary); font-size: 11px; text-align: right; }
+.field-heading { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-sm); margin-bottom: var(--space-xs); }
+.field-heading > span { flex: none; white-space: nowrap; }
+  .field-heading small { color: var(--content-tertiary); font-size: var(--font-size-xs); text-align: right; }
 .workspace-select { display: block; width: 100%; margin-bottom: var(--space-sm); }
 .workspace-select :deep(.asel-trigger) { width: 100%; box-sizing: border-box; }
-.authorization-field > small { display: block; margin-top: var(--space-xs); color: var(--content-tertiary); font-size: 11px; line-height: 1.45; }
+.authorization-field > small { display: block; margin-top: var(--space-xs); color: var(--content-tertiary); font-size: var(--font-size-xs); line-height: 1.45; }
 .authorization-field { padding: var(--space-sm) var(--space-sm); border: 1px solid var(--option-border); border-radius: var(--radius-xs); background: var(--option-bg); }
 .authorization-field :deep(.app-checkbox) { margin: 0; }
 .once-controls { display: grid; grid-template-columns: minmax(0, 1fr) 82px 24px; align-items: center; gap: var(--space-xs); }
 .once-controls :deep(.dp-wrap), .once-controls :deep(.time-input) { min-width: 0; }
-.once-controls :deep(.dp-input) { min-width: 0; min-height: 34px; padding-left: var(--space-sm); padding-right: var(--space-sm); }
-.once-controls :deep(.dp-input span) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .boundary-row { display: grid; grid-template-columns: 58px minmax(0, 1fr); align-items: center; gap: var(--space-sm); margin-top: var(--space-sm); }
-.boundary-label { color: var(--text-secondary); font-size: 12px; white-space: nowrap; }
+.boundary-label { color: var(--text-secondary); font-size: var(--font-size-sm); white-space: nowrap; }
 .boundary-controls { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) 82px 24px; align-items: center; gap: var(--space-xs); }
 .boundary-controls :deep(.dp-wrap) { min-width: 0; }
-.boundary-controls :deep(.dp-input) { min-width: 0; min-height: 34px; padding-left: var(--space-sm); padding-right: var(--space-sm); }
-.boundary-controls :deep(.dp-input span) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:is(.once-controls, .boundary-controls) :deep(.dp-input) { min-width: 0; padding-inline: var(--space-sm); }
+:is(.once-controls, .boundary-controls) :deep(.dp-input span) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .boundary-controls :deep(.time-input) { min-width: 0; }
 /* 面与前景跟 DateSpanPicker 的清除键（adoption/date-picker.css 的 .drp-clear）同源
    （--option-bg / --option-bg-hover + --content-*），过渡也要走 hover 时长令牌，否则
@@ -544,36 +535,36 @@ function submit() {
    都对不齐。 */
 .boundary-clear { width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: var(--option-bg); color: var(--content-secondary); cursor: pointer; display: flex; align-items: center; justify-content: center; transition: color var(--hover-motion-control), background-color var(--hover-motion-control); }
 .boundary-clear:hover { background: var(--option-bg-hover); color: var(--content-primary); }
-.field input[type=text], .field input:not([type]), .field textarea, .field select, .field input[type=number] { width: 100%; box-sizing: border-box; padding: var(--space-sm) var(--space-md); border: 1px solid var(--input-border); border-radius: var(--radius-xs); background: var(--input-bg); font-size: 13px; font-family: var(--font-sans); color: var(--text-primary); outline: none; transition: border-color 0.15s, box-shadow 0.15s; }
+.field input[type=text], .field input:not([type]), .field textarea, .field select, .field input[type=number] { width: 100%; box-sizing: border-box; padding: var(--space-sm) var(--space-md); border: 1px solid var(--input-border); border-radius: var(--radius-xs); background: var(--input-bg); font-size: var(--font-size-ui); font-family: var(--font-sans); color: var(--text-primary); outline: none; transition: border-color 0.15s, box-shadow 0.15s; }
 .field input:focus, .field textarea:focus, .field select:focus { border-color: var(--input-border-focus); }
 .reminder-field { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
 .reminder-field textarea { flex: 1 1 auto; min-height: 96px; max-height: none; resize: none; line-height: 1.6; overflow-y: hidden; }
 .repeat-tabs { display: flex; gap: var(--space-xs); }
-.repeat-tab { flex: 1; height: 34px; padding: 0; display: flex; align-items: center; justify-content: center; border-radius: var(--radius-xs); border: 1px solid var(--option-border); background: var(--option-bg); font-size: 13px; font-family: var(--font-sans); color: var(--option-fg); cursor: pointer; transition: all 0.15s; text-align: center; }
+.repeat-tab { flex: 1; height: var(--control-height-sm); padding: 0; display: flex; align-items: center; justify-content: center; border-radius: var(--radius-xs); border: 1px solid var(--option-border); background: var(--option-bg); font-size: var(--font-size-ui); font-family: var(--font-sans); color: var(--option-fg); cursor: pointer; transition: all 0.15s; text-align: center; }
 .repeat-tab:hover { border-color: var(--option-border-hover); }
 .repeat-tab.on { background: var(--action-primary-bg); color: var(--content-on-accent); border-color: transparent; }
 .weekly-days { display: flex; gap: var(--option-gap); margin-top: var(--space-sm); }
-.weekly-days .repeat-tab { height: 30px; font-size: 12px; }
-.time-field input { height: 34px; padding-top: var(--space-sm); padding-bottom: var(--space-sm); text-align: center; line-height: normal; font-size: 13px; }
+.weekly-days .repeat-tab { height: 30px; font-size: var(--font-size-sm); }
+.time-field input { height: var(--control-height-md); padding-top: var(--space-sm); padding-bottom: var(--space-sm); text-align: center; line-height: normal; font-size: var(--font-size-ui); }
 .interval-presets { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--option-gap); margin-top: var(--space-sm); }
-.interval-preset { width: 100%; min-width: 0; height: 34px; padding: 0; border-radius: var(--radius-xs); border: 1px solid var(--option-border); background: var(--option-bg); color: var(--option-fg); font-size: 12px; font-family: var(--font-sans); cursor: pointer; transition: all 0.15s; }
+.interval-preset { width: 100%; min-width: 0; height: var(--control-height-sm); padding: 0; border-radius: var(--radius-xs); border: 1px solid var(--option-border); background: var(--option-bg); color: var(--option-fg); font-size: var(--font-size-sm); font-family: var(--font-sans); cursor: pointer; transition: all 0.15s; }
 .interval-preset:hover { border-color: var(--option-border-hover); }
 .interval-preset.on { color: var(--content-on-accent); border-color: transparent; background: var(--action-primary-bg); }
 .chans { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: var(--option-gap); }
 .chans :deep(.app-checkbox) { min-width: 0; }
 .chans :deep(.app-checkbox__label) { min-width: 0; white-space: normal; flex-wrap: wrap; }
-.channel-unavailable-note { flex: 1 1 100%; min-width: 0; color: var(--content-tertiary); font-size: 10px; line-height: 1.3; }
+.channel-unavailable-note { flex: 1 1 100%; min-width: 0; color: var(--content-tertiary); font-size: var(--font-size-xs); line-height: 1.3; }
 .im-delivery-field {
   display: flex; flex-direction: column; gap: var(--space-xs); min-width: 0; margin-top: var(--space-sm);
-  color: var(--content-secondary); font-size: 12px; line-height: 1.45;
+  color: var(--content-secondary); font-size: var(--font-size-sm); line-height: 1.45;
 }
 .im-delivery-field > span { display: block; min-width: 0; line-height: 1.45; }
 .im-delivery-field :deep(.select-popup) { display: block; }
 .im-delivery-field :deep(.select-popup-trigger) { width: 100%; box-sizing: border-box; }
 :global(.im-target-popup) { max-height: 260px; overflow-y: auto; }
-.form-err { color: var(--status-danger); font-size: 12px; margin-bottom: var(--space-sm); }
+.form-err { color: var(--status-danger); font-size: var(--font-size-sm); margin-bottom: var(--space-sm); }
 .modal-actions.app-card-actions { display: flex; justify-content: flex-end; gap: var(--space-xs); align-items: center; margin-top: var(--space-xs); }
-.modal-actions > button { width: 64px; min-height: 34px; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; white-space: nowrap; }
+.modal-actions > button { width: 64px; min-height: var(--control-height-md); box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; white-space: nowrap; }
 @media (max-width: 760px) {
   .sched-form-grid { grid-template-columns: minmax(0, 1fr); gap: var(--space-sm); overflow-y: auto; overscroll-behavior: contain; }
   .sched-column { min-height: auto; overflow: visible; padding: 0; }

@@ -43,9 +43,9 @@ Use `/workspace list` to obtain an account-specific number, then `/workspace bin
 | `/model` | Inspect or select an available model. |
 | `/auto status`, `/auto on`, `/auto off` | Inspect or change automatic mode within existing grants and mandatory confirmations. |
 
-The [menu](../../../packages/core/src/agent/commands/menu.ts) is a catalog. Hosts authorize execution and supply availability to [help](../../../packages/core/src/agent/commands/help.ts).
+The [menu](../../../packages/agent/src/commands/menu.ts) is a catalog. Hosts authorize execution and supply availability to [help](../../../packages/agent/src/commands/help.ts).
 
-`session_list`, `session_read` and `session_send` are [agent tools](05-TOOLS-AND-SKILLS.md#cross-session-tools). Describe the target conversation and task in chat without a slash prefix.
+`agent_list`, `agent_read` and `agent_send` are [agent tools](05-TOOLS-AND-SKILLS.md#cross-session-tools). Describe the target conversation and task in chat without a slash prefix.
 
 ## Verify command effects
 
@@ -58,4 +58,4 @@ The [menu](../../../packages/core/src/agent/commands/menu.ts) is a catalog. Host
 
 The menu defines names and help filters available commands. Check host handlers for execution.
 
-[`commands/menu.ts`](../../../packages/core/src/agent/commands/menu.ts) → [`commands/help.ts`](../../../packages/core/src/agent/commands/help.ts)
+[`commands/menu.ts`](../../../packages/agent/src/commands/menu.ts) → [`commands/help.ts`](../../../packages/agent/src/commands/help.ts)

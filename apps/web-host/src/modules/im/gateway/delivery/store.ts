@@ -1,7 +1,7 @@
 import type { ImPlatformProjectionStore } from '@gugu/gateway'
 import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes, randomUUID } from 'node:crypto'
 import type { Pool, PoolClient, QueryResultRow } from 'pg'
-import type { RunIdentity } from '@gugu/core/agent'
+import type { RunIdentity } from '@gugu/agent/models'
 import type { ImRunDeliveryPorts } from '@gugu/core/im/run-delivery'
 import { createImAcceptedEvidenceCodec, type ImDeliveryLedgerContext } from '../attention/ledger.js'
 

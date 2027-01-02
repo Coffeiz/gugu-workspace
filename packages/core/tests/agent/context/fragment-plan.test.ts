@@ -1,9 +1,9 @@
 import { expect, it, vi } from 'vitest'
-import { assembleSubagentCatalog } from '../../../src/agent/context/modules/subagent-catalog.js'
-import { createContextFragmentPlan } from '../../../src/agent/context/fragment-plan.js'
-import type { ContextModule } from '../../../src/agent/context/fragments.js'
-import { buildGreetingPrompt } from '../../../src/agent/scenes/greeting/index.js'
-import { createGreetingScene, type GreetingSourceReaders } from '../../../src/agent/scenes/greeting/index.js'
+import { assembleSubagentCatalog } from '@gugu/agent/context/modules/subagent-catalog'
+import { createContextFragmentPlan } from '@gugu/agent/context/fragment-plan'
+import type { ContextModule } from '@gugu/agent/context/fragments'
+import { buildGreetingPrompt } from '@gugu/agent/scenes/greeting/index'
+import { createGreetingScene, type GreetingSourceReaders } from '@gugu/agent/scenes/greeting/index'
 
 it('按选择和声明顺序加载并分区，完成顺序不影响预算与片段顺序', async () => {
   const skipped = vi.fn(() => '未选择')
@@ -83,19 +83,16 @@ it('已授权子 Agent 目录保持稳定顺序，空目录不改主提示词', 
     { id: 'builtin:searcher', description: '查找合成资料' },
     { id: 'builtin:reporter', description: '汇总合成资料' },
   ]
-  const expected = [
-    '合成主指令',
-    '',
-    '可委派的子 Agent',
-    'builtin:reporter：汇总合成资料',
-    'builtin:searcher：查找合成资料',
-    '',
-    '复杂任务可以委派独立的部分。派单前先判断能否复用同一会话已有的子 Agent：已有报告足以回答时直接用；同一目标的追问、补查、纠错，或能沿用已查资料时，优先用 agent_message 的 send，把新增要求发给原 childId。子 Agent 已完成也可以继续交办；仍在做同一件事时等待回传。',
-    '需要复用但不确定 childId 或状态时，可以用 agent_inspect 查一次同会话的子 Agent。只有没有合适的已有子 Agent，或任务目标独立且确实需要并行、隔离上下文时，才用 spawn。交办时说明目标、范围、已授权资料和预期结果。',
-    '独立或耗时任务优先后台派单（allowBackgroundReport: true），先完成不依赖结果的工作，必要时告知用户任务仍在后台运行。先完成本轮可独立处理的事项，再按工具说明用 agent_wait 等待所需结果，传入 childId 和可选的 timeout（秒）。超时回执只报告等待状态，子任务继续运行。需要主动查看状态时使用 agent_inspect，等待期间无需轮询。',
-    '收到报告后核对关键结论和来源。证据不足时请原助手补查，最后整合回复。',
-  ].join('\n')
+  const assembled = assembleSubagentCatalog(prefix, catalog)
   expect(assembleSubagentCatalog(prefix, [])).toBe(prefix)
-  expect(assembleSubagentCatalog(prefix, catalog)).toBe(expected)
-  expect(assembleSubagentCatalog(prefix, [...catalog].reverse())).toBe(expected)
+  expect(assembleSubagentCatalog(prefix, [...catalog].reverse())).toBe(assembled)
+  expect(assembled?.split('\n').slice(0, 5)).toEqual([
+    prefix, '', '可委派的子 Agent', 'builtin:reporter：汇总合成资料', 'builtin:searcher：查找合成资料',
+  ])
+  expect(assembled).toContain('agent_list({type:"subagent"})')
+  expect(assembled).toContain('agent_create({type:"subagent",agent_id:')
+  expect(assembled).toContain('agent_read({target})')
+  expect(assembled).toMatch(/next_cursor.*cursor/)
+  expect(assembled).toContain('agent_wait({targets:[{target}]})')
+  expect(assembled).not.toMatch(/agent_message|agent_inspect|allowBackgroundReport|lifecycle=/)
 })

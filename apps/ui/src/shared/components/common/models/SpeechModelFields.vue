@@ -82,9 +82,9 @@ async function fetchModels() {
 </script>
 
 <style scoped>
-.speech-fields { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-.provider-selection-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.speech-fields { display: flex; flex-direction: column; gap: var(--space-sm); min-width: 0; }
+.provider-selection-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-sm); }
 .provider-selection-row :deep(.provider-select) { width: 100%; min-width: 0; }
 .speech-fields .form-input { width: 100%; min-width: 0; box-sizing: border-box; }
-.speech-hint { margin: 0; color: var(--text-secondary); font-size: 12px; }
+.speech-hint { margin: 0; color: var(--text-secondary); font-size: var(--font-size-sm); }
 </style>

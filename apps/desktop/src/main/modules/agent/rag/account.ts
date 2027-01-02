@@ -1,36 +1,36 @@
-import { stableJson } from '@gugu/core/agent'
-import type { DesktopMemoryFiles } from '@gugu/core/agent/memory/desktop-files'
-import type { RagQueryEmbeddingSettings } from '@gugu/core/agent/rag'
+import { stableJson } from '@gugu/agent/context/history/canonical-history'
+import type { DesktopMemoryFiles } from '@gugu/core/memory/desktop-files'
+import type { RagQueryEmbeddingSettings } from '@gugu/core/rag'
 import {
-  createHostRagSources, createKnowledgeRagSource, createMemoryRagSource, createSqlMemoryScopeStateReader,
-} from '@gugu/core/agent/rag'
+  startSqliteOwnerCorpus, createHostRagSources, createKnowledgeRagSource, createMemoryRagSource, createSqlMemoryScopeStateReader,
+} from '@gugu/core/rag'
 import type { SqlDataRuntime } from '@gugu/core/data'
-import {
-  createLocalAgentKnowledgeReadStore, createSqliteAgentMemoryRagStorage, createSqliteAgentMemoryRagVectors,
-} from '@gugu/core/host/memory'
+import { createLocalAgentKnowledgeReadStore } from '@gugu/agent/knowledge/local-store'
+import { createSqliteAgentMemoryRagStorage, createSqliteAgentMemoryRagVectors } from '@gugu/core/host/memory'
 import { type NodeProviderTransportOptions } from '@gugu/model-gateway/providers/transport/node'
 import { startDesktopRagWorker } from './rag-worker.js'
 
 export function startAccountRag(core: SqlDataRuntime, ownerId: string, memoryFiles: DesktopMemoryFiles | undefined,
   knowledgeStore: ReturnType<typeof createLocalAgentKnowledgeReadStore>) {
   const { db } = core
+  const corpus = startSqliteOwnerCorpus(db, ownerId)
   let embeddingGeneration = 0
   let memoryEmbedding: {
     settings: RagQueryEmbeddingSettings
     resolveProxy: NodeProviderTransportOptions['resolveProxy']
     controller: AbortController
   } | undefined
-  const memorySource = createMemoryRagSource({
-    storage: createSqliteAgentMemoryRagStorage(db, memoryFiles),
-    scopeState: { getMemoryScopeState: createSqlMemoryScopeStateReader(db) },
-    scopes: async () => [],
-  })
   let memoryWarmup: Promise<void> | undefined
   const ragSources = {
     ...createHostRagSources(core),
-    memory: async (...args: Parameters<typeof memorySource>) => {
-      const documents = await memorySource(...args)
-      const [owner, , signal] = args
+    memory: async (owner: string, source: string | null, signal?: AbortSignal, reportSnapshot?: (revision: string) => void) => {
+      const storage = await createSqliteAgentMemoryRagStorage(db, owner, signal, memoryFiles)
+      const memorySource = createMemoryRagSource({
+        storage, scopeState: { getMemoryScopeState: createSqlMemoryScopeStateReader(db) },
+        scopes: async () => [],
+      })
+      const documents = await memorySource(owner, source, signal)
+      reportSnapshot?.(storage.revision)
       const config = memoryEmbedding
       if (config && signal && owner === ownerId && memoryFiles && !signal.aborted) {
         const warmupSignal = AbortSignal.any([signal, config.controller.signal])
@@ -45,7 +45,7 @@ export function startAccountRag(core: SqlDataRuntime, ownerId: string, memoryFil
     },
     knowledge: createKnowledgeRagSource(knowledgeStore),
   }
-  const ragWorker = startDesktopRagWorker(db, ownerId, ragSources, () => embeddingGeneration)
+  const ragWorker = startDesktopRagWorker(db, ownerId, ragSources, () => embeddingGeneration, corpus.refreshAfterWrite)
 
   function invalidateEmbedding() {
     embeddingGeneration++
@@ -68,7 +68,7 @@ export function startAccountRag(core: SqlDataRuntime, ownerId: string, memoryFil
     get lastMemoryRevision() { return ragWorker.lastMemoryRevision },
     async close() {
       invalidateEmbedding()
-      try { await ragWorker.close() } finally { await memoryWarmup }
+      try { await Promise.all([ragWorker.close(), corpus.close()]) } finally { await memoryWarmup }
     },
   }
 }

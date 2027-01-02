@@ -1,0 +1,246 @@
+<template>
+  <div class="exp-sidebar">
+    <div class="exp-sidebar-header">
+      <span class="exp-sidebar-title">{{ t('chatUi.gugu') }}</span>
+    </div>
+
+    <div class="exp-sidebar-divider"></div>
+    <div class="exp-session-list scroll-surface scroll-surface--compact">
+      <!-- 即时通讯区域：保留真实平台折叠/扫码/会话行为，只统一视觉和最后对话时间。 -->
+      <span v-if="!localOnly" class="sidebar-caption">{{ t('chatUi.im') }}</span>
+      <GuguChatImConnect
+        v-if="!localOnly"
+        ref="imConnectRef"
+        :im-platforms="imPlatforms" :im-open="imOpen" :im-highlight="imHighlight"
+        :bots-of="botsOf" :im-sessions-of="imSessionsOf" :session-id="sessionId" :session-badges="sessionBadges"
+        :connect="connect" :connect-hint="connectHint" :connect-err="connectErr" :connecting="connecting"
+        :format-session-time="formatSessionTime"
+        :telegram-token-dialog-open="telegramTokenDialogOpen"
+        :telegram-connecting="telegramConnecting"
+        :telegram-connect-error="telegramConnectError"
+        :telegram-binding-step="telegramBindingStep"
+        :on-open-telegram-token-dialog="onOpenTelegramTokenDialog"
+        :on-close-telegram-token-dialog="onCloseTelegramTokenDialog"
+        :on-submit-telegram-token="onSubmitTelegramToken"
+        :on-toggle-platform="onTogglePlatform" :on-set-connect-canvas="onSetConnectCanvas"
+        :on-start-im-connect="onStartImConnect" :on-cancel-im-connect="onCancelImConnect"
+        :on-load-session="onLoadSession" :on-delete-session="onDeleteSession" :on-rename-session="onRenameSession"
+      />
+
+      <!-- 网页对话 -->
+      <div v-if="!localOnly" class="exp-group-divider"></div>
+      <span class="sidebar-caption">{{ t('chatUi.recent') }}</span>
+      <div
+        v-for="s in webSessions" :key="s.id"
+        class="exp-session-item"
+        :role="localOnly ? 'button' : undefined" :tabindex="localOnly ? 0 : undefined"
+        @keydown.enter.self="localOnly && onLoadSession(s.id)" @keydown.space.self="localOnly && ($event.preventDefault(), onLoadSession(s.id))"
+        :data-session-id="s.id"
+        :class="{ active: s.id === sessionId, 'is-running': sessionBadges?.[s.id] === 'running', 'is-unread': sessionBadges?.[s.id] === 'unread' }"
+        @click="onLoadSession(s.id)"
+      >
+        <div class="exp-session-copy">
+          <SessionTitleEdit :title="s.title" :running="sessionBadges?.[s.id] === 'running'" :on-rename="(t) => onRenameSession(s.id, t)" />
+          <div class="session-meta-row">
+            <span v-if="formatSessionTime(s.updatedAt)" class="exp-session-time">{{ formatSessionTime(s.updatedAt) }}</span>
+            <SessionStateIndicator v-if="sessionBadges?.[s.id]" :state="sessionBadges[s.id]!" />
+          </div>
+        </div>
+        <button type="button" class="exp-session-del" @click.stop="onDeleteSession(s.id)" :title="t('common.actions.delete')">
+          <Icon name="action.delete" :size="12" />
+        </button>
+      </div>
+      <div v-if="sessionsLoadFailed" class="exp-session-empty" role="status">
+        {{ t('chatUi.sessionListLoadFailed') }}
+        <button type="button" @click="onRetrySessions?.()">{{ t('chatUi.sessionListRetry') }}</button>
+      </div>
+      <div v-else-if="!webSessions.length && !sessionsLoading" class="exp-session-empty">{{ t(localOnly ? 'chatUi.noLocalSessions' : 'chatUi.noWebSessions') }}</div>
+    </div>
+
+    <div class="exp-sidebar-divider"></div>
+    <div class="exp-new-session-wrap">
+      <button class="exp-new-session-btn" :disabled="newSessionDisabled" @click="onNewSession">
+        <Icon name="action.edit" :size="13" />
+        {{ t('chatUi.newConversation') }}
+      </button>
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import type { ChatImBot, TelegramBindingStep } from '../im/useChatImConnect'
+import { ref, computed, type ComponentPublicInstance } from 'vue'
+import { useI18n } from 'vue-i18n'
+import Icon from '@/components/common/icons/Icon.vue'
+import GuguChatImConnect from '../im/GuguChatImConnect.vue'
+import type { ChatSessionBadge } from '../chatTypes'
+import SessionStateIndicator from './SessionStateIndicator.vue'
+import SessionTitleEdit from './SessionTitleEdit.vue'
+import type { ChatSession, ImPlatformKey } from '../chatTypes'
+import { effectiveTimezone } from '@/utils/userTimezone'
+import { createSessionTimeFormatters, formatSessionTime as formatSharedSessionTime } from './sessionTime'
+
+const { t, locale } = useI18n()
+
+interface ImPlatformOption { key: ImPlatformKey; label: string }
+interface ImConnectState { platform: string; id: string | number }
+
+defineProps<{
+  localOnly?: boolean
+  sessionsLoading?: boolean
+  sessionsLoadFailed?: boolean
+  onRetrySessions?: () => void
+  newSessionDisabled?: boolean
+  imPlatforms: ImPlatformOption[]
+  imOpen: Record<ImPlatformKey, boolean>
+  imHighlight: boolean
+  botsOf: (platform: ImPlatformKey) => ChatImBot[]
+  imSessionsOf: (platform: ImPlatformKey) => ChatSession[]
+  webSessions: ChatSession[]
+  sessionBadges?: Record<number, ChatSessionBadge>
+  sessionId: number | null
+  connect: ImConnectState | null
+  connectHint: string
+  connectErr: string
+  connecting: string
+  telegramTokenDialogOpen: boolean
+  telegramConnecting: boolean
+  telegramConnectError: string
+  telegramBindingStep?: TelegramBindingStep
+  onOpenTelegramTokenDialog: (binding?: boolean) => void
+  onCloseTelegramTokenDialog: () => void
+  onSubmitTelegramToken: (token: string) => void
+  onTogglePlatform: (key: ImPlatformKey) => void
+  onSetConnectCanvas: (el: Element | ComponentPublicInstance | null) => void
+  onStartImConnect: (key: ImPlatformKey) => void
+  onCancelImConnect: () => void
+  onLoadSession: (id: number) => void
+  onDeleteSession: (id: number) => void
+  onRenameSession: (id: number, title: string) => void
+  onNewSession: () => void
+}>()
+
+// 侧栏展开时会一次性渲染多条会话，格式化器按语言和时区复用。
+const sessionTimeFormatters = computed(() => createSessionTimeFormatters(locale.value, effectiveTimezone()))
+
+function formatSessionTime(raw?: string) {
+  return formatSharedSessionTime(raw, sessionTimeFormatters.value, t('chatUi.yesterday'))
+}
+
+const imConnectRef = ref<InstanceType<typeof GuguChatImConnect> | null>(null)
+defineExpose({ imGroupEl: computed(() => imConnectRef.value?.imGroupEl ?? null) })
+</script>
+
+<style scoped src="./session-row-actions.css"></style>
+<style scoped>
+.exp-sidebar {
+  width: 210px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  color: var(--content-primary);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+}
+.exp-sidebar-header {
+  height: var(--gugu-chat-header-height);
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 var(--space-md);
+  flex-shrink: 0;
+}
+.exp-sidebar-title { font-size: var(--font-size-md); font-weight: var(--font-weight-semibold); }
+.exp-sidebar-divider,
+.exp-group-divider {
+  height: 1px;
+  flex-shrink: 0;
+  background: var(--divider-line);
+}
+.exp-sidebar-divider { margin: 0 var(--space-md); }
+.exp-group-divider { margin: var(--space-sm) var(--space-xs); }
+
+.exp-new-session-wrap {
+  height: var(--chat-composer-height);
+  box-sizing: border-box;
+  padding: 7px var(--space-sm);
+  flex-shrink: 0;
+}
+.exp-new-session-btn {
+  width: 100%;
+  height: var(--control-height-md);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-xs);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-xs);
+  color: var(--action-primary);
+  background: color-mix(in srgb,var(--surface-raised) 84%,transparent);
+  box-shadow: var(--elevation-card);
+  font: var(--font-weight-medium) var(--font-size-sm) var(--font-sans);
+  cursor: pointer;
+}
+.exp-new-session-btn:hover { background: var(--surface-raised); border-color: var(--border-hover); box-shadow: var(--elevation-card-hover); }
+.exp-new-session-btn:active { transform: translateY(1px); }
+
+.exp-session-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: var(--space-md) var(--space-sm);
+  display: flex;
+  flex-direction: column;
+  gap: var(--option-gap);
+}
+.sidebar-caption {
+  display: block;
+  padding: var(--space-xs) var(--space-sm);
+  color: var(--gugu-chat-caption);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  letter-spacing: var(--tracking-label);
+}
+
+:deep(.exp-session-item) {
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: var(--space-sm);
+  border: 1px solid transparent;
+  border-radius: var(--radius-xs);
+  color: var(--content-secondary);
+  cursor: pointer;
+  flex-shrink: 0;
+  position: relative;
+  isolation: isolate;
+}
+:deep(.exp-session-item::before) {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  z-index: -1;
+  border: 1px solid var(--sidebar-item-active-border);
+  border-radius: inherit;
+  background: var(--gugu-chat-session-active);
+  box-shadow: var(--sidebar-item-active-shadow);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--hover-motion-control);
+}
+:deep(.exp-session-item.active) {
+  /* 悬浮时保留选中底色，仅覆盖会话行自身的悬浮令牌。 */
+  --gugu-chat-session-hover: transparent;
+  color: var(--gugu-chat-session-active-fg);
+}
+:deep(.exp-session-item.active::before) {
+  opacity: 1;
+}
+:deep(.exp-session-copy) { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: var(--space-xs); }
+:deep(.exp-session-time) { color: var(--content-tertiary); font-size: var(--font-size-xs); line-height: var(--line-height-ui); }
+:deep(.exp-session-item.active .exp-session-title) { font-weight: var(--font-weight-medium); }
+.is-unread :deep(.exp-session-title) { font-weight:var(--font-weight-semibold); color:var(--content-primary); }
+.session-meta-row { display:flex; align-items:center; gap:var(--space-xs); min-width:0; min-height:12px; padding-right:26px; }
+:deep(.exp-session-empty) { font-size: var(--font-size-xs); color: var(--content-tertiary); padding: var(--space-sm); }
+</style>

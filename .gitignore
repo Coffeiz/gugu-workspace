@@ -37,6 +37,8 @@ apps/ui/dist-admin/
 apps/ui/dist.zip
 apps/ui/build/
 apps/ui/.vite/
+/.vite-cache/
+/auto-imports.d.ts
 apps/ui/.env
 apps/ui/.env.local
 apps/ui/.env.*.local

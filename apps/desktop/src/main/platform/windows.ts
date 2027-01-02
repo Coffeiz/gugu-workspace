@@ -16,22 +16,68 @@ import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { realpath, stat } from 'node:fs/promises'
 import { join, resolve, sep } from 'node:path'
 
-type WindowGeometry = Size & Partial<Point>
+type WindowGeometry = Size & Partial<Point> & { maximized?: boolean }
+
+function finiteInt(value: unknown): number | undefined {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return undefined
+  const rounded = Math.round(value)
+  return Number.isSafeInteger(rounded) ? rounded : undefined
+}
+
+export function resolveMainWindowBoundsToSave(input: {
+  bounds: Rectangle
+  normalBounds: Rectangle
+  minimized: boolean
+  maximized: boolean
+  fullScreen: boolean
+  displayIdFor: (rect: Rectangle) => number
+}): WindowGeometry | undefined {
+  if (input.minimized) return undefined
+  if (!input.maximized && !input.fullScreen) return { ...input.bounds }
+  // macOS 拖到副屏后直接最大化/贴边/全屏时，getNormalBounds() 可能仍滞留在拖拽前的主屏坐标；
+  // 只有 normalBounds 与当前窗口在同一显示器时才保留它，跨屏时以当前实际 bounds 为准。
+  const sameDisplay = input.displayIdFor(input.normalBounds) === input.displayIdFor(input.bounds)
+  const chosen = sameDisplay ? input.normalBounds : input.bounds
+  return {
+    ...chosen,
+    ...(input.maximized && !input.fullScreen ? { maximized: true } : {}),
+  }
+}
 
 export function createMainWindowSizeStore(directory: string, filename = 'main-window-size.json') {
   const path = join(directory, filename)
   return {
     read(): WindowGeometry | undefined {
       try {
-        const { width, height, x, y } = JSON.parse(readFileSync(path, 'utf8'))
-        if (Number.isSafeInteger(width) && width > 0 && Number.isSafeInteger(height) && height > 0)
-          return { width, height, ...(Number.isSafeInteger(x) && Number.isSafeInteger(y) ? { x, y } : {}) }
+        const raw = JSON.parse(readFileSync(path, 'utf8'))
+        const width = finiteInt(raw?.width)
+        const height = finiteInt(raw?.height)
+        if (width !== undefined && width > 0 && height !== undefined && height > 0) {
+          const x = finiteInt(raw?.x)
+          const y = finiteInt(raw?.y)
+          return {
+            width,
+            height,
+            ...(x !== undefined && y !== undefined ? { x, y } : {}),
+            ...(raw?.maximized === true ? { maximized: true } : {}),
+          }
+        }
       } catch {
         // 尺寸文件缺失或损坏时使用默认尺寸。
       }
     },
-    save({ width, height, x, y }: WindowGeometry): void {
-      writeWindowGeometry(path, { width, height, x, y })
+    save(bounds: WindowGeometry): void {
+      const width = finiteInt(bounds.width)
+      const height = finiteInt(bounds.height)
+      if (width === undefined || width <= 0 || height === undefined || height <= 0) return
+      const x = finiteInt(bounds.x)
+      const y = finiteInt(bounds.y)
+      writeWindowGeometry(path, {
+        width,
+        height,
+        ...(x !== undefined && y !== undefined ? { x, y } : {}),
+        ...(bounds.maximized === true ? { maximized: true } : {}),
+      })
     },
   }
 }
@@ -330,8 +376,12 @@ export function secureWindow(window: BrowserWindow, openExternal?: (url: string,
       if (securedWindows.has(contents) && item.getURL().startsWith('blob:')) {
         const name = item.getFilename()
         const mime = item.getMimeType().split(';', 1)[0]?.trim().toLowerCase()
-        if (mime === 'image/png' && /^mermaid-diagram-[\dTZ-]+\.png$/u.test(name)) {
+        if (mime === 'image/png' && /^(?:mermaid-)?diagram-[\dTZ-]+\.png$/u.test(name)) {
           item.setSaveDialogOptions({ defaultPath: name, filters: [{ name: 'PNG', extensions: ['png'] }] })
+          return
+        }
+        if (mime === 'image/svg+xml' && /^diagram-[\dTZ-]+\.svg$/u.test(name)) {
+          item.setSaveDialogOptions({ defaultPath: name, filters: [{ name: 'SVG', extensions: ['svg'] }] })
           return
         }
         const noteUrl = noteExportWindows.get(contents)

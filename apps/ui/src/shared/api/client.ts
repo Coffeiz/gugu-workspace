@@ -2,6 +2,7 @@
  * 咕咕 API 传输客户端。
  * 统一处理 Cookie 会话、CSRF、请求去重和错误映射。
  */
+import { createInFlightReads } from '@/utils/inFlightReads'
 import { i18n } from '@/i18n'
 import { getInteractionClientId } from '@/interaction/sync/InteractionSyncState'
 import { handleUnauthorized, isUnauthorizedResponse } from '@/services/authSession'
@@ -48,27 +49,19 @@ export interface RequestMeta { mutationId?: string; undoGroupId?: string; header
 
 // 同一标签页中多个页面/全局组件可能在启动时同时读取同一资源。只合并进行中的
 // GET；请求结束后立即移除，显式刷新仍会访问服务端。
-const inFlightGetRequests = new Map<string, Promise<unknown>>()
+const inFlightGetRequests = createInFlightReads()
+const sessionReads = createInFlightReads()
 
 export async function request<T = any>(method: string, path: string, body: any = null, isForm = false,
                                        signal?: AbortSignal, meta?: RequestMeta): Promise<T> {
   const sessionKey = getCookieValue(csrfCookieName)
   const canDeduplicate = method.toUpperCase() === 'GET' && !!sessionKey && !signal && !meta && body === null
-  if (!canDeduplicate) return performRequest<T>(method, path, body, isForm, signal, meta)
-
-  const key = JSON.stringify([sessionKey, path])
-  const cloneResult = (value: T): T =>
-    value === null || value === undefined || typeof value !== 'object' ? value : JSON.parse(JSON.stringify(value)) as T
-  const existing = inFlightGetRequests.get(key)
-  if (existing) return (existing as Promise<T>).then(cloneResult)
-
-  const pending = performRequest<T>(method, path, body, isForm, signal, meta)
-  inFlightGetRequests.set(key, pending)
-  const clearPending = () => {
-    if (inFlightGetRequests.get(key) === pending) inFlightGetRequests.delete(key)
-  }
-  void pending.then(clearPending, clearPending)
-  return pending.then(cloneResult)
+  const send = () => performRequest<T>(method, path, body, isForm, signal, meta)
+  const agent = path.startsWith('/agent/')
+  if (agent && !['GET', 'HEAD', 'OPTIONS'].includes(method.toUpperCase())) return sessionReads.mutate(send)
+  if (!canDeduplicate) return send()
+  const reads = agent ? sessionReads : inFlightGetRequests
+  return reads.read(JSON.stringify([sessionKey, path]), send)
 }
 
 async function performRequest<T>(method: string, path: string, body: any, isForm: boolean,

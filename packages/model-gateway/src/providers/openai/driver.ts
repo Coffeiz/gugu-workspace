@@ -5,7 +5,7 @@ import type { JsonObject, ProtocolDriver, ProviderConfig, ProviderDriverDependen
 import { classifyProviderError, ProviderError } from '../errors.js'
 import { endpoint, requestEvents, requestJson } from '../http.js'
 import { MODEL_UNSUPPORTED_IMAGE_PLACEHOLDER } from '../../projection.js'
-import { mergeOpenaiSystemMessages, prepareOpenAiCache, projectOpenai, sanitizeOpenaiToolHistory, transformOpenaiWireHistory } from './history.js'
+import { prepareOpenaiRows, prepareOpenAiCache, projectOpenai, transformOpenaiWireHistory } from './history.js'
 import { array, clone, finite, record, reportUsage, text } from '../values.js'
 
 function official(config: ProviderConfig): boolean {
@@ -27,6 +27,9 @@ export const openaiPolicy = createPolicy('unknown', {
   capabilities: () => ({ ...DEFAULT_CAPABILITIES, api_format: 'openai', cache_mode: 'active' }),
   supportedApiFormats: config => config.provider?.toLowerCase() === 'openai' ? ['openai', 'responses'] : ['openai'],
   baseUrl: config => normalizeBaseUrl(config.base_url || 'https://api.openai.com/v1'),
+  endpointPresets: config => config.provider?.toLowerCase() === 'openai'
+    ? [{ id: 'official', label: 'OpenAI 官方', url: 'https://api.openai.com/v1', protocols: ['openai', 'responses'] }]
+    : [],
   reasoningCapabilities: openaiReasoningCapabilities,
   responsesInputCapabilities: config => configuredResponsesInput(config, ['mp3', 'wav']),
   responsesPromptCacheKey: official,
@@ -58,11 +61,7 @@ export function openaiHttpRequest(input: ProviderInvocation, body: JsonObject, p
 
 function requestBody(input: ProviderInvocation, deps: ProviderDriverDependencies, streaming: boolean) {
   const stableSize = input.stableHistoryCount ?? input.history.length
-  const stable = sanitizeOpenaiToolHistory(input.history.slice(0, stableSize))
-  const dynamic = sanitizeOpenaiToolHistory(input.history.slice(stableSize))
-  const history = mergeOpenaiSystemMessages([...stable, ...dynamic], input.system)
-  // 独立分支会在没有历史时仍新增基础system；它属于固定前缀，不是动态任务。
-  const stableCount = mergeOpenaiSystemMessages(stable, input.system).length
+  const { history, stableCount } = prepareOpenaiRows(input.history, stableSize, input.system)
   const capabilities = input.policy.capabilities(input.config)
   const enabled = (kind: 'image' | 'audio' | 'video') => (input.config.capability_overrides?.[kind] ?? input.config[kind] ?? capabilities[kind]) === true
   const imageEnabled = enabled('image')
@@ -81,7 +80,11 @@ function requestBody(input: ProviderInvocation, deps: ProviderDriverDependencies
           content.push({ type: 'text', text: MODEL_UNSUPPORTED_IMAGE_PLACEHOLDER })
         continue
       }
-      content.push(raw)
+      // 检查点可能重排文本块的键，统一新消息与恢复消息的请求前缀，保留缓存标记等字段。
+      if (part.type === 'text' && typeof part.text === 'string') {
+        changed = true
+        content.push({ type: 'text', text: part.text, ...raw as JsonObject })
+      } else content.push(raw)
     }
     return changed ? { ...row, content } : row
   })

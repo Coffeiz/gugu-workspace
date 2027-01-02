@@ -28,20 +28,20 @@ const isTerms = computed(() => route.path.startsWith('/terms'))
 </script>
 
 <style scoped>
-.privacy-page { position: fixed; inset: 0; overflow-y: auto; display: flex; align-items: flex-start; justify-content: center; font-family: var(--font-sans); padding: 40px 16px 60px; }
+.privacy-page { position: fixed; inset: 0; overflow-y: auto; display: flex; align-items: flex-start; justify-content: center; font-family: var(--font-sans); padding: 40px var(--space-lg) 60px; }
 .privacy-card { width: 100%; max-width: 760px; position: relative; z-index: 1; background: rgba(255,255,255,0.56); border: 1px solid rgba(255,255,255,0.76); border-radius: 20px; box-shadow: 0 20px 60px rgba(80,90,110,0.12), inset 0 1px 0 rgba(255,255,255,0.95), inset 1px 0 0 rgba(255,255,255,0.55); overflow: hidden; }
-.privacy-header { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; padding: 14px 22px; background: rgba(255,255,255,0.5); border-bottom: 1px solid rgba(0,0,0,0.06); }
+.privacy-header { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: var(--space-md); padding: 14px 22px; background: rgba(255,255,255,0.5); border-bottom: 1px solid rgba(0,0,0,0.06); }
 .privacy-header :deep(.language-switcher) { justify-content: flex-end; }
-.back-link { display: flex; align-items: center; gap: 5px; justify-self: start; font-size: 13px; color: var(--text-secondary, #6b7280); text-decoration: none; transition: color 0.15s; }
+.back-link { display: flex; align-items: center; gap: var(--space-xs); justify-self: start; font-size: var(--font-size-ui); color: var(--text-secondary, #6b7280); text-decoration: none; transition: color 0.15s; }
 .back-link:hover { color: var(--text-primary, #1a1d27); }
-.header-brand { justify-self: center; font-size: 13px; font-weight: 600; color: var(--text-secondary, #6b7280); }
+.header-brand { justify-self: center; font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); color: var(--text-secondary, #6b7280); }
 .privacy-body { padding: 32px 36px 40px; }
 @media (max-width: 620px) {
-  .privacy-page { padding: 16px 8px 28px; }
+  .privacy-page { padding: var(--space-lg) var(--space-sm) 28px; }
   .privacy-header { grid-template-columns: 1fr auto; }
   .header-brand { grid-column: 1 / -1; grid-row: 1; }
   .back-link { grid-row: 2; }
   .privacy-header :deep(.language-switcher) { grid-row: 2; }
-  .privacy-body { padding: 24px 20px 30px; }
+  .privacy-body { padding: var(--space-xl) 20px 30px; }
 }
 </style>

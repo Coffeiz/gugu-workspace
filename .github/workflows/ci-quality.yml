@@ -6,6 +6,7 @@ permissions:
 
 jobs:
   quality:
+    name: Metadata and test boundaries
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -16,7 +17,7 @@ jobs:
       - run: pnpm --filter gugu-workspace install --frozen-lockfile --ignore-scripts
       - run: pnpm release:check
       - run: node --test scripts/ci/*.test.ts packages/updater/tests/*.test.ts
-      - name: 元数据与测试边界
+      - name: Check metadata and test boundaries
         run: |
           node scripts/tests/check-shared-typescript.ts
           node scripts/tests/check-test-metadata.ts

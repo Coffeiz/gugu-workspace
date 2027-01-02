@@ -1,5 +1,5 @@
-import type { Json, RunIdentity } from '../agent/models.js'
-import type { ContextDataPorts } from '../agent/ports.js'
+import type { Json, RunIdentity } from '@gugu/agent/models'
+import type { ContextDataPorts } from '@gugu/agent/ports'
 import type { ImActor } from './access.js'
 
 export interface ImMemoryScopeFile {

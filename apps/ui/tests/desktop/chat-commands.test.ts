@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { agentCommandMenu } from '@gugu/core/agent/commands/menu'
+import { agentCommandMenu } from '@gugu/agent/commands/menu'
 
 const { listCommands } = vi.hoisted(() => ({ listCommands: vi.fn(async () => ({ commands: [] })) }))
 vi.mock('@/services/api', () => ({ agentApi: { listCommands } }))
@@ -15,10 +15,8 @@ it('桌面从 Core 目录展示入口已支持的命令', async () => {
 })
 
 it('全角命令和别名使用同一帮助，需进入 Agent 的命令继续走发送流程', async () => {
-  const automaticMode = { read: vi.fn(async () => true), write: vi.fn(async (enabled: boolean) => enabled) }
-  const resolve = createDesktopChatCommandAccess(automaticMode)
-  await expect(resolve(' ／ AUTO　On ', null)?.()).resolves.toMatchObject({ automaticModeEnabled: true })
-  expect(automaticMode.write).toHaveBeenCalledExactlyOnceWith(true)
+  const resolve = createDesktopChatCommandAccess()
+  expect(resolve('／auto on', 42)).toBeUndefined()
   await expect(resolve('／H　／MEM', null)?.()).resolves.toMatchObject({ text: expect.stringContaining('/memory') })
   await expect(resolve('/help compact', null)?.()).resolves.toMatchObject({ text: expect.stringContaining('/compact') })
   expect(resolve('/compact', 42)).toBeUndefined()
@@ -31,7 +29,7 @@ it('全角命令和别名使用同一帮助，需进入 Agent 的命令继续走
 })
 
 it('桌面独有的 Shell 命令由本地处理，支持全角输入和帮助', async () => {
-  const resolve = createDesktopChatCommandAccess({ read: async () => false, write: async value => value })
+  const resolve = createDesktopChatCommandAccess()
   await expect(resolve('／shell isolated', null)?.()).resolves.toMatchObject({ text: '请先建立会话。' })
   await expect(resolve('/help shell', 42)?.()).resolves.toMatchObject({ text: expect.stringContaining('/shell isolated') })
 })

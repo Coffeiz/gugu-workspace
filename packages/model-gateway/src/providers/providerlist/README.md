@@ -28,3 +28,9 @@ Web Host 的个人 BYOK、管理后台 LLM 预设和桌面个人模型共用以�
 | ModelPicker 与 useModelDirectory | 选择、过滤、请求隔离和官方优先级。不会将用户密钥、输入或模型配置发送给 ProviderList。 |
 
 测试覆盖见 Core 的 providerlist.test.ts、桌面的 agent-model.test.ts 和共享界面的 ProfileByokPane.test.ts。
+
+### 持续推理
+
+公开目录版本的日期之后可接十六进制摘要，同日更新按摘要是否变化识别。供应项未传 `model_ref` 时只借用同厂商、同服务、同 ID 的随包关联，不根据相似名称猜测。显式布尔值 `persistent_reasoning` 优先，否则检查 `capabilities.persistent` 是否包含 `24h`。更新后没有明确能力的条目关闭持续入口，不沿用随包肯定值。
+
+`chatReasoningOptions` 单独投影 `persistentReasoning`。宿主策略、官方 Responses 路由和业务工具能力必须同时通过，详见 [PRD-LLM-36](../../../../../docs/prds/PRD-LLM-36-Responses持久推理与时限续接.md)。

@@ -91,24 +91,24 @@ function onToggle(key: string, enabled: boolean) {
   align-items: flex-start;
   width: 100%;
   box-sizing: border-box;
-  gap: 9px;
+  gap: var(--space-sm);
 }
 
 .capability-overrides {
   display: grid;
   width: 100%;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
+  gap: var(--space-sm);
 }
 
 .capability-override {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: var(--space-sm);
   min-height: 20px;
   min-width: 0;
   color: var(--text-primary, rgba(255, 255, 255, 0.78));
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   line-height: 20px;
   cursor: pointer;
   white-space: nowrap;
@@ -118,8 +118,8 @@ function onToggle(key: string, enabled: boolean) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 5px;
-  font-size: 11px;
+  gap: var(--space-xs);
+  font-size: var(--font-size-xs);
   line-height: 18px;
 }
 
@@ -147,7 +147,7 @@ function onToggle(key: string, enabled: boolean) {
 
 .modal-hint {
   color: var(--text-secondary, rgba(255, 255, 255, 0.5));
-  font-size: 11px;
+  font-size: var(--font-size-xs);
   line-height: 1.5;
 }
 </style>

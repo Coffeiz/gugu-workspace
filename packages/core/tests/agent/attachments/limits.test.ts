@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ATTACHMENT_MAX_BYTES, ATTACHMENT_MAX_LABEL } from '../../../src/agent/attachments/limits.js'
+import { ATTACHMENT_MAX_BYTES, ATTACHMENT_MAX_LABEL } from '@gugu/agent/attachments/limits'
 
 describe('附件统一上限', () => {
   it('单文件上限为 100 MB，且展示文案与数值一致', () => {

@@ -1,5 +1,5 @@
 import { CoreError } from '../contracts/index.js'
-import type { Transaction } from 'kysely'
+import type { Kysely, Transaction } from 'kysely'
 import { recordForwardUndoOperation } from '../data/undo.js'
 import type { Backend } from '../data/repositories.js'
 import type { Database } from '../data/schema.js'
@@ -92,4 +92,10 @@ export function desktopProjectDeleteUndoRecord(
       Object.entries(before).map(([ref, value]) => [ref, { version: Number(value.version) }]),
     ),
   }
+}
+
+/** 目录补偿前按所有者核实状态。未查到项目与未删除必须区分。 */
+export function readProjectDeletion(db: Kysely<Database>, ownerId: string, projectId: number) {
+  return db.selectFrom('projects').select(['deleted_at'])
+    .where('user_id', '=', ownerId.replaceAll('-', '')).where('id', '=', projectId).executeTakeFirst()
 }

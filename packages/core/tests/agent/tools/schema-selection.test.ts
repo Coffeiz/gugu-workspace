@@ -1,9 +1,9 @@
-import { rankToolSearch } from '../../../src/agent/tools/meta/search-tools.js'
-import { createSearchToolsTool } from '../../../src/agent/tools/meta/index.js'
+import { rankToolSearch } from '@gugu/agent/tools/meta/search-tools'
+import { createSearchToolsTool } from '@gugu/agent/tools/meta/index'
 import { expect, it, vi } from 'vitest'
-import { createToolRegistry } from '../../../src/agent/tools/registry.js'
-import type { ToolDefinition } from '../../../src/agent/tools/contracts.js'
-import { createAgentToolBrief, projectAgentToolBrief } from '../../../src/agent/capabilities/brief.js'
+import { createToolRegistry } from '@gugu/agent/tools/registry'
+import type { ToolDefinition } from '@gugu/agent/tools/contracts'
+import { createAgentToolBrief, projectAgentToolBrief } from '@gugu/agent/capabilities/brief'
 
 const identity = { ownerId: 'owner-a', sessionId: 'session-a', runId: 'run-a' }
 function definition(name: string, execute: ToolDefinition['execute']): ToolDefinition {
@@ -41,8 +41,7 @@ it('工具搜索按用途排序，多个候选只给扁平参数，精确查询�
   })
   const search = await run({ query: '在日历里安排会议' })
   expect(search).toMatchObject({ kind: 'completed', successful: true, value: { results: [
-    { name: 'create_event', parameters: [{ name: 'title', type: 'string', required: true },
-      { name: 'reminder', type: 'object', required: false }], requires_full_schema: true },
+    { name: 'create_event', description: '创建日历活动' },
     { name: 'list_events' },
   ] } })
   expect(search).not.toHaveProperty('canonicalEvents')
@@ -107,4 +106,25 @@ it('文件技能目录按已授权快照提供名称、描述和可用路径', (
   expect(brief.skillCatalog).toContain('"path":"/skills/demo"')
   expect(brief.skillCatalog).not.toContain('停用技能')
   expect(brief.skillCatalog).not.toContain('未映射技能')
+})
+
+it('工具简介字段签名保留 integer/number 的上下界（含嵌套对象）', () => {
+  const brief = createAgentToolBrief({ tool_injection_mode: 'description' }, [{
+    name: 'remember',
+    schema: { type: 'function', function: { name: 'remember', description: '记住信息', parameters: {
+      type: 'object',
+      properties: {
+        importance: { type: 'integer', minimum: 1, maximum: 5 },
+        count: { type: 'integer', minimum: 1 },
+        limit: { type: 'integer', maximum: 20 },
+        ratio: { type: 'number', exclusiveMinimum: 0, maximum: 1 },
+        region: { type: 'object', properties: { x_min: { type: 'number', minimum: 0, maximum: 1 } } },
+      },
+    } } },
+  }])
+  expect(brief.toolCatalog).toContain('importance(integer[1..5])')
+  expect(brief.toolCatalog).toContain('count(integer[>=1])')
+  expect(brief.toolCatalog).toContain('limit(integer[<=20])')
+  expect(brief.toolCatalog).toContain('ratio(number[>0,<=1])')
+  expect(brief.toolCatalog).toContain('x_min:number[0..1]')
 })

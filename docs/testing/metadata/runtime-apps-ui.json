@@ -1,4 +1,20 @@
 {
+  "apps/ui/tests/desktop/external-reply.test.ts": {
+    "domain": "desktop",
+    "layer": "L2",
+    "owner": "apps/ui/src/desktop/external-agents",
+    "productionEntry": "apps/ui/src/desktop/external-agents/components/ExternalReply.vue",
+    "keyBehavior": "外部智能体流式回复分批淡入并完整收尾，切换历史消息不重播",
+    "ci": "frontend"
+  },
+  "apps/ui/tests/desktop/external-session-delete.test.ts": {
+    "domain": "desktop",
+    "layer": "L2",
+    "owner": "apps/ui/src/desktop/external-agents",
+    "productionEntry": "apps/ui/src/desktop/external-agents/composables/useExternalAgents.ts",
+    "keyBehavior": "原生会话删除必须确认，取消和原生删除失败时保留列表记录",
+    "ci": "frontend"
+  },
   "apps/ui/e2e/mind-canvas-note.spec.ts": {
     "domain": "ui",
     "layer": "L2",
@@ -139,8 +155,8 @@
     "domain": "chat",
     "layer": "L0",
     "owner": "apps/ui",
-    "productionEntry": "apps/ui/src/web/main.ts",
-    "keyBehavior": "项目概览按截止日排序，保留进度并仅生成允许的项目入口；今日日程把全天项排在最前面，时间段和详情入口可用；空结果有提示，未知模板与未闭合围栏保留正文",
+    "productionEntry": "apps/ui/src/shared/components/common/chat/messages/smart/chatSmartLayout.ts",
+    "keyBehavior": "智能视图 DSL 的校验与隔离、语义分组、布局候选选择、对象引用、流式状态和控件联动",
     "ci": "frontend"
   },
   "apps/ui/tests/chat/chatRuntimeReference.test.ts": {
@@ -163,7 +179,7 @@
     "domain": "chat",
     "layer": "L0",
     "owner": "apps/ui",
-    "productionEntry": "@gugu/core/agent/chat-sse",
+    "productionEntry": "@gugu/agent/chat-sse",
     "keyBehavior": "桌面忽略 Web 会话通知，并在旧流结束后根据平台通知补读 IM 消息；Web 接入会话接口后仍补读历史并续接实时运行；上翻立即取消待执行的贴底，回到底部后恢复跟随",
     "ci": "frontend"
   },
@@ -291,7 +307,7 @@
     "domain": "desktop",
     "layer": "L0",
     "owner": "apps/ui",
-    "productionEntry": "@gugu/core/agent/commands/menu",
+    "productionEntry": "@gugu/agent/commands/menu",
     "keyBehavior": "桌面从 Core 目录展示入口已支持的命令；全角命令和别名使用同一帮助，需进入 Agent 的命令继续走发送流程；桌面独有的 Shell 命令由本地处理，支持全角输入和帮助",
     "ci": "frontend"
   },
@@ -597,6 +613,22 @@
     "owner": "apps/ui",
     "productionEntry": "apps/ui/src/web/main.ts",
     "keyBehavior": "live-event-v1；接受待发队列变更事件供聊天窗口即时同步；接受 Skill 目录变更事件，使跨端创建能触发页面刷新",
+    "ci": "frontend"
+  },
+  "apps/ui/tests/desktop/external-drafts.test.ts": {
+    "domain": "desktop",
+    "layer": "L2",
+    "owner": "apps/ui/src/desktop/external-agents",
+    "productionEntry": "apps/ui/src/desktop/external-agents/composables/useExternalAgents.ts",
+    "keyBehavior": "切换外部会话时保留各自的草稿",
+    "ci": "frontend"
+  },
+  "apps/ui/tests/desktop/external-queue.test.ts": {
+    "domain": "desktop",
+    "layer": "L2",
+    "owner": "apps/ui/src/desktop/external-agents",
+    "productionEntry": "apps/ui/src/desktop/external-agents/components/ExternalQueue.vue",
+    "keyBehavior": "展示外部会话队列并将用户操作提交给会话服务",
     "ci": "frontend"
   }
 }

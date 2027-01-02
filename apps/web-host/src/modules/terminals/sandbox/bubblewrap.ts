@@ -7,7 +7,7 @@ import type { BubblewrapMount } from '@gugu/sandbox/linux/bubblewrap'
 import type { TerminalCommandInput } from '@gugu/core/terminals/command'
 import { parseShellTrash, shellTrashPrefix, type ShellTrashCommand } from '../shell/trash.js'
 import { isIsolatedWorkspaceWrite } from '../shell/workspace-write.js'
-import { classifyShellCommandRisk } from '@gugu/core/agent/security/shell-command-risk'
+import { classifyShellCommandRisk } from '@gugu/agent/security/shell-command-risk'
 
 export interface ShellMountPlan {
   sandboxCwd: string

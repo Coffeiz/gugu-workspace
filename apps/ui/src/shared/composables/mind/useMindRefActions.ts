@@ -6,7 +6,7 @@ import { useMindAccess } from '@/services/mindAccess'
  */
 import { useProjectStore } from '@/stores/projects'
 import { useEventModalStore } from '@/stores/eventModal'
-import { usePreviewStore, isPreviewable } from '@/stores/preview'
+import { usePreviewStore, isPreviewable, type PreviewFile } from '@/stores/preview'
 import { useUiStore } from '@/stores/ui'
 import { hasInjectionContext, inject, type InjectionKey } from 'vue'
 import { useRouter } from 'vue-router'
@@ -14,6 +14,7 @@ import { agentApi } from '@/services/api'
 import { usePathFileAccess } from '@/services/pathFileAccess'
 import { useFileOpenAccess } from '@/services/fileOpenAccess'
 import { shouldOpenFileInSystem } from '@gugu/desktop-contracts/file-preview'
+import { chatCalendarEventsKey, type ChatCalendarEvent } from '@/components/common/chat/messages/chatPresentationAccess'
 import { eventsApi } from '@/api/calendar'
 import { errorMessage, showAppError, showAppNotice } from '@/composables/core/useAppToast'
 import { i18n } from '@/i18n'
@@ -27,16 +28,63 @@ export const openProjectReferenceKey: InjectionKey<(id: number) => Promise<boole
 
 export type MindRefState = 'available' | 'missing' | 'unknown'
 
+type FileOpenOptions = { revealUnsupportedFile?: boolean; preferPreview?: boolean; sourceLines?: PreviewFile['sourceLines'] }
+
+export function useWorkspaceFileOpener() {
+  const pathFilesApi = usePathFileAccess()
+  const router = useRouter()
+  const previewStore = usePreviewStore()
+  const fileOpenAccess = useFileOpenAccess()
+  const uiStore = useUiStore()
+  return async (refId: string | number, options: FileOpenOptions = {}) => {
+    const file = decodeMindFileReference(refId)
+    if (!file) return false
+    if (typeof file.directoryId === 'string' && file.directoryId.startsWith('desktop:') && !fileOpenAccess) {
+      showAppNotice(i18n.global.t('filesUi.desktopReferenceOnly'))
+      return true
+    }
+    const filename = file.relativePath.split('/').at(-1)!
+    const dot = filename.lastIndexOf('.')
+    const ext = dot > 0 ? filename.slice(dot + 1) : ''
+    const useSystem = !options.preferPreview && fileOpenAccess && shouldOpenFileInSystem(fileOpenAccess.getOpenPreference(), ext, undefined, { audioPlayerAvailable: true })
+    if (useSystem && fileOpenAccess.canOpenInSystem(file)) await fileOpenAccess.openInSystem(file)
+    else if ((!useSystem || options.revealUnsupportedFile) && isPreviewable(ext)) previewStore.open({ displayName: dot > 0 ? filename.slice(0, dot) : filename, ext, workspaceFile: file, sourceLines: options.sourceLines })
+    else if (options.revealUnsupportedFile) {
+      uiStore.pendingFileTarget = { kind: 'file', pathFile: { ...file, directoryName: '' } }
+      await router.push('/files')
+    }
+    else await pathFilesApi.download(file).catch(error => showAppNotice(error instanceof Error ? error.message : i18n.global.t('mindUi.referenceMissing')))
+    return true
+  }
+}
+
+// 同一批笔记和画布引用共用正在读取的本机日历，不缓存已完成结果。
+const pendingCalendars = new WeakMap<() => Promise<ChatCalendarEvent[]>, Promise<ChatCalendarEvent[]>>()
+export function useEventReference() {
+  const local = hasInjectionContext() ? inject(chatCalendarEventsKey, null) : null
+  async function read(id: number): Promise<(ChatCalendarEvent & { description?: string | null }) | null> {
+    if (!local) return eventsApi.get(id)
+    let pending = pendingCalendars.get(local)
+    if (!pending) {
+      pending = local().finally(() => pendingCalendars.delete(local))
+      pendingCalendars.set(local, pending)
+    }
+    return (await pending).find(item => item.id === id) ?? null
+  }
+  return { read, local: !!local }
+}
+
 export function useMindRefActions() {
   const pathFilesApi = usePathFileAccess()
   const mindApi = useMindAccess()
   const projectStore = useProjectStore()
   const eventModalStore = useEventModalStore()
   const router = useRouter()
-  const previewStore = usePreviewStore()
+  const openWorkspaceFile = useWorkspaceFileOpener()
   const fileOpenAccess = useFileOpenAccess()
   const uiStore = useUiStore()
   const injectionAvailable = hasInjectionContext()
+  const calendar = useEventReference()
   const locate = (injectionAvailable ? inject(locateSessionMessageKey, null) : null) ?? agentApi.getMessageLocation
   const openProjectReference = injectionAvailable ? inject(openProjectReferenceKey, null) : null
 
@@ -62,8 +110,7 @@ export function useMindRefActions() {
     if (refType === 'folder') return decodeMindFileReference(refId) ? 'unknown' : 'missing'
     if (refType === 'event') {
       try {
-        await eventsApi.get(numericId)
-        return 'available'
+        return await calendar.read(numericId) ? 'available' : 'missing'
       } catch (error) {
         return isNotFound(error) ? 'missing' : 'unknown'
       }
@@ -111,7 +158,14 @@ export function useMindRefActions() {
     }
   }
 
-  async function openMindRef(refType: string, refId: number | string, options: { revealUnsupportedFile?: boolean; preferPreview?: boolean } = {}) {
+  async function openMindRef(refType: string, refId: number | string, options: FileOpenOptions = {}) {
+    if (refType === 'event' && calendar.local) {
+      const id = Number(refId)
+      if (!Number.isSafeInteger(id) || id < 1) return false
+      uiStore.pendingCalendarEvent = { id }
+      await router.push('/calendar')
+      return true
+    }
     if (refType === 'project' && openProjectReference) {
       const id = Number(refId)
       if (!Number.isSafeInteger(id) || id < 1) return false
@@ -132,24 +186,7 @@ export function useMindRefActions() {
       catch (error) { showAppError(errorMessage(error)); return false }
     }
     if (refType === 'file' && isWorkspaceFileReference(refId)) {
-      const file = decodeMindFileReference(refId)
-      if (!file) return false
-      if (typeof file.directoryId === 'string' && file.directoryId.startsWith('desktop:') && !fileOpenAccess) {
-        showAppNotice(i18n.global.t('filesUi.desktopReferenceOnly'))
-        return true
-      }
-      const filename = file.relativePath.split('/').at(-1)!
-      const dot = filename.lastIndexOf('.')
-      const ext = dot > 0 ? filename.slice(dot + 1) : ''
-      const useSystem = !options.preferPreview && fileOpenAccess && shouldOpenFileInSystem(fileOpenAccess.getOpenPreference(), ext, undefined, { audioPlayerAvailable: true })
-      if (useSystem && fileOpenAccess.canOpenInSystem(file)) await fileOpenAccess.openInSystem(file)
-      else if ((!useSystem || options.revealUnsupportedFile) && isPreviewable(ext)) previewStore.open({ displayName: dot > 0 ? filename.slice(0, dot) : filename, ext, workspaceFile: file })
-      else if (options.revealUnsupportedFile) {
-        uiStore.pendingFileTarget = { kind: 'file', pathFile: { ...file, directoryName: '' } }
-        await router.push('/files')
-      }
-      else await pathFilesApi.download(file).catch(error => showAppNotice(error instanceof Error ? error.message : i18n.global.t('mindUi.referenceMissing')))
-      return true
+      return openWorkspaceFile(refId, options)
     }
     if (refType === 'note') {
       const id = Number(refId)

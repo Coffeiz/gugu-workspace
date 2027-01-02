@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
-import { createRememberTool } from '../../../src/agent/tools/memory/index.js'
-import { createToolRegistry } from '../../../src/agent/tools/registry.js'
-import type { MemoryRow } from '../../../src/agent/memory/remember.js'
+import { createRememberTool } from '@gugu/agent/tools/memory/index'
+import { createToolRegistry } from '@gugu/agent/tools/registry'
+import type { MemoryRow } from '@gugu/agent/memory/remember'
 
 it('先按相似文本忘记，再记录新画像，按实际相似差异生成回执', async () => {
   const identity = { ownerId: '小北', sessionId: '1', runId: 'run' }
@@ -29,7 +29,7 @@ it('先按相似文本忘记，再记录新画像，按实际相似差异生成�
 })
 
 it('同义行为记录保留身份并更新置信度和重要度，删除时返回实际影响', async () => {
-  const { applyRememberEdit } = await import('../../../src/agent/memory/remember.js')
+  const { applyRememberEdit } = await import('@gugu/agent/memory/remember')
   const before = [{ id: 'synthetic', text: '部署之前先运行扫描', kind: 'inferred', conf: 0.93, imp: 3, ts: 1 }]
   const updated = applyRememberEdit(before, {
     target: 'pattern', text: '部署之前先运行扫描', importance: 5, remove: [],
@@ -48,7 +48,7 @@ it('群主人默认写当前群画像，个人记忆必须显式选择，成员�
     execute: async () => { throw new Error('不执行进程') } }
   let groupId = 'alpha', authorized = true
   const rows = new Map<string, MemoryRow[]>()
-  const port: import('../../../src/agent/tools/memory/index.js').RememberMemoryPort = {
+  const port: import('@gugu/agent/tools/memory/index').RememberMemoryPort = {
     async mutate(_, input, _signal, edit) {
       const key = input.group?.scope_id ?? input.target
       const result = edit(rows.get(key) ?? [])

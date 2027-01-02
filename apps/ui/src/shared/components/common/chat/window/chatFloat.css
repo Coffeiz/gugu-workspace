@@ -1,0 +1,49 @@
+.chat-pin-float {
+  position: absolute;
+  inset-block-start: var(--space-md);
+  inset-inline: var(--space-md);
+  z-index: calc(var(--scrollbar-overlay-z-index) + 1);
+  pointer-events: none;
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-xs);
+  container-type: inline-size;
+}
+/* 窄窗中为右侧按钮让位，避免覆盖计时。 */
+@container (max-width: 370px) {
+  .chat-pin-float > :deep(.persistent-indicator) { inset-inline-start: 0; transform: none; }
+}
+.chat-pins-toggle {
+  pointer-events: auto;
+  position: relative;
+  display: grid;
+  place-items: center;
+  inline-size: var(--control-height-md);
+  block-size: var(--control-height-md);
+  border: 1px solid var(--gugu-chat-assistant-border);
+  border-radius: 50%;
+  background: var(--surface-raised);
+  color: var(--content-secondary);
+  box-shadow: var(--elevation-card);
+  cursor: pointer;
+  transition: color var(--motion-hover-control) var(--motion-ease-standard), background-color var(--motion-hover-control) var(--motion-ease-standard);
+}
+.chat-pins-toggle:is(:hover, [aria-expanded="true"]) {
+  background: color-mix(in srgb, var(--surface-raised) 92%, var(--action-primary));
+  color: var(--action-primary);
+}
+.chat-pin-panel {
+  position: absolute;
+  inset-block-start: calc(100% + var(--space-xs));
+  inset-inline-end: 0;
+  inline-size: min(340px, 100%);
+  box-sizing: border-box;
+  pointer-events: auto;
+  overflow: hidden;
+  border: 1px solid var(--gugu-chat-assistant-border);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  box-shadow: var(--elevation-card);
+  color: var(--content-primary);
+}
+@media (prefers-reduced-motion: reduce) { .chat-pins-toggle { transition: none; } }

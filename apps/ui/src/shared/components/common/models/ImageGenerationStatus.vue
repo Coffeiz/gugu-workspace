@@ -74,11 +74,11 @@ const effectStyle = computed(() => {
 
 .image-generation-status--cover {
   position: absolute;
-  inset: 0;
-  inline-size: 100%;
+  inset: -1px;
+  inline-size: auto;
   aspect-ratio: auto;
   border: 0;
-  border-radius: inherit;
+  border-radius: 0;
 }
 .image-generation-status:is([data-state='failed'], [data-state='unavailable']) {
   --image-status-accent: var(--status-danger);

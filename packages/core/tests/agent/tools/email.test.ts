@@ -1,13 +1,13 @@
 import { sanitizeEmailHtml } from '../../../src/email/html.js'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { initializeSqlite, openSqliteRuntime } from '../../../src/data/sqlite.js'
 import { expect, it, vi } from 'vitest'
-import { createConfirmationGate, type ConfirmationIntent, type ConfirmationClaimReference } from '../../../src/agent/tools/confirmation.js'
-import { createSendEmailTool, createDurableAgentEmailDelivery } from '../../../src/agent/tools/email/index.js'
-import { createToolRegistry } from '../../../src/agent/tools/registry.js'
-import type { ToolScope } from '../../../src/agent/tools/contracts.js'
+import { createConfirmationGate, type ConfirmationIntent, type ConfirmationClaimReference } from '@gugu/agent/tools/confirmation'
+import { createSendEmailTool, createDurableAgentEmailDelivery } from '../../../src/email/agent-tools.js'
+import { createToolRegistry } from '@gugu/agent/tools/registry'
+import type { ToolScope } from '@gugu/agent/tools/contracts'
 
 it('邮件默认使用可信账号邮箱，确认绑定邮件内容和附件版本，重放只读收据', async () => {
   const identity = { ownerId: 'owner-a', sessionId: '1', runId: 'run-a' }
@@ -49,17 +49,23 @@ it('邮件默认使用可信账号邮箱，确认绑定邮件内容和附件版�
   })
   const call = { name: 'send_email', id: 'call-a', input: { subject: ' 计划 ', body: ' 正文 ', file_paths: ['/personal/示例.txt'] } }
   expect(await registry.tools.dispatch({ ...call, input: { ...call.input, client_id: 9 } }, scope)).toMatchObject({ value: { error: '联系人不存在' } })
-  expect(await registry.tools.dispatch(call, scope)).toMatchObject({ kind: 'waiting' })
+  const sections = [{ heading: '分段标题', text: '分段内容' }]
+  const invalid = await registry.tools.dispatch({ ...call, input: { ...call.input, section: sections } }, scope)
+  expect(invalid).toMatchObject({ successful: false, value: { schema_hints: expect.arrayContaining([expect.stringContaining('sections')]) } })
+  expect(prepare).not.toHaveBeenCalled()
+  const template = { ...call, input: { ...call.input, sections } }
+  expect(await registry.tools.dispatch(template, scope)).toMatchObject({ kind: 'waiting' })
+  expect(prepare.mock.calls[0]?.[1].sections).toEqual(sections)
   expect(prepare.mock.calls[0]?.[1]).toMatchObject({ recipient: 'owner@example.com', subject: '计划', body: '正文', format: 'template', filePaths: ['/personal/示例.txt'] })
   expect(send).not.toHaveBeenCalled()
 
   const resume = { ...scope, resolution: { status: 'confirmed' as const, interactionId: 'interaction-a', receiptId: 'receipt-a', value: null } }
   version = 'v2'
-  expect(await registry.tools.dispatch(call, resume)).toMatchObject({ successful: false })
+  expect(await registry.tools.dispatch(template, resume)).toMatchObject({ successful: false })
   expect(send).not.toHaveBeenCalled()
   version = 'v1'
-  expect(await registry.tools.dispatch(call, resume)).toEqual(accepted)
-  expect(await registry.tools.dispatch(call, resume)).toMatchObject({ successful: true, mutated: false })
+  expect(await registry.tools.dispatch(template, resume)).toEqual(accepted)
+  expect(await registry.tools.dispatch(template, resume)).toMatchObject({ successful: true, mutated: false })
   expect(send).toHaveBeenCalledTimes(1)
 })
 
@@ -193,6 +199,56 @@ it('完整邮件只提取正文并保留底色与惰性背景图', () => {
   expect(html).toContain('style="color:#333"')
   expect(html).toContain('data-mail-background="https://example.test/hero.png"')
   expect(html).not.toContain('url(')
+})
+
+it('收件保留收据的居中、图标、分栏和窄屏排版，发件不引入样式表', () => {
+  const source = '<head><style>.receipt{max-width:660px;margin:0 auto}.logo{width:80px}'
+    + '.column{display:inline-block;width:50%}@media only screen and (max-width: 600px){.column{width:100% !important}}</style></head>'
+    + '<body><main class="receipt"><img class="logo" src="cid:logo"><div class="column">账单</div><div class="column">合计</div></main></body>'
+  const html = sanitizeEmailHtml(source, true)
+  expect(html).toContain('class="receipt"')
+  expect(html).toContain('class="logo"')
+  expect(html).toContain('.receipt{max-width:660px;margin:0 auto}')
+  expect(html).toContain('.logo{width:80px}')
+  expect(html).toContain('.column{display:inline-block;width:50%}')
+  expect(html).toContain('@media only screen and (max-width: 600px){.column{width:100%!important}}')
+  expect(sanitizeEmailHtml(source)).not.toMatch(/<style|class=/)
+})
+
+it('合成收据保留属性选择器、留白与双栏，窄屏规则不引入远程资源', async () => {
+  const source = await readFile(new URL('./fixtures/receipt.html', import.meta.url), 'utf8')
+  const html = sanitizeEmailHtml(source, true)
+  expect(html).toContain('table[class="receipt"]{width:100%;max-width:660px;margin:20px auto')
+  expect(html).toContain('td[class="content"]{padding:0 20px 24px}')
+  expect(html).toContain('div[class="billing"]{display:flex;column-gap:24px;margin-top:36px}')
+  expect(html).toContain('div[class~="column"]{flex:1 1 0%;min-width:0}')
+  expect(html).toContain('@media only screen and (min-width: 0px) and (max-width: 540px){div[class="billing"]{display:block}')
+  expect(html).toContain('data-mail-image="https://example.invalid/logo.png"')
+  expect(html).not.toMatch(/<script|scriptRan|@import|track\.|url\(|src="https:/u)
+})
+
+it('收件排版剔除远程样式、字体、追踪资源与脚本，损坏样式不影响正文', () => {
+  const html = sanitizeEmailHtml('<style>@import "https://example.test/track";@font-face{src:url(remote)}'
+    + '.card{color:#333;background:url(remote);filter:url(remote);position:fixed;width:expression(bad)}</style>'
+    + '<style>.broken{</style><div class="card" onclick="bad()">正文</div><script>bad()</script>', true)
+  expect(html).toContain('正文')
+  expect(html).toContain('color:#333')
+  expect(html).not.toMatch(/import|font-face|remote|track|fixed|expression|onclick|script|broken/)
+})
+
+it('推荐邮件的头像背景等待授权，徽章和页脚头像保留模板像素尺寸', () => {
+  const source = '<a href="https://example.test/profile" style="display:inline-block;width:80px;height:80px;'
+    + 'background-image:url(https://example.test/avatar.png);background-size:cover;border-radius:50%"></a>'
+    + '<img width="12px" height="12px" src="cid:badge"><img width="42PX" height="42px" src="cid:footer">'
+    + '<span style="width:1px;height:1px;background:url(https://example.test/pixel.png)"></span>'
+    + '<span style="background:url(https://user:pass@example.test/private.png)"></span>'
+  const html = sanitizeEmailHtml(source, true)
+  expect(html).toContain('data-mail-background="https://example.test/avatar.png"')
+  expect(html).toContain('width:80px;height:80px;background-size:cover;border-radius:50%')
+  expect(html).toContain('<img width="12" height="12" src="cid:badge">')
+  expect(html).toContain('<img width="42" height="42" src="cid:footer">')
+  expect(html).not.toMatch(/pixel\.png|private\.png|url\(|src="https:/u)
+  expect(sanitizeEmailHtml(source)).not.toMatch(/data-mail-background|avatar\.png/u)
 })
 
 it('阅读邮件忽略 1 像素图片并保留叠加布局定位', () => {

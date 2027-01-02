@@ -1,8 +1,8 @@
 import { createCipheriv, createDecipheriv, hkdfSync } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { createBackgroundCheckpointCodec } from '../../../src/agent/run/checkpoint-worker.js'
-import { createAgentRunCodec } from '../../../src/agent/run/codec.js'
-import type { RunCheckpoint, RunEvent, RunIdentity } from '../../../src/agent/models.js'
+import { createBackgroundCheckpointCodec } from '@gugu/agent/harness/persistence/checkpoint-worker'
+import { createAgentRunCodec } from '@gugu/agent/harness/persistence/codec'
+import type { RunCheckpoint, RunEvent, RunIdentity } from '@gugu/agent/models'
 
 const identity: RunIdentity = { ownerId: '00000000-0000-4000-8000-000000000001', sessionId: '1', runId: 'run' }
 const checkpoint = { identity, version: 2, sequence: 1, status: 'running', context: null } as unknown as RunCheckpoint<unknown>
@@ -55,4 +55,21 @@ describe('Agent Run codec', () => {
     expect(() => codec.decryptCheckpoint(identity, 2, state.nonce, tampered)).toThrow('无法安全解密')
     expect(() => createAgentRunCodec('错误密钥').decryptCheckpoint(identity, 2, state.nonce, state.payload)).toThrow('无法安全解密')
   })
+})
+
+it('桌面大上下文后台压缩后可恢复，兼容旧密文并拒绝篡改与跨版本读取', async () => {
+  const background = createBackgroundCheckpointCodec(secret)
+  const codec = createAgentRunCodec(secret)
+  const context = { history: '合成上下文'.repeat(20000) }
+  const old = legacy(context, 'checkpoint_context', '2')
+  const packed = await background.encryptContext(identity, 2, context)
+  expect(packed.payload.byteLength).toBeLessThan(old.payload.byteLength)
+  for (const entry of [packed, old]) {
+    expect(codec.decryptCheckpointContext(identity, 2, entry.nonce, entry.payload)).toEqual(context)
+    expect(() => codec.decryptCheckpointContext(identity, 3, entry.nonce, entry.payload)).toThrow('无法安全解密')
+  }
+  const head = await background.encrypt({ ...checkpoint, sqliteContextVersion: 2 } as RunCheckpoint<unknown>)
+  expect((await background.decrypt(identity, 2, head.nonce, head.payload, packed)).context).toEqual(context)
+  packed.payload[0] = packed.payload[0]! ^ 1
+  await expect(background.decrypt(identity, 2, head.nonce, head.payload, packed)).rejects.toThrow('无法安全处理')
 })

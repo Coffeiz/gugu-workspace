@@ -64,7 +64,7 @@
             <tr>
               <th style="width:160px">{{ t('adminAudit.time') }}</th>
               <th style="width:120px">{{ t('adminAudit.operator') }}</th>
-              <th style="width:100px">{{ t('adminAudit.actionType') }}</th>
+              <th style="width:150px">{{ t('adminAudit.actionType') }}</th>
               <th>{{ t('adminAudit.descriptionCol') }}</th>
               <th style="width:130px">{{ t('adminAudit.ip') }}</th>
             </tr>
@@ -83,31 +83,22 @@
         </table>
 
         <!-- 分页 -->
-        <div class="pagination">
-          <span class="page-info">{{ t('adminAudit.count', { count: filtered.length }) }}</span>
-          <div class="page-btns">
-            <button class="page-btn" :disabled="page <= 1" @click="page--">
-              <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"
-                stroke-linecap="round" stroke-linejoin="round">
-                <path d="M10 3L5 8l5 5"/>
-              </svg>
-            </button>
-            <span class="page-num">{{ page }} / {{ totalPages }}</span>
-            <button class="page-btn" :disabled="page >= totalPages" @click="page++">
-              <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"
-                stroke-linecap="round" stroke-linejoin="round">
-                <path d="M6 3l5 5-5 5"/>
-              </svg>
-            </button>
-          </div>
-          <AdminSelect
-            :model-value="String(pageSize)"
-            :options="pageSizeOptions"
-            @update:model-value="pageSize = Number($event)"
-          />
-        </div>
       </template>
     </div>
+
+    <LogPagination
+      v-if="view === 'ops' && filtered.length"
+      :page="page"
+      :total-pages="totalPages"
+      :known-total="true"
+      :summary="t('adminAudit.count', { count: filtered.length })"
+      :page-size="pageSize"
+      :page-size-options="[20, 50, 100]"
+      :page-size-label="count => t('adminAudit.perPage', { count })"
+      @prev="page--"
+      @next="page++"
+      @update:page-size="pageSize = $event"
+    />
 
     <div v-else class="security-events">
       <div class="security-toolbar">
@@ -138,6 +129,7 @@
 </template>
 
 <script setup lang="ts">
+import LogPagination from '../../../../shared/components/common/logs/LogPagination.vue'
 import { ref, computed, watch, onMounted } from 'vue'
 import AdminDatePicker from '@/components/AdminDatePicker.vue'
 import AdminSelect from '@/components/AdminSelect.vue'
@@ -312,7 +304,7 @@ onMounted(() => { load(); loadSecurity() })
 .audit-log { min-height: 100%; }
 .security-events { padding: var(--admin-page-body-gap) var(--admin-page-inset) var(--admin-page-bottom); }
 .security-toolbar { display: flex; gap: var(--space-xs); align-items: center; margin-bottom: var(--space-md); }
-.security-table code { color: rgba(180,190,230,.75); font-size: 11px; }
+.security-table code { color: rgba(180,190,230,.75); font-size: var(--font-size-xs); }
 .security-events > .log-table-wrap { margin: 14px 0 calc(var(--space-xl) + var(--space-sm)); }
 .security-table { table-layout: fixed; }
 .security-table th:nth-child(1), .security-table td:nth-child(1) { width: 13%; }
@@ -327,28 +319,31 @@ onMounted(() => { load(); loadSecurity() })
 /* 筛选栏 */
 .filter-bar {
   display: flex; align-items: center; justify-content: space-between;
-  padding: var(--admin-page-body-gap) var(--admin-page-inset) 0; gap: var(--space-md); flex-wrap: wrap;
+  padding: var(--admin-page-body-gap) var(--admin-page-inset) 0; gap: var(--space-sm); flex-wrap: nowrap;
 }
-.filter-group  { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.filter-actions { display: flex; align-items: center; gap: var(--space-sm); }
+.filter-group  { display: flex; align-items: center; gap: var(--space-xs); flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; }
+.filter-actions { display: flex; align-items: center; gap: var(--space-xs); flex-shrink: 0; }
 
 .filter-input {
-  height: 34px; border-radius: 9px;
-  font-size: 13px; padding: 0 var(--space-md); outline: none;
+  height: var(--control-height-md); border-radius: 9px;
+  font-size: var(--font-size-ui); padding: 0 var(--space-md); outline: none;
+  flex: 0 1 180px; min-width: 120px; width: auto;
 }
-.filter-input  { width: 180px; }
 
-.date-range { display: flex; align-items: center; gap: 6px; }
-.date-sep   { color: rgba(255,255,255,0.25); font-size: 12px; }
+.date-range { display: flex; align-items: center; gap: var(--space-xs); flex-shrink: 0; }
+.date-sep   { color: var(--content-tertiary); font-size: var(--font-size-sm); }
+@media (max-width: 980px) {
+  .filter-bar, .filter-group { flex-wrap: wrap; }
+}
 
 .btn-export {
-  display: flex; align-items: center; gap: 6px;
-  height: 34px; padding: 0 14px; border-radius: 9px;
+  display: flex; align-items: center; gap: var(--space-sm);
+  height: var(--control-height-md); padding: 0 14px; border-radius: 9px;
   border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.05);
-  color: rgba(255,255,255,0.6); font-size: 13px; cursor: pointer;
+  color: var(--content-body); font-size: var(--font-size-ui); cursor: pointer;
   transition: all 0.15s;
 }
-.btn-export:hover:not(:disabled) { background: rgba(255,255,255,0.09); color: rgba(255,255,255,0.85); }
+.btn-export:hover:not(:disabled) { background: rgba(255,255,255,0.09); color: var(--content-primary); }
 .btn-export:disabled { opacity: 0.35; cursor: default; }
 
 /* 刷新按钮 .icon-btn 用 Admin 全局样式（AdminApp.vue）；spin 保留给下方 .spinner */
@@ -359,7 +354,7 @@ onMounted(() => { load(); loadSecurity() })
   background: rgba(255,255,255,0.03);
   border: 1px solid rgba(255,255,255,0.08);
   border-radius: 14px; overflow: hidden;
-  margin: var(--admin-page-panel-gap) var(--admin-page-inset) var(--admin-page-bottom);
+  margin: var(--admin-page-panel-gap) var(--admin-page-inset) 0;
 }
 
 .state-center {
@@ -373,27 +368,27 @@ onMounted(() => { load(); loadSecurity() })
   animation: spin 0.5s ease-out;
 }
 
-.log-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.log-table { width: 100%; border-collapse: collapse; font-size: var(--font-size-ui); }
 .log-table thead tr { border-bottom: 1px solid var(--panel-divider); }
 .log-table th {
   padding: 11px var(--space-lg); text-align: left;
-  color: rgba(255,255,255,0.3); font-weight: 600;
-  font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase;
+  color: var(--content-secondary); font-weight: var(--font-weight-medium);
+  font-size: var(--font-size-xs); letter-spacing: 0.04em; text-transform: uppercase;
 }
 .log-table td {
-  padding: 11px var(--space-lg); color: rgba(255,255,255,0.65);
+  padding: 11px var(--space-lg); color: var(--content-body);
   border-bottom: 1px solid var(--panel-divider);
 }
 .log-table tbody tr:last-child td { border-bottom: none; }
 
-.col-time { color: rgba(255,255,255,0.35); white-space: nowrap; font-size: 12px; }
-.col-user { color: rgba(255,255,255,0.8); font-weight: 500; }
-.col-desc { color: rgba(255,255,255,0.55); }
-.col-ip   { color: rgba(255,255,255,0.3); font-size: 12px; font-family: var(--font-family-mono); }
+.col-time { color: var(--content-tertiary); white-space: nowrap; font-size: var(--font-size-sm); }
+.col-user { color: var(--content-body); font-weight: var(--font-weight-medium); }
+.col-desc { color: var(--content-secondary); }
+.col-ip   { color: var(--content-tertiary); font-size: var(--font-size-sm); font-family: var(--font-family-mono); }
 
 .tag {
   display: inline-block; padding: 2px var(--space-sm); border-radius: 20px;
-  font-size: 11px; font-weight: 600; letter-spacing: 0.03em;
+  font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); letter-spacing: 0.03em;
 }
 .tag-login  { background: rgba(100,180,100,0.15); color: rgba(120,210,120,0.9); }
 .tag-config { background: rgba(120,140,220,0.15); color: rgba(150,170,240,0.9); }
@@ -406,15 +401,5 @@ onMounted(() => { load(); loadSecurity() })
   display: flex; align-items: center; gap: var(--space-md);
   padding: var(--space-md) var(--space-lg); border-top: 1px solid var(--panel-divider);
 }
-.page-info { font-size: 12px; color: rgba(255,255,255,0.3); flex: 1; }
-.page-btns { display: flex; align-items: center; gap: var(--space-sm); }
-.page-btn {
-  width: 28px; height: 28px; border-radius: 7px;
-  border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.05);
-  color: rgba(255,255,255,0.5); cursor: pointer; display: flex;
-  align-items: center; justify-content: center; transition: all 0.15s;
-}
-.page-btn:hover:not(:disabled) { background: rgba(255,255,255,0.09); color: rgba(255,255,255,0.8); }
-.page-btn:disabled { opacity: 0.25; cursor: default; }
-.page-num { font-size: 13px; color: rgba(255,255,255,0.5); min-width: 60px; text-align: center; }
+.page-info { font-size: var(--font-size-sm); color: var(--content-tertiary); flex: 1; }
 </style>

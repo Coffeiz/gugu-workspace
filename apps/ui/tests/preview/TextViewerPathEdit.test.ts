@@ -506,3 +506,21 @@ it('原生 HTML 和 Markdown 表格分别滚动，不把后续正文放进滚动
     })
   } finally { app.unmount(); host.remove() }
 })
+
+it('源码行定位高亮整段含空行，重新定位替换旧标记且不修改选区或内容', async () => {
+  const { EditorView } = await import('@codemirror/view')
+  const { sourceLineExtension, revealSourceLines } = await import('@/components/common/viewers/sourceLines')
+  const doc = 'one\ntwo\n\nfour'
+  const view = new EditorView({ doc, extensions: [sourceLineExtension], parent: document.body })
+  const highlighted = () => [...view.dom.querySelectorAll('.cm-source-target')].map(el => el.textContent)
+  try {
+    revealSourceLines(view, { start: 2, end: 3 })
+    expect(highlighted()).toEqual(['two', ''])
+    revealSourceLines(view, { start: 4, end: 999999999 })
+    expect(highlighted()).toEqual(['four'])
+    expect(view.state.selection.main.anchor).toBe(0)
+    expect(view.state.doc.toString()).toBe(doc)
+    revealSourceLines(view, { start: 7, end: 7 })
+    expect(highlighted()).toEqual([])
+  } finally { view.destroy() }
+})

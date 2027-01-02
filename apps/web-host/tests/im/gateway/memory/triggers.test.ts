@@ -8,7 +8,7 @@ import {createImReflectionTriggers,readImReflectionScopeVersions,ImReflectionTri
 import {reflectionScopeHash} from '../../../../src/modules/im/gateway/memory/codec.js'
 import {createImInboundEnvelope} from '../../../../src/modules/im/gateway/inbound/envelope.js'
 import {imConversationDigest,imConversationFingerprint,imConversationScopeHash} from '../../../../src/modules/im/gateway/agent/identity.js'
-import {enqueueAgentRunLocked} from '../../../../src/modules/agent/run/dispatch.js'
+import {enqueueAgentRunLocked} from '@gugu/agent-store/run/postgres/dispatch'
 
 const databaseUrl=process.env.GUGU_IM_GATEWAY_TEST_DATABASE_URL
 test('触发器参数或SQL故障固定脱敏，不返回伪空窗口',async()=>{

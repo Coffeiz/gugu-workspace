@@ -11,7 +11,7 @@ test('send_item 实际 Host adapter 读取 owner 文件，阻断越界路径和�
   const root = await mkdtemp(join(tmpdir(), 'gugu-agent-send-file-'))
   const ownerId = randomUUID(), identity = { ownerId, sessionId: '9', runId: 'send-file-run' }
   const relativePath = `${ownerId}/个人文件/report.txt`
-  let leaseCurrent = false, staged = 0
+  let leaseCurrent = true, staged = 0
   try {
     await mkdir(join(root, ownerId, '个人文件'), { recursive: true })
     await writeFile(join(root, relativePath), 'safe', 'utf8')
@@ -44,9 +44,12 @@ test('send_item 实际 Host adapter 读取 owner 文件，阻断越界路径和�
     assert.equal(escaped.kind, 'completed')
     if (escaped.kind === 'completed') {
       assert.equal(escaped.successful, false)
-      assert.equal((escaped.value as { error?: unknown }).error, '文件不存在或不可访问')
+      assert.equal((escaped.value as { error?: unknown }).error, 'tool_input_invalid')
     }
 
+    leaseCurrent = false
+    const revoked = await registry.tools.dispatch({ id: 'revoked', name: 'send_item', input: { items: [{ path: '/personal/report.txt' }] } }, scope)
+    assert.ok(revoked.kind === 'completed' && !revoked.successful && !revoked.artifact)
     const stale = await registry.tools.dispatch({ id: 'stale', name: 'send_item', input: { url: 'https://images.example/safe.png' } }, scope)
     assert.equal(stale.kind, 'completed')
     if (stale.kind === 'completed') assert.equal(stale.successful, false)
@@ -62,4 +65,25 @@ test('send_item 实际 Host adapter 读取 owner 文件，阻断越界路径和�
     }
     assert.equal(staged, 1)
   } finally { await rm(root, { recursive: true, force: true }) }
+})
+
+test('定时批量准备逐项复查租约，失效后不再读取附件', async () => {
+  const identity = { ownerId: randomUUID(), sessionId: '1', runId: 'batch' }
+  const opened: string[] = []
+  const resources = createWebScheduledAttachmentResources('', async (owner, id) => {
+    assert.equal(owner, identity.ownerId)
+    opened.push(id)
+    return { fileName: 'a.txt', ext: 'txt', size: 1, handle: { async close() {} } as import('node:fs/promises').FileHandle }
+  }, { async open() { throw Error('不访问网络') }, async stage() { throw Error('不暂存') } }, {} as never)
+  const tool = resources.toolForRun(async () => opened.length === 0)
+  const registry = createAgentToolRegistry({ core: {} as never, sendFile: tool, authorize: async () => true })
+  const input = { items: [{ attach_id: 'a' }, { attach_id: 'b' }] }
+  const response = await registry.tools.dispatch({ id: 'batch', name: 'send_item', input }, {
+    identity, roundId: 'r', signal: new AbortController().signal, resolution: null,
+    execute: async () => { throw Error('不执行命令') },
+  })
+  assert.deepEqual(opened, ['a'])
+  assert.ok(response.kind === 'completed' && response.successful)
+  assert.equal((response.value as {delivery_status:string}).delivery_status, 'partial')
+  assert.deepEqual(response.artifact, {kind:'prepared_files',files:[{attach_id:'a',name:'a',ext:'txt',size_bytes:1}]})
 })

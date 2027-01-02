@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'vitest'
-import { applyOwnerReflectionOutput } from '../../../src/agent/memory/owner-reflection.js'
+import { applyOwnerReflectionOutput } from '@gugu/agent/memory/owner-reflection'
 
 const now=1791000000,date='2026-10-03',nextId=()=> 'abcdef'
 test('owner增量删除相似旧条、印证pattern且不把阶段事实沉淀为稳定画像',()=>{

@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import test from 'node:test'
-import { createPostgresAgentSessionDirectoryReader } from '@gugu/core/agent-sessions'
+import { createPostgresAgentSessionDirectoryReader } from '@gugu/agent-store/sessions/session-tools'
 import { Pool } from 'pg'
 import { createPostgresRuntime } from '@gugu/core/data'
 import { createAgentToolRegistry } from '../../../src/modules/agent/tools/registry.js'
 import { createAgentSessionSearchPort,createCoreAgentSessionSearchPort } from '../../../src/modules/agent/tools/sessions.js'
-import { createSqlRagSessionSource } from '@gugu/core/agent/rag'
+import { createSqlRagSessionSource } from '@gugu/core/rag'
 
 const url=process.env.GUGU_WEBUI_TEST_DATABASE_URL
 
@@ -23,14 +23,72 @@ test('真实历史工具读取当前 owner 最近普通消息，结构化消息�
    (4,1,4,'user','最近用户',NULL),(5,1,5,'assistant',$1,NULL),(6,1,6,'assistant','JSON null 不应出现','null'::jsonb),
    (7,2,1,'user','他人私有',NULL)`,['😀'.repeat(1201)])
   let allowed=true
+  await pool.query('ALTER TABLE agent_sessions ADD COLUMN context_epoch integer DEFAULT 0, ADD COLUMN model_id text, ADD COLUMN workspace_id integer, ADD COLUMN active_run_id text, ADD COLUMN chat_type text')
+  const {compileLogicalMigrations}=await import('../../../../../packages/database/src/migrations/plan.js')
+  const {sessionModelPreferences}=await import('../../../../../packages/database/src/migrations/0090_session_model_preferences.js')
+  for(const step of compileLogicalMigrations('postgres',[sessionModelPreferences])[0]!.statements)await pool.query(step.sql)
+  const {sessionDecisions}=await import('../../../../../packages/database/src/migrations/0097_session_decisions.js')
+  for(const step of compileLogicalMigrations('postgres',[sessionDecisions])[0]!.statements)await pool.query(step.sql)
+  const {sessionWorkspaceChanges}=await import('../../../../../packages/database/src/migrations/0093_session_workspace_changes.js')
+  for(const step of compileLogicalMigrations('postgres',[sessionWorkspaceChanges])[0]!.statements)await pool.query(step.sql)
+  const {sessionSettings,sessionWorkspaceChange,finishWorkspaceChange}=await import('@gugu/core/host/sessions')
+  await pool.query('CREATE TABLE workspaces(id int,user_id uuid,name text,kind text,project_id int,directory_id int); CREATE TABLE projects(id int,user_id uuid,name text,deleted_at timestamptz)')
+  await pool.query("INSERT INTO workspaces VALUES(7,$1,'示例','project',5,NULL)",[owner])
+  await pool.query("INSERT INTO projects VALUES(5,$1,'示例',NULL)",[owner])
+  await pool.query('CREATE TABLE agent_run_checkpoints(user_id uuid,session_id integer,status text)')
+  await pool.query("INSERT INTO agent_run_checkpoints VALUES($1,1,'waiting')",[owner])
+  await assert.rejects(sessionWorkspaceChange(core.db,'postgres',owner,1,{request:'busy',workspace:7}),/忙碌/)
+  await pool.query('DELETE FROM agent_run_checkpoints')
+  const input={request:'change',workspace:7,selfRun:'run'}
+  await pool.query("UPDATE agent_sessions SET active_run_id='run' WHERE id=1")
+  const readWorkspace=async()=> (await pool.query('SELECT workspace_id FROM agent_sessions WHERE id=1')).rows[0].workspace_id
+  await assert.rejects(sessionWorkspaceChange(core.db,'postgres',other,2,{request:'other',workspace:7}))
+  const {version}=await sessionWorkspaceChange(core.db,'postgres',owner,1,input)
+  await core.db.transaction().execute(tx=>sessionWorkspaceChange(tx,'postgres',owner,1,{...input,confirmed:version}))
+  assert.equal(await readWorkspace(),null)
+  await finishWorkspaceChange(core.db,'postgres',owner,1,'run')
+  assert.equal(await readWorkspace(),7)
+  await pool.query('UPDATE agent_sessions SET active_run_id=NULL WHERE id=1')
+  const choices=await Promise.allSettled(['a','b'].map(modelId=>sessionSettings(core.db,'postgres',owner,1,{modelId,version:0,effort:'low'})))
+  assert.equal(choices.filter(r=>r.status==='fulfilled').length,1)
+  await assert.rejects(sessionSettings(core.db,'postgres',other,1,{modelId:'wrong'}))
   const searchPort=createAgentSessionSearchPort(core,{search:async()=>[{message_id:4,text:'最近用户',role:'user'},{message_id:7,text:'他人私有'}]})
-  const registry=createAgentToolRegistry({core,sessions:createPostgresAgentSessionDirectoryReader(pool),sessionSearch:searchPort,authorize:async()=>allowed})
+  const {configureSession}=await import('../../../src/modules/agent/tools/session-settings.js')
+  const configure=configureSession(core.db,async()=>({items:[{id:'c',provider:'example',model:'example'}],defaultId:null}))
+  const registry=createAgentToolRegistry({core,sessions:{...createPostgresAgentSessionDirectoryReader(pool),configure},sessionSearch:searchPort,authorize:async()=>allowed})
   const identity={ownerId:owner,sessionId:'99',runId:'run'},scope={identity,roundId:'1',signal:new AbortController().signal,resolution:null,execute:async()=>{throw new Error('不可执行')}}
   assert.equal(await searchPort.resolve(identity,{session_id:2,message_id:4},scope.signal),null)
   assert.equal(await searchPort.resolve(identity,{message_id:7,source_id:1},scope.signal),null)
   assert.equal(await searchPort.resolve(identity,{message_id:4,source_id:2},scope.signal),1)
   assert.equal(await searchPort.resolve(identity,{source_id:'４'},scope.signal),4)
-  const call={id:'read',name:'session_read',input:{session_id:1,limit:2}}
+  const settingsCall={id:'settings',name:'agent_set',input:{action:'get',session_id:1}}
+  const readSettings=await registry.tools.dispatch(settingsCall,scope)
+  assert.equal(readSettings.kind==='completed'&&readSettings.successful,true)
+  assert.match(JSON.stringify(readSettings),/reasoning_effort/)
+  assert.match(JSON.stringify(readSettings),/"workspace_id":7/)
+  const blocked=await registry.tools.dispatch({...settingsCall,input:{action:'set',session_id:1,workspace_id:'personal'}},scope)
+  assert.equal(blocked.kind==='completed'&&blocked.successful,false)
+  assert.equal(await readWorkspace(),7)
+  const denied=await registry.tools.dispatch({...settingsCall,input:{action:'set',session_id:1,model_id:'c'}},scope)
+  assert.match(JSON.stringify(denied),/需要确认/)
+  assert.equal((await sessionSettings(core.db,'postgres',owner,1)).version,1)
+  const catalog=async()=>({items:[{id:'c',provider:'example',model:'example',reasoningEfforts:['high']}],defaultId:null})
+  let checks=0
+  const revoked=configureSession(core.db,catalog,undefined,async()=>++checks===1)
+  const setModel={action:'set',session_id:1,model_id:'c',reasoning_effort:'high'} as const
+  const expired=await revoked(setModel,scope,{...settingsCall,id:'expired'})
+  assert.equal(expired.kind==='completed' && expired.successful,false)
+  assert.equal((await sessionSettings(core.db,'postgres',owner,1)).version,1)
+  const auto=configureSession(core.db,catalog,undefined,async()=>true)
+  const changed=await auto(setModel,scope,{...settingsCall,id:'auto-model'})
+  assert.equal(changed.kind==='completed' && changed.successful,true)
+  const saved=await sessionSettings(core.db,'postgres',owner,1)
+  assert.equal(saved.modelId,'c')
+  assert.equal(saved.preferences.c,'high')
+  const switched=await auto({action:'set',session_id:1,workspace_id:'personal'},scope,{...settingsCall,id:'auto-workspace'})
+  assert.equal(switched.kind==='completed' && switched.successful,true)
+  assert.equal(await readWorkspace(),null)
+  const call={id:'read',name:'agent_read',input:{session_id:1,limit:2}}
   const result=await registry.tools.dispatch(call,scope)
   assert.equal(result.kind,'completed')
   if(result.kind==='completed'){
@@ -38,7 +96,7 @@ test('真实历史工具读取当前 owner 最近普通消息，结构化消息�
    assert.equal(value.session_id,1);assert.equal(value.title,'原对话')
    assert.deepEqual(value.messages.map(({role,content})=>({role,content})),[{role:'user',content:'最近用户'},{role:'assistant',content:'😀'.repeat(1200)}])
   }
-  const recent=await registry.tools.dispatch({id:'recent',name:'session_list',input:{}},scope)
+  const recent=await registry.tools.dispatch({id:'recent',name:'agent_list',input:{}},scope)
   assert.match(JSON.stringify(recent),/原对话/);assert.doesNotMatch(JSON.stringify(recent),/他人对话/)
   assert.equal(recent.kind,'completed');if(recent.kind==='completed')assert.deepEqual((recent.value as {sessions:Array<{session_id:number}>}).sessions.map(row=>row.session_id),[4,1,3])
   const search=await registry.tools.dispatch({id:'search',name:'session_search',input:{query:'最近'}},scope)
@@ -57,7 +115,7 @@ test('真实历史工具读取当前 owner 最近普通消息，结构化消息�
   allowed=false;assert.match(JSON.stringify(await registry.tools.dispatch(call,scope)),/没有权限/)
   allowed=true;registry.configure({groups:{sessions:false}});assert.match(JSON.stringify(await registry.tools.dispatch(call,scope)),/未开放/)
   registry.configure({groups:{sessions:true}});const abort=new AbortController();abort.abort();await assert.rejects(registry.tools.dispatch(call,{...scope,signal:abort.signal}))
-  await pool.query("ALTER TABLE agent_sessions ADD COLUMN chat_type text; UPDATE agent_messages SET created_at='2026-01-01T00:00:00Z'")
+  await pool.query("UPDATE agent_messages SET created_at='2026-01-01T00:00:00Z'")
   await pool.query("INSERT INTO agent_sessions(id,user_id,title,source,summary,updated_at,chat_type) VALUES(5,$1,'群聊','im','','2026-01-01','group')",[owner])
   await pool.query("INSERT INTO agent_messages(id,session_id,message_seq,role,content) VALUES(9,5,1,'user','最近 群私有')")
   const history=createSqlRagSessionSource(core.db,'postgres')
@@ -74,19 +132,19 @@ test('真实历史工具读取当前 owner 最近普通消息，结构化消息�
  }finally{await core.close();await pool.end();await admin.query(`DROP SCHEMA "${schema}" CASCADE`);await admin.end()}
 })
 
-import { createSqlRagPersistentIndexReader } from '@gugu/core/agent/rag'
+import { createSqlRagPersistentIndexReader } from '@gugu/core/rag'
 import { createSqlRagPersistentIndexWriter } from '@gugu/core/host/memory'
-import { createSqlRagRebuildWorker } from '@gugu/core/agent/rag'
-import { createProjectRagSource } from '@gugu/core/agent/rag'
-import { createCalendarRagSource } from '@gugu/core/agent/rag'
+import { createSqlRagRebuildWorker } from '@gugu/core/rag'
+import { createProjectRagSource } from '@gugu/core/rag'
+import { createCalendarRagSource } from '@gugu/core/rag'
 import { createKyselyCalendarReadPort } from '@gugu/core/calendar'
-import { createNoteRagSource } from '@gugu/core/agent/rag'
+import { createNoteRagSource } from '@gugu/core/rag'
 import { createSqlMindNoteReader } from '@gugu/core/mind'
-import { createScheduledTaskRagSource } from '@gugu/core/agent/rag'
+import { createScheduledTaskRagSource } from '@gugu/core/rag'
 import { createKyselyScheduledTaskRagReader } from '@gugu/core/tasks/list'
-import { buildDocuments } from '@gugu/core/host/memory'
+import { buildDocuments } from '@gugu/agent/rag/adapters/base'
 import { createOwnerRagVectorSource } from '../../../src/modules/agent/rag/vectors.js'
-import { readRagDocumentVectors } from '@gugu/core/agent/rag'
+import { readRagDocumentVectors } from '@gugu/core/rag'
 import { mkdtemp, mkdir, writeFile, symlink, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

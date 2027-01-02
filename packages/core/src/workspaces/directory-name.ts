@@ -1,6 +1,7 @@
+import { webLibraryRoots } from '@gugu/agent/shared/library-paths'
 import { CoreError } from '../contracts/index.js'
 
-const reservedRoots = new Set(['workspace', 'shell', '个人文件', '项目文件', '思维', '素材板'])
+const reservedRoots = new Set(['workspace', 'shell', webLibraryRoots.personal, webLibraryRoots.project, '思维', '素材板'])
 const invalidName = /[\\/:*?"<>|]/
 
 /** 校验并规范化 Workspace 目录显示名称。 */

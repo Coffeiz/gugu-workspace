@@ -7,9 +7,10 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { Pool } from 'pg'
 import { createPostgresRuntime } from '@gugu/core/data'
-import { serializeAgentKnowledgeEntry } from '@gugu/core/agent/knowledge/entry'
-import { stableJson, type CanonicalRunPreparationPorts } from '@gugu/core/agent'
-import { createScheduledTaskContextLoader } from '@gugu/core/agent/scenes/task'
+import { serializeAgentKnowledgeEntry } from '@gugu/agent/knowledge/entry'
+import { stableJson } from '@gugu/agent/context/history/canonical-history'
+import { type CanonicalRunPreparationPorts } from '@gugu/agent/ports'
+import { createScheduledTaskContextLoader } from '@gugu/agent/scenes/task/owner-context'
 import { ProviderStreamSanitizer, stripThinking, type ProviderHttpRequest } from '@gugu/model-gateway/providers'
 import { createConfiguredWebAgentProviderBinding } from '../../../src/modules/agent/llm/configured.js'
 import { createWebAgentPromptReader } from '../../../src/modules/agent/context/prompts.js'
@@ -42,7 +43,7 @@ test('定时执行按任务 owner 绑定 BYOK，并为每次尝试生成独立�
         schedule_kind text NOT NULL DEFAULT 'cron',end_at timestamptz,last_run_failed boolean);
       CREATE TABLE user_preferences(user_id uuid,data_json text);
       CREATE TABLE projects(id int PRIMARY KEY,user_id uuid,name text,status text,priority text,start_date date,deadline date,done_at timestamptz,
-        contact_name text,summary text,stages_json text,deleted_at timestamptz,archived boolean,created_at timestamptz DEFAULT now());
+        contact_name text,summary text,current_stage text,stages_json text,deleted_at timestamptz,archived boolean,created_at timestamptz DEFAULT now());
       CREATE TABLE calendar_events(user_id uuid,date text,title text,deleted_at timestamptz);
       CREATE TABLE files(id int PRIMARY KEY,user_id uuid,display_name text,ext text,space text,project_id int,
         deleted_at timestamptz,updated_at timestamptz);
@@ -195,7 +196,7 @@ test('定时执行按任务 owner 绑定 BYOK，并为每次尝试生成独立�
             },
             sanitizeText: stripThinking,
             createStreamSanitizer: () => new ProviderStreamSanitizer(),
-            presentError: () => ({ code: 'failed', text: '模型不可用' }),
+            presentError: (e: unknown) => { console.error('DEBUG_ERROR', e); return { code: 'failed', text: '模型不可用' } },
             async presentToolResult(value) { return value },
             diagnose() {},
           },

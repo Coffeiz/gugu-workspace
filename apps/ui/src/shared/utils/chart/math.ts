@@ -252,7 +252,10 @@ async function ensureMathAssets() {
 /** 只在挂载完成、HTML 已经消毒后调用；公式通过 KaTeX 的不信任输入模式排版。 */
 export async function renderMarkdownMath(root: HTMLElement | null, labels: MarkdownMathLabels) {
   if (!root?.isConnected) return
-  protectNonMathInlineDollarPairs(root)
+  // 普通流式表格没有公式起始符，无需逐个文本节点向上查找排除元素。
+  const text = root.textContent ?? ''
+  if (!/[$\\\[]/.test(text)) return
+  if (text.includes('$')) protectNonMathInlineDollarPairs(root)
   if (!hasMathCandidate(root)) return
   await ensureMathAssets()
   if (!root.isConnected || !renderMathInElement) return
@@ -303,14 +306,14 @@ export async function renderMarkdownMath(root: HTMLElement | null, labels: Markd
     const button = createChartControl({
       action: 'copy-source',
       label: labels.copy,
-      content: createChartControlIcon('M8 8V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-3M5 8h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2Z'),
+      content: createChartControlIcon('action.copy'),
       className: 'md-math-copy-btn',
       data: { mathSource: source, copyLabel: labels.copy, copiedLabel: labels.copied },
     })
     const downloadButton = createChartControl({
       action: 'download-png',
       label: labels.downloadPng,
-      content: createChartControlIcon('M12 3v12m-5-5 5 5 5-5M5 17v3h14v-3'),
+      content: createChartControlIcon('action.download-image'),
       className: 'md-math-download-btn',
       data: { mathAction: 'download-png' },
     })
@@ -329,7 +332,7 @@ export async function renderMarkdownMath(root: HTMLElement | null, labels: Markd
       controls.append(createChartControl({
         action: 'copy-source',
         label: labels.copy,
-        content: createChartControlIcon('M8 8V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-3M5 8h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2Z'),
+        content: createChartControlIcon('action.copy'),
         className: 'md-math-copy-btn',
         data: { mathSource: source, copyLabel: labels.copy, copiedLabel: labels.copied },
       }))
@@ -338,7 +341,7 @@ export async function renderMarkdownMath(root: HTMLElement | null, labels: Markd
       controls.append(createChartControl({
         action: 'download-png',
         label: labels.downloadPng,
-        content: createChartControlIcon('M12 3v12m-5-5 5 5 5-5M5 17v3h14v-3'),
+        content: createChartControlIcon('action.download-image'),
         className: 'md-math-download-btn',
         data: { mathAction: 'download-png' },
       }))
@@ -349,7 +352,7 @@ export async function renderMarkdownMath(root: HTMLElement | null, labels: Markd
     const sourceButton = createChartControl({
       action: 'toggle-source',
       label: labels.showSource,
-      content: createChartControlIcon('m8 6-6 6 6 6m8-12 6 6-6 6m-2-15-4 18'),
+      content: createChartControlIcon('action.source'),
       className: 'md-math-source-toggle-btn',
       data: { mathAction: 'toggle-source' },
     })

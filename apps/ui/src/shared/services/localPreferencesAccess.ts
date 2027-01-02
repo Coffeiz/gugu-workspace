@@ -2,11 +2,12 @@ import { hasInjectionContext, inject, type InjectionKey } from 'vue'
 import type { DesktopAgentUsage, DesktopAgentPreference, DesktopAgentPreferenceKind, DesktopAgentPreferencePatch, DesktopAppearancePreferences } from '@gugu/core/desktop'
 
 export interface CapabilityCredentialInput {
-  capability: 'deep_research' | 'similar_image_search'
+  capability: 'deep_research' | 'image_search'
   provider: string
   value?: string
 }
 export interface LocalCapabilityAccess {
+  isLocal?(): boolean
   list(): Promise<import('@gugu/core/byok/contracts').ByokSummary[]>
   save(input: CapabilityCredentialInput, id: number | null): Promise<{ id: number }>
   remove(id: number): Promise<void>

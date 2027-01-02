@@ -5,11 +5,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { sql } from 'kysely'
 import { initializeSqlite, openSqliteRuntime } from '../dist/data/sqlite.js'
-import { createSqlRagPersistentIndexReader } from '../dist/agent/rag/persistent-index.js'
-import { createSqlRagPersistentIndexWriter } from '../dist/agent/rag/persistent-writer.js'
-import { createRagLexicalCorpusCache } from '../dist/agent/rag/lexical-index.js'
-import { configureRagJieba } from '../dist/agent/rag/tokenizer.js'
-import { getAgentRagJieba } from '../dist/agent/rag/node-jieba.js'
+import { createSqlRagPersistentIndexReader } from '../dist/rag/persistent-index.js'
+import { createSqlRagPersistentIndexWriter } from '../dist/rag/persistent-writer.js'
+import { createRagLexicalCorpusCache } from '@gugu/agent/rag/lexical-index'
+import { configureRagJieba } from '@gugu/agent/rag/tokenizer'
+import { getAgentRagJieba } from '@gugu/agent/rag/node-jieba'
 
 const directory = await mkdtemp(join(tmpdir(), 'gugu-rag-sqlite-ab-'))
 let runtime

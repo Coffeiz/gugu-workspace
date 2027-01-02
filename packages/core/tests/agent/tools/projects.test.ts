@@ -2,13 +2,14 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { readExternalTool } from '@gugu/agent-host/desktop/external-read'
 import { dataContext } from '../../../src/contracts/index.js'
-import { initializeSqlite, openSqliteRuntime } from '../../../src/data/sqlite.js'
+import { initializeSqlite, openSqliteRuntime } from '@gugu/core/host/worker-data'
 import { PROJECT_COLOR_PRESETS } from '../../../src/projects/colors.js'
-import { createGetProjectTool, createListProjectsTool } from '../../../src/agent/tools/projects/index.js'
-import { createToolRegistry } from '../../../src/agent/tools/registry.js'
+import { createGetProjectTool, createListProjectsTool } from '@gugu/core/tools'
+import { createToolRegistry } from '@gugu/agent/tools/registry'
 import { collect, fixture as harnessFixture } from '../run/fixtures.js'
-import type { ToolScope } from '../../../src/agent/tools/contracts.js'
+import type { ToolScope } from '@gugu/agent/tools/contracts'
 
 async function fixture() {
   const root = await mkdtemp(join(tmpdir(), 'gugu-tool-projects-'))
@@ -30,6 +31,40 @@ async function fixture() {
 }
 
 describe('项目列表工具真实注册与 SQLite 查询', () => {
+  it('内置与外部项目列表、详情共用阶段完成规则，翻页在筛选后进行', async () => {
+    const f = await fixture()
+    try {
+      const stages = [
+        { key: 'a', label: '准备' },
+        { key: 'b', label: '设计', todos: [{ id: 't1', text: '绘制', done: true }] },
+        { key: 'c', label: '校对', done: true, todos: [{ id: 't2', text: '检查', done: false }] },
+        { key: 'd', label: '交付' },
+      ]
+      const [done, active] = await f.runtime.transaction(dataContext(f.ownerId), async data => {
+        const done = await data.projects.create({ name: '样本甲', status: 'done', stages })
+        const active = await data.projects.create({ name: '样本乙', status: 'active', current_stage: 'c', stages })
+        await data.projects.create({ name: '其他' })
+        await data.projects.create({ name: '样本丙', archived: true })
+        return [done, active] as const
+      })
+      const read = (name: string, args: Record<string, unknown>) =>
+        readExternalTool(f.runtime, f.ownerId, { name, args }, f.scope.signal)
+      const page = (offset: number) => read('list_projects', { query: '样本', limit: 1, offset })
+      expect(await page(0)).toEqual({ total: 2, has_more: true, next_offset: 1, items: [
+        { id: active.id, name: active.name, status: 'active', stages_done: 2, stages_total: 4 },
+      ] })
+      expect(await page(1)).toMatchObject({ total: 2, has_more: false, next_offset: null, items: [{ id: done.id, stages_done: 4 }] })
+      expect(await page(2)).toEqual({ total: 2, has_more: false, next_offset: null, items: [] })
+      expect(await read('get_project', { project_id: active.id })).toMatchObject({
+        stages: [{ done: true }, { done: true }, { done: false }, { done: false }],
+      })
+      expect(await read('get_project', { project_id: done.id })).toMatchObject({
+        stages: [{ done: true }, { done: true }, { done: true, todos: [{ done: false }] }, { done: true }],
+      })
+      expect(await f.dispatch({ status: 'done' })).toMatchObject({ value: [{ stages_done: 4 }] })
+    } finally { await f.close() }
+  })
+
   it('保留投影、状态/归档筛选并按更新时间排序', async () => {
     const f = await fixture()
     try {

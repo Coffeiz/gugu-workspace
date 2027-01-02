@@ -22,7 +22,7 @@ import type { WebUiOptions } from '../../http/options.js'
 import { registerProtectedDomain } from '../../http/user.js'
 
 export function registerAgentRoutes(app: FastifyInstance, auth: UserAuthOptions, options: WebUiOptions) {
-  if (options.agentSessionModel || options.agentPins || options.agentChat || options.agentInteractionRespond || options.agentSecretInteraction || options.listAgentSessions || options.readAgentSessionState || options.lookupAgentInteractionSession || options.refreshAgentSession
+  if (options.agentApproval || options.agentSessionModel || options.agentPins || options.agentChat || options.agentInteractionRespond || options.agentSecretInteraction || options.listAgentSessions || options.readAgentSessionState || options.lookupAgentInteractionSession || options.refreshAgentSession
     || options.agentPendingQueueReads || options.agentPendingQueuePatch || options.agentPendingQueueReplace || options.agentPendingQueueClaims
     || options.renameAgentSession || options.deleteAgentSession || options.listAgentMessages || options.locateAgentMessage
     || options.readAgentToolEventDetails || options.agentMisc) {
@@ -41,11 +41,19 @@ export function registerAgentRoutes(app: FastifyInstance, auth: UserAuthOptions,
               if (!Number.isSafeInteger(id) || id < 1 || request.method === 'PUT'
                 && (typeof modelId !== 'string' || !modelIdPattern.test(modelId)))
                 return reply.code(422).send({ detail: '会话模型参数无效' })
-              const result = await sessionModel(userIdFromRequest(request), id, typeof modelId === 'string' ? modelId : undefined)
+              const {effort,version,importOnly}=(request.body??{}) as Record<string,unknown>
+              if(effort!==undefined&&typeof effort!=='string'||version!==undefined&&typeof version!=='number'||importOnly!==undefined&&typeof importOnly!=='boolean')return reply.code(422).send({detail:'会话模型参数无效'})
+              const result = await sessionModel(userIdFromRequest(request), id, typeof modelId === 'string' ? modelId : undefined,{effort,version,importOnly})
               return result ?? reply.code(404).send({ detail: '会话或模型不可用' })
             },
           })
         }
+        const approval = options.agentApproval
+        if (approval) routes.post<{ Params: { sessionId: string } }>('/api/v1/agent/sessions/:sessionId/approval',
+          { preHandler: requireUser }, request => approval(userIdFromRequest(request), Number(request.params.sessionId), request.body))
+        const tracking = options.agentTracking
+        if (tracking) routes.post<{ Params: { sessionId: string } }>('/api/v1/agent/sessions/:sessionId/tracking',
+          { preHandler: requireUser }, request => tracking(userIdFromRequest(request), Number(request.params.sessionId), request.body))
         const pins = options.agentPins
         if (pins) routes.post<{ Params: { sessionId: string } }>('/api/v1/agent/sessions/:sessionId/pins',
           { preHandler: requireUser }, request => applySessionPinCommand(pins, userIdFromRequest(request),

@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
-import type { RagDocument } from '../../../src/agent/rag/contracts.js'
-import { createRagLexicalCorpusCache } from '../../../src/agent/rag/lexical-index.js'
-import { createMemoryRagSource } from '../../../src/agent/rag/memory-source.js'
-import { createScopedRagSearch } from '../../../src/agent/rag/scoped-search.js'
-import { readRagDocumentVectors } from '../../../src/agent/rag/vector-reader.js'
-import { configureRagJieba } from '../../../src/agent/rag/tokenizer.js'
+import type { RagDocument } from '@gugu/agent/rag/contracts'
+import { createRagLexicalCorpusCache } from '@gugu/agent/rag/lexical-index'
+import { createMemoryRagSource } from '@gugu/agent/rag/memory-source'
+import { createScopedRagSearch } from '@gugu/agent/rag/scoped-search'
+import { readRagDocumentVectors } from '@gugu/agent/rag/vector-reader'
+import { configureRagJieba } from '@gugu/agent/rag/tokenizer'
 
 beforeAll(() => configureRagJieba({ cut: text => [text] }))
 
@@ -20,7 +20,7 @@ function setup(embed: (owner: string, query: string, signal?: AbortSignal) => Pr
   const authorize = vi.fn(async () => true)
   const source = vi.fn(async (kind: string) => kind === 'memory' ? typeof memoryVectors === 'function' ? memoryVectors() : memoryVectors ?? null : null)
   const snapshotForScope = vi.fn(async () => ({ revision: 'rev-1', documents, watermark: null }))
-  const index = { snapshotForScope } as unknown as Parameters<typeof createScopedRagSearch>[0]['index']
+  const index = { snapshotForScope }
   const search = createScopedRagSearch({
     index,
     authorize,
@@ -33,7 +33,7 @@ it.each(['无缓存', '词法语料'] as const)('复用%s时仍使用本轮授�
   const first = { ...document, source_type: 'conversation', metadata: { kind: 'message', message_id: 12 } }
   let documents = [first]
   let authorized = true
-  const index = { snapshotForScope: async () => ({ revision: 'same-revision', documents, watermark: null }) } as unknown as Parameters<typeof createScopedRagSearch>[0]['index']
+  const index = { snapshotForScope: async () => ({ revision: 'same-revision', documents, watermark: null }) }
   const search = createScopedRagSearch({ index, authorize: async () => authorized, ...(cache === '无缓存' ? {} : { lexicalCorpus: createRagLexicalCorpusCache() }) })
   const find = (query: string, beforeMessageId = 13) => search('owner-a', { scope_type: 'owner' }, query, { sourceTypes: ['conversation'], limit: 5, beforeMessageId })
 
@@ -55,7 +55,7 @@ it('词法语料增删改后的排名与从头构建一致，切换 owner 后只
   }))
   let current = initial
   const snapshotForScope = async () => ({ revision: 'revision', documents: structuredClone(current), watermark: null })
-  const index = { snapshotForScope } as unknown as Parameters<typeof createScopedRagSearch>[0]['index']
+  const index = { snapshotForScope }
   const options = { index, authorize: async () => true }
   const baseline = createScopedRagSearch(options)
   const updated = createScopedRagSearch({ ...options, lexicalCorpus: cache })
@@ -83,7 +83,7 @@ describe('scoped RAG embedding fallback', () => {
     const groupDoc = { ...document, id: 'group', source_id: 'group', ...group, content: '项目进度已经更新', text: '项目进度\n项目进度已经更新' }
     const memberDoc = { ...document, id: 'member', source_id: 'member', ...member, content: '项目进度说明', text: '项目进度\n项目进度说明' }
     const authorize = vi.fn(async () => true), filterDocuments = vi.fn(async (docs: readonly RagDocument[]) => docs.filter(doc => doc.id === 'member'))
-    const index = { snapshotForScope: vi.fn(async (_owner, scope) => ({ revision: scope.scope_type, documents: scope.scope_type === 'group' ? [groupDoc] : [memberDoc, groupDoc], watermark: null })) } as unknown as Parameters<typeof createScopedRagSearch>[0]['index']
+    const index = { snapshotForScope: vi.fn(async (_owner, scope) => ({ revision: scope.scope_type, documents: scope.scope_type === 'group' ? [groupDoc] : [memberDoc, groupDoc], watermark: null })) }
     const result = await createScopedRagSearch({ index, authorize, filterDocuments })('owner-a', [group, member], '项目进度', { sourceTypes: ['memory'], limit: 5 })
     expect(result.results.map(item => item.id)).toEqual(['member'])
     expect(filterDocuments).toHaveBeenCalledTimes(1)
@@ -92,7 +92,7 @@ describe('scoped RAG embedding fallback', () => {
 
   it('并集中的任一scope撤权即拒绝，过滤端口也不能添加未授权owner文档', async () => {
     const group = { scope_type: 'group', scope_id: 'room', platform: 'qq', bot_id: '1', group_id: 'room' }
-    const index = { snapshotForScope: vi.fn(async () => ({ revision: '1', documents: [], watermark: null })) } as unknown as Parameters<typeof createScopedRagSearch>[0]['index']
+    const index = { snapshotForScope: vi.fn(async () => ({ revision: '1', documents: [], watermark: null })) }
     const search = createScopedRagSearch({ index, authorize: async () => true, filterDocuments: async () => [document] })
     expect((await search('owner-a', [group], '项目进度', { sourceTypes: ['memory'], limit: 5 })).results).toEqual([])
     const denied = createScopedRagSearch({ index, authorize: async (_owner, scope) => scope.scope_type !== 'owner' })

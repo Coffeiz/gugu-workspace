@@ -1,4 +1,4 @@
-import type { ImConversationScope } from './inbound.js'
+import type { ImConversationScope, ImReceivedMessage } from './inbound.js'
 
 export interface ImProcessNotice {
   kind: 'tool' | 'intermediate'
@@ -25,4 +25,11 @@ export function createImRequestedReply(
     originalMessageId,
     ...(processNotice ? { processNotice: Object.freeze({ ...processNotice }) } : {}),
   })
+}
+
+/** 即时回复与后台唤醒共用平台原消息标识。 */
+export function createImEventReply(event: ImReceivedMessage, input: Parameters<typeof createImRequestedReply>[1],
+  originalMessageId?: string, processNotice?: ImProcessNotice) {
+  return createImRequestedReply(event.scope, input,
+    originalMessageId ?? (event.scope.platform === 'qq' ? event.eventId : event.platformMessageId), processNotice)
 }

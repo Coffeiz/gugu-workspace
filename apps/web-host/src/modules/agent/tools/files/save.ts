@@ -1,3 +1,5 @@
+import { saveBatch, saveFailure, saveSizeIssue, type AttachmentCode } from '@gugu/agent/attachments/issues'
+import { downloadDirectory } from '@gugu/agent/shared/library-paths'
 import { parseArchiveName } from '@gugu/core/file-reference'
 import { readSessionToolAttachments } from './session-attachments.js'
 import { createHash } from 'node:crypto'
@@ -5,15 +7,16 @@ import type { FileHandle } from 'node:fs/promises'
 import { posix } from 'node:path'
 import type { Pool } from 'pg'
 import { CoreError, dataContext } from '@gugu/core'
-import { stableJson } from '@gugu/core/agent'
-import type { ToolCall } from '@gugu/core/agent'
-import { agentDownloadsLimit, type SaveAttachmentPort } from '@gugu/core/tools'
+import { stableJson } from '@gugu/agent/context/history/canonical-history'
+import type { ToolCall } from '@gugu/agent/models'
+import { agentDownloadsLimit } from '@gugu/agent/tools/web/download-to-disk'
+import { type SaveAttachmentPort } from '@gugu/core/tools'
 import { createSessionWorkspaceTargetReader } from '@gugu/core/workspaces/shell-target'
 import type { SqlDataRuntime } from '@gugu/core/data'
 import { createLocalFileTree } from '@gugu/fs/node'
 import { createWorkspaceFileReads, resolveFileDirectoryRoot, type FileDirectory } from '../../../workspaces/files.js'
 import { createWebAgentRagRunAuthorization } from '../../rag/authorize.js'
-import type { AgentDispatchLease } from '../../run/dispatch.js'
+import type { AgentDispatchLease } from '@gugu/agent-store/run/postgres/dispatch'
 
 const method = 'agent.file.save_path_attachment'
 const digest = (value: unknown) => createHash('sha256').update(stableJson(value)).digest('hex')
@@ -57,7 +60,7 @@ export function createWebAgentSaveAttachmentPort(options: {
     }
     const root = await resolveFileDirectoryRoot(options.pool, owner, directory)
     const useDownloads = input.space === 'personal' && input.folder_path === undefined
-    const folder = input.folder_path ?? (useDownloads ? 'download' : '')
+    const folder = input.folder_path ?? (useDownloads ? downloadDirectory : '')
     const reference = folder && !useDownloads ? await files.reference(owner, directory, folder, undefined, 'folder') : null
     return { directory, root, folder, folderReference: reference?.id ?? null }
   }
@@ -71,34 +74,45 @@ export function createWebAgentSaveAttachmentPort(options: {
           && identity.runId === expected.runId && (options.authorizeOwner
             ? await options.authorizeOwner() : await authorize?.authorize(identity, 'save_attachment', signal) === true)
       }
-      if (!await allowed()) return { kind: 'failed', error: '附件保存授权已失效' }
+      if (!await allowed()) return saveFailure('source_unavailable')
       let target: Awaited<ReturnType<typeof resolveTarget>>
       try { target = await resolveTarget(owner, session, input) }
       catch (error) {
         signal.throwIfAborted()
         if (error instanceof CoreError && ['invalid_request', 'not_found', 'conflict'].includes(error.code))
-          return { kind: 'failed', error: error.message }
+          return saveFailure('target_unavailable')
         throw error
       }
       const ids = input.source === 'latest' ? (await readSessionToolAttachments(options.pool, identity, null)).map(row => row.attach_id)
         : input.source === 'attach_id' ? [input.attach_id ?? ''] : [...(input.attach_ids ?? [])]
-      if (!ids.length) return { kind: 'failed', error: '当前对话没有可保存的附件' }
+      if (!ids.length) return saveFailure('attachment_unavailable', '当前对话没有可保存的附件')
       const owned = new Set((await readSessionToolAttachments(options.pool, identity, ids, input.source !== 'latest')).map(row => row.attach_id))
-      const saved: Record<string, unknown>[] = []
-      const failed: Array<{ attach_id: string; error: string }> = []
+      const batch = saveBatch(ids)
       let mutated = false
       for (const id of ids) {
         signal.throwIfAborted()
-        if (!owned.has(id)) { failed.push({ attach_id: id, error: '附件不存在或已过期' }); continue }
+        if (!owned.has(id)) { batch.fail(id, 'attachment_unavailable'); continue }
+        let reason: AttachmentCode = 'save_failed'
+        let detail: string | undefined
+        function reject(code: AttachmentCode, message?: string): never {
+          reason = code
+          detail = message
+          throw new CoreError('conflict', '附件保存检查失败')
+        }
         const key = digest([method, owner, identity.sessionId, identity.runId, roundId, call.id, id])
         const operation = [key.slice(0, 8), key.slice(8, 12), '5' + key.slice(13, 16), '8' + key.slice(17, 20), key.slice(20, 32)].join('-')
         const receipt = await options.core.operationWithTransaction(dataContext(owner), operation, method, { id, target }, async () => {
-          if (!await allowed()) throw new CoreError('conflict', '附件保存授权已失效')
-          const attachment = await options.downloadAttachment(owner, id)
+          if (!await allowed()) reject('source_unavailable')
+          const attachment = await options.downloadAttachment(owner, id).catch(error => {
+            if (error instanceof CoreError && error.code === 'not_found') reject('attachment_unavailable')
+            throw error
+          })
           try {
             const stats = await attachment.handle.stat()
-            if (!stats.isFile() || stats.size > agentDownloadsLimit)
-              throw new CoreError('invalid_request', '附件超过 64 MiB 或不可读取')
+            if (!stats.isFile()) reject('file_unavailable')
+            const issue = saveSizeIssue(stats.size, agentDownloadsLimit)
+            if (issue) reject(issue.code, issue.error)
+            reason = 'target_unavailable'
             const filename = saveName(attachment.fileName, key.slice(0, 16))
             const relativePath = [target.folder, filename].filter(Boolean).join('/')
             const current = await resolveTarget(owner, session, input)
@@ -113,10 +127,12 @@ export function createWebAgentSaveAttachmentPort(options: {
               for await (const chunk of attachment.handle.createReadStream({ autoClose: false, start: 0 })) {
                 signal.throwIfAborted()
                 size += chunk.byteLength
-                if (size > stats.size) throw new CoreError('conflict', '附件内容已变化')
+                if (size > stats.size) reject('file_changed')
                 yield chunk as Uint8Array
               }
-              if (size !== stats.size || !await allowed() || stableJson(await resolveTarget(owner, session, input)) !== stableJson(target))
+              if (size !== stats.size) reject('file_changed')
+              if (!await allowed()) reject('source_unavailable')
+              if (stableJson(await resolveTarget(owner, session, input)) !== stableJson(target))
                 throw new CoreError('conflict', '附件或目录授权已变化')
             }
             try { await tree.upload(relativePath, data(), signal) }
@@ -140,24 +156,21 @@ export function createWebAgentSaveAttachmentPort(options: {
               } finally { await prior.handle.close() }
             }
             const file = await files.reference(owner, target.directory, relativePath)
-            return { attach_id: id, name: filename, path: file.location.value, size_bytes: stats.size,
-              space: input.space, link: 'gugu://open-object/file/' + file.location.value }
+            return { attach_id: id, name: filename, path: file.location.value, size_bytes: stats.size, renamed: filename !== attachment.fileName,
+              space: input.space }
           } finally { await attachment.handle.close() }
         }, { signal }).catch(error => {
           signal.throwIfAborted()
           if (!(error instanceof CoreError) || !['invalid_request', 'not_found', 'conflict'].includes(error.code)) throw error
-          failed.push({ attach_id: id, error: error.message })
+          batch.fail(id, reason, detail)
           return null
         })
         if (receipt) {
-          saved.push(receipt.result as Record<string, unknown>)
+          batch.save(id, receipt.result as Record<string, unknown>)
           mutated ||= !receipt.replayed
         }
       }
-      if (input.source !== 'attach_ids') return saved[0]
-        ? { kind: 'saved', mutated, value: saved[0] }
-        : { kind: 'failed', error: failed[0]?.error ?? '附件不存在或已过期' }
-      return { kind: 'saved', mutated, value: { success: true, saved_count: saved.length, failed_count: failed.length, saved, failed } }
+      return batch.finish(input.source === 'attach_ids', mutated)
     },
   }
 }

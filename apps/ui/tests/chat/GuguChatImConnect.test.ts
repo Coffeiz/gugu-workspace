@@ -1,14 +1,17 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp, nextTick, reactive, ref } from 'vue'
-import GuguChatImConnect from '@/components/common/gugu-chat/im/GuguChatImConnect.vue'
+import GuguChatImConnect from '@/components/common/chat/im/GuguChatImConnect.vue'
 
-vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
+vi.mock('vue-i18n', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('vue-i18n')>()
+  return { ...actual, useI18n: () => ({ t: (key: string) => key }) }
+})
 vi.mock('@/components/common/icons/Icon.vue', async () => {
   const { h } = await import('vue')
   return { default: { render: () => h('span') } }
 })
-vi.mock('@/components/common/gugu-chat/sessions/SessionTitleEdit.vue', async () => {
+vi.mock('@/components/common/chat/sessions/SessionTitleEdit.vue', async () => {
   const { h } = await import('vue')
   return { default: { props: ['title'], render() { return h('span', { class: 'test-session-title' }, this.title) } } }
 })
@@ -62,15 +65,16 @@ describe('GuguChat Telegram channel', () => {
 
     expect(host.textContent).toContain('chatUi.telegram')
     expect(host.textContent).not.toContain('chatUi.telegramSetupHint')
-    expect(host.querySelector('.im-connect-btn')?.textContent).toContain('chatUi.connectTelegramBot')
+    const connectButton = () => Array.from(host!.querySelectorAll('button')).find(button => button.textContent === 'chatUi.connectTelegramBot')
+    expect(connectButton()).toBeDefined()
     expect(host.querySelector('.im-qr-box')).toBeNull()
-    ;(host.querySelector('.im-connect-btn') as HTMLButtonElement).click()
+    connectButton()!.click()
     expect(openSettings).toHaveBeenCalledOnce()
 
     telegramBots.value = [{ platform: 'telegram', enabled: true }]
     await nextTick()
     expect(host.textContent).toContain('Telegram chat')
-    expect(host.querySelector('.im-connect-btn')).toBeNull()
+    expect(connectButton()).toBeUndefined()
     ;(host.querySelector('.exp-session-item') as HTMLDivElement).click()
     expect(loadSession).toHaveBeenCalledWith(42)
   })

@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { test, expect } from 'vitest'
 import { sql } from 'kysely'
 import { initializeSqlite, openSqliteRuntime } from '../../../src/data/sqlite.js'
-import { createAgentSessionRefresh, createSqlAgentSessionRefreshRepository } from '../../../src/agent/sessions/refresh.js'
+import { createAgentSessionRefresh, createSqlAgentSessionRefreshRepository } from '../../../src/sessions/refresh.js'
 import { clock } from './refresh.contract.js'
 
 test('正式 SQLite 刷新隔离 owner、保留快照并并发递增 epoch', async () => {

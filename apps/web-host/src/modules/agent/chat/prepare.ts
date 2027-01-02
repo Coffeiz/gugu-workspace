@@ -1,13 +1,19 @@
+import { initializeManualApproval } from '@gugu/core/agent-sessions'
+import { withBorrowedAgentPostgres } from '@gugu/core/data'
+import { CoreError } from '@gugu/core'
 import { modelChoiceOf } from '../../byok/model-catalog.js'
-import { agentChatReceiptKey, postgresAgentChatReceipts } from '@gugu/core/agent/chat-admission'
+import { agentChatReceiptKey } from '@gugu/agent-store/run/postgres/receipt'
+import { postgresAgentChatReceipts } from '@gugu/agent-store/run/postgres/receipt'
 import type { Pool, PoolClient } from 'pg'
 import type { AgentChatInput } from './routes.js'
-import type { AgentObservation, AgentObservationPort, RunIdentity } from '@gugu/core/agent'
+import type { AgentObservation, AgentObservationPort } from '@gugu/agent/observation'
+import type { RunIdentity } from '@gugu/agent/models'
 import { withPostgresTransaction } from '../../../adapters/database/postgres-transaction.js'
-import type { AgentDispatchInput, RunModelPin } from '../run/dispatch.js'
-import { enqueuePostgresAgentRagRebuild } from '../rag/jobs.js'
+import type { AgentDispatchInput, RunModelPin } from '@gugu/agent-store/run/postgres/dispatch'
+import { enqueuePostgresAgentRagRebuild } from '@gugu/core/rag/postgres-jobs'
 
 export interface AgentChatPreparationPorts {
+  automaticModeEnabled?: boolean
   observation?: AgentObservationPort
   /** 根据会话默认值创建记录，由调用方管理事务边界。 */
   createSession(client: PoolClient, ownerId: string, title: string): Promise<number>
@@ -54,6 +60,7 @@ export function createPostgresAgentChatPreparation(pool: Pick<Pool, 'connect'>, 
     const result = await withPostgresTransaction(pool, async client => {
     if (!ownerId || !runId || runId.length > 128) throw new TypeError('用户或运行身份无效')
     const key = input.client_message_id ? agentChatReceiptKey(ownerId, input.session_id, input.client_message_id, {
+      ...(input.approval_mode ? { approval_mode: input.approval_mode } : {}),
       message: input.message, greeting: input.greeting?.trim() || null,
       attachments: input.attachments ?? [], references: input.references ?? [],
       ...(input.reasoning_effort && { effort: input.reasoning_effort }),
@@ -78,10 +85,18 @@ export function createPostgresAgentChatPreparation(pool: Pick<Pool, 'connect'>, 
       if (!owned.rowCount) sessionId = null
     }
     if (!sessionId) {
+      // 仅同账号的 Web 新建请求排队，不持有已有会话锁，保留与 IM 淘汰竞争时的快速失败。
+      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))',
+        [JSON.stringify(['agent-web-create', ownerId])])
       sessionId = await ports.createSession(client, ownerId, Array.from(input.message).slice(0, 50).join(''))
       isNew = true
       const owned = await client.query('SELECT id FROM agent_sessions WHERE id = $1 AND user_id = $2 FOR UPDATE', [sessionId, ownerId])
       if (!owned.rowCount) throw new Error('会话创建身份无效')
+    }
+    if (input.approval_mode && (!isNew || input.session_id != null)) throw new CoreError('invalid_request', '只能在新会话中指定初始权限')
+    if (isNew) {
+      await withBorrowedAgentPostgres(client, tx => initializeManualApproval(tx, 'postgres',
+        ownerId, sessionId, input.approval_mode, ports.automaticModeEnabled === true))
     }
     if (!await ports.registerStartup(client, { ownerId, sessionId: String(sessionId), runId }))
       throw new Error('运行启动登记冲突')
@@ -99,18 +114,22 @@ export function createPostgresAgentChatPreparation(pool: Pick<Pool, 'connect'>, 
     const attachments = await ports.resolveAttachments(client, ownerId, input)
     const referenceContent = await ports.resolveReferences(client, ownerId, input)
     const count = greeting ? 2 : 1
-    const allocation = await client.query<{ last_message_seq: string | number }>('UPDATE agent_sessions SET last_message_seq = last_message_seq + $3 WHERE id = $1 AND user_id = $2 RETURNING last_message_seq', [sessionId, ownerId, count])
+    const allocation = await client.query<{ last_message_seq: string | number; baseline_message_seq: string | number }>('UPDATE agent_sessions SET last_message_seq = last_message_seq + $3 WHERE id = $1 AND user_id = $2 RETURNING last_message_seq, baseline_message_seq', [sessionId, ownerId, count])
     const end = Number(allocation.rows[0]?.last_message_seq)
     if (!Number.isSafeInteger(end) || end < count) throw new Error('会话消息序号分配失败')
     if (greeting) await client.query("INSERT INTO agent_messages (session_id, message_seq, role, content, created_at, sent_at) VALUES ($1,$2,'assistant',$3,clock_timestamp(),clock_timestamp())", [sessionId, end - 1, greeting])
     const inserted = await client.query<{ id: string | number }>("INSERT INTO agent_messages (session_id, message_seq, role, content, client_message_id, files, references_json, content_json, created_at, sent_at) VALUES ($1,$2,'user',$3,$4,$5::json,$6::json,$7::json,clock_timestamp(),clock_timestamp()) RETURNING id", [sessionId, end, input.message, input.client_message_id ?? null, attachments.cards.length ? JSON.stringify(attachments.cards) : null, input.references?.length ? JSON.stringify(input.references) : null, referenceContent === null ? null : JSON.stringify(referenceContent)])
     const messageId = Number(inserted.rows[0]?.id)
     if (!Number.isSafeInteger(messageId) || messageId < 1) throw new Error('用户消息创建失败')
-    await enqueuePostgresAgentRagRebuild(client, ownerId, 'conversation')
+    await enqueuePostgresAgentRagRebuild(client, ownerId, 'conversation', { sessionId: Number(sessionId), previousBaseline: Number(allocation.rows[0]!.baseline_message_seq ?? 0) })
     await ports.claimAttachments(client, ownerId, messageId, attachments.attachIds)
     await ports.bindQueue(client, ownerId, sessionId, isNew, input)
     observe('Message persistence and attachment claim', messageStartedAt,
       { message_count: count, attachment_count: attachments.attachIds.length, reference_count: input.references?.length ?? 0 }, 'message-persistence')
+    const persistent = /^\/goal\s+--persistent(?:\s|$)/iu.test(input.message.trim())
+    if (persistent && (!/^\/goal\s+--persistent\s+\S/iu.test(input.message.trim()) || process.env.GUGU_PERSISTENT_REASONING !== '1'))
+      throw new CoreError('invalid_request', '持续推理未启用或目标为空')
+    const consent = persistent ? { persistentUntil: Date.now() + 86_400_000 } : {}
     const admitted = { sessionId, userMessageId: messageId, isNew, runId }
     if (key) await receipts.write(key, admitted)
     if (scheduling.mode === 'dispatch') {
@@ -121,7 +140,8 @@ export function createPostgresAgentChatPreparation(pool: Pick<Pool, 'connect'>, 
       )).rows[0]?.model_id
       const credential = input.credential_id !== undefined ? input.credential_id
         : modelChoiceOf(storedModel)
-      const pin = await scheduling.pin?.(identity, credential, input.reasoning_effort)
+      const effort=input.reasoning_effort??(credential!=null?(await client.query<{reasoning_effort:string}>('SELECT reasoning_effort FROM agent_session_model_preferences WHERE session_id=$1 AND model_id=$2',[sessionId,String(credential)])).rows[0]?.reasoning_effort:undefined)
+      const pin = await scheduling.pin?.(identity, credential, effort)
       if (credential !== undefined && !pin) throw new Error('指定凭据无法绑定到运行')
       if (isNew && input.credential_id !== undefined) await client.query(
         'UPDATE agent_sessions SET model_id=$3 WHERE id=$1 AND user_id=$2',
@@ -132,10 +152,10 @@ export function createPostgresAgentChatPreparation(pool: Pick<Pool, 'connect'>, 
         : scheduling.accessVersion)
       const model = pin && { modelIdentity: pin.modelIdentity, accessScopeHash: pin.accessScopeHash }
       if (!/^[a-f0-9]{64}$/.test(accessVersion)) throw new TypeError('运行访问范围版本无效')
-      await ports.enqueueDispatch(client, identity, { userMessageId: messageId, locale: input.locale ?? null, origin: scheduling.origin, accessVersion, v: 2, source: 'web', ...(model && { model }) }, scheduling.ttlSeconds)
+      await ports.enqueueDispatch(client, identity, { userMessageId: messageId, locale: input.locale ?? null, origin: scheduling.origin, accessVersion, v: 2, source: 'web', ...consent, ...(model && { model }) }, scheduling.ttlSeconds)
       observe('Run dispatch enqueue', dispatchStartedAt, { queued: true }, 'dispatch-enqueue')
     }
-    return admitted
+    return persistent ? { ...admitted, goalMode: true, ...consent } : admitted
     })
     for (const event of observations) {
       try { ports.observation?.record(event) } catch { /* 观测失败不能影响响应。 */ }

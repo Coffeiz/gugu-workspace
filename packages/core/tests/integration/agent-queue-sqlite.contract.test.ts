@@ -7,7 +7,7 @@ import { Kysely, SqliteDialect, sql } from 'kysely'
 import { expect, it } from 'vitest'
 import { agentQueueContract } from '../fixtures/agent-queue-contract.js'
 import { initializeSqlite, openSqliteRuntime } from '../../src/data/sqlite.js'
-import { createSqlAgentPendingQueue } from '../../src/agent/sessions/pending-queue.js'
+import { createSqlAgentPendingQueue } from '../../src/sessions/pending-queue.js'
 
 agentQueueContract('隔离 SQLite 待发送队列契约', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'gugu-core-queue-')), owner = randomUUID(), other = randomUUID()

@@ -1,5 +1,5 @@
 import { DEFAULT_LLM_CONTEXT_TOKENS, DEFAULT_LLM_OUTPUT_TOKENS } from '@gugu/core/contracts'
-import { ensureLlmPresets } from '@gugu/core/agent/config/llm-strategy'
+import { ensureLlmPresets } from '@gugu/agent/config/llm-strategy'
 import type { ProviderConfig } from '@gugu/model-gateway/providers'
 
 export interface PlatformModelSettings {
@@ -99,7 +99,11 @@ export function resolvePlatformModelSettings(document: RecordValue, env: NodeJS.
   }
 }
 
+export function configuredLlm(item: ProviderConfig) {
+  return Boolean(item.model?.trim() && (item.api_key?.trim() || item.provider === 'local'
+    || item.provider === 'ollama' && item.ollama_mode !== 'cloud'))
+}
+
 function isAvailablePreset(item: ProviderConfig & { id: string }) {
-  return Boolean(item && /^[A-Za-z0-9_-]{1,128}$/.test(item.id) && item.model?.trim()
-    && (item.api_key?.trim() || item.provider === 'local' || item.provider === 'ollama' && item.ollama_mode !== 'cloud'))
+  return Boolean(item && /^[A-Za-z0-9_-]{1,128}$/.test(item.id) && configuredLlm(item))
 }

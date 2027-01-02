@@ -1,3 +1,4 @@
+import { projectFileDirectory } from './file-paths.js'
 import type { ProjectRecord } from '../contracts/index.js'
 import { UndoAdapterConflict, UndoAdapterUnsupported } from '../undo/state-machine.js'
 import type { ProjectTrashFile, ProjectTrashStorage } from './project-trash.js'
@@ -95,7 +96,7 @@ export async function applyProjectUndo(tx: ProjectUndoTransaction, owner: string
         if (oldName !== newName) {
           const value = row.start_date ?? row.created_at
           const date = (value instanceof Date ? value.toISOString() : String(value)).slice(0, 10)
-          const prefix = (name: string) => `${owner}/项目文件/${date.slice(0, 4)}/${date.slice(5, 7)}/${name.replace(/[\\/:*?"<>|]/g, '_')} #${id}`
+          const prefix = (name: string) => `${owner}/${projectFileDirectory(name, id, date)}`
           const oldKey = prefix(oldName), newKey = prefix(newName)
           await storage.renameDirectory(owner, oldKey, newKey, beforeMove)
           rollback.push(() => storage.renameDirectory(owner, newKey, oldKey))
@@ -104,7 +105,7 @@ export async function applyProjectUndo(tx: ProjectUndoTransaction, owner: string
         }
         for (const field of ['name', 'summary', 'status', 'start_date', 'deadline', 'color', 'progress', 'current_stage', 'priority', 'archived', 'done_at', 'deleted_at']) if (field in target) updates[field] = target[field]
         if ('client' in target) Object.assign(updates, { contact_name: target.client, contact_id: target.contact_id ?? null })
-        updates.stages_json = JSON.stringify(target.stages ?? [])
+        if ('stages' in target) updates.stages_json = JSON.stringify(target.stages)
       } else throw new UndoAdapterUnsupported('undo.unsupported', '项目操作类型尚未支持撤回')
     } else if (kind === 'file' && operation.action === 'delete') {
       const file = { ...row, user_id: owner } as unknown as ProjectTrashFile

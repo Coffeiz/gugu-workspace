@@ -17,7 +17,7 @@ it('飞书桌面只登记绑定用户私聊，撤权后拒绝入站', async () =
     if (method === 'im.inbox.prompt') return params?.promptId === 7 && params.messageId === 'om_card'
       ? { sessionId: 8, runId: 'run' } : null
     if (method === 'agent.sessions.runModel') return null
-    if (method === 'agent.sessions.respond') return { awaitingText }
+    if (method === 'agent.sessions.respond') return { runId: 'run', awaitingText }
     return {}
   })
   const callback = vi.fn(createDesktopImCallback({ request: request as IpcHost['request'] }, {
@@ -94,7 +94,7 @@ it('飞书桌面只登记绑定用户私聊，撤权后拒绝入站', async () =
     awaitingText = true
     const customAction = { ...action, header: { ...action.header, event_id: 'custom-reply-event' } }
     const customResponse = await connection.onCardAction(customAction, signal)
-    const hint = '请在当前飞书聊天中发送你的回答，咕咕收到后会继续处理。'
+    const hint = '请直接发送你的回复，咕咕会继续处理。'
     expect(customResponse).toMatchObject({
       toast: { type: 'info', content: hint },
       card: { type: 'raw', data: { elements: [{ tag: 'div', text: { tag: 'plain_text', content: hint } }] } },

@@ -2,7 +2,7 @@ import { ImGatewayAdmissionError, imAdmissionKeys, requireImAdmissionId as id } 
 export { ImGatewayAdmissionError } from '@gugu/gateway'
 import { createHmac, randomUUID } from 'node:crypto'
 import type { Pool } from 'pg'
-import { stableJson } from '@gugu/core/agent'
+import { stableJson } from '@gugu/agent/context/history/canonical-history'
 import type { ImPreflightScope } from '@gugu/gateway'
 import { normalizeOwnerId } from '../../../../shared/owner-context.js'
 import { withPostgresTransaction } from '../../../../adapters/database/postgres-transaction.js'

@@ -20,7 +20,7 @@ function assertNoExternalImages(svg: SVGSVGElement): void {
   }
 }
 
-async function toPngBlob(svg: SVGSVGElement): Promise<Blob> {
+async function toPngBlob(svg: SVGSVGElement, transparent: boolean): Promise<Blob> {
   const serialized = new XMLSerializer().serializeToString(svg)
   if (new Blob([serialized]).size > MAX_SVG_BYTES) throw new Error('png_too_large')
   assertNoExternalImages(svg)
@@ -50,10 +50,12 @@ async function toPngBlob(svg: SVGSVGElement): Promise<Blob> {
     canvas.height = height
     const context = canvas.getContext('2d')
     if (!context) throw new Error('canvas_unavailable')
-    const dark = document.documentElement.dataset.theme === 'dark'
-    context.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--surface-card-solid').trim()
-      || (dark ? '#24212b' : '#ffffff')
-    context.fillRect(0, 0, width, height)
+    if (!transparent) {
+      const dark = document.documentElement.dataset.theme === 'dark'
+      context.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--surface-card-solid').trim()
+        || (dark ? '#24212b' : '#ffffff')
+      context.fillRect(0, 0, width, height)
+    }
     context.drawImage(image, 0, 0, width, height)
     const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png'))
     if (!blob) throw new Error('png_encode_failed')
@@ -66,11 +68,20 @@ async function toPngBlob(svg: SVGSVGElement): Promise<Blob> {
 
 /** 将已消毒的 Mermaid SVG 下载为受像素和文件大小限制的 PNG。 */
 export async function downloadMermaidPng(svg: SVGSVGElement): Promise<void> {
-  const blob = await toPngBlob(svg)
+  downloadDiagram(await toPngBlob(svg, false), 'mermaid-diagram', 'png')
+}
+
+export async function downloadChatSvg(svg: SVGSVGElement, format: 'svg' | 'png') {
+  const blob = format === 'png' ? await toPngBlob(svg, true)
+    : new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml;charset=utf-8' })
+  downloadDiagram(blob, 'diagram', format)
+}
+
+function downloadDiagram(blob: Blob, name: string, format: string) {
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url
-  link.download = `mermaid-diagram-${new Date().toISOString().replace(/[:.]/g, '-')}.png`
+  link.download = `${name}-${new Date().toISOString().replace(/[:.]/g, '-')}.${format}`
   link.click()
   // 系统保存窗口可能异步读取 Blob，不能在触发下载后立即释放。
   window.setTimeout(() => URL.revokeObjectURL(url), 60_000)

@@ -1,4 +1,4 @@
-import type { RunIdentity } from '../../src/agent/models.js'
+import type { RunIdentity } from '@gugu/agent/models'
 import { fixture } from '../agent/run/fixtures.js'
 
 /** 使用真实 Runner 的初始状态，避免持久化夹具遗漏新增字段。 */

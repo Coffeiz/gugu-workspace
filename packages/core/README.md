@@ -8,7 +8,7 @@
 
 优先使用 [package.json](package.json) 已声明的领域入口。宿主专用组合接口由 [src/host](src/host/) 集中导出，通过 `@gugu/core/host/<领域>` 引用。新增入口时同时验证构建产物、类型声明和两端消费者，运行 `corepack pnpm check:shared-ts` 检查依赖边界。
 
-[运行调度](src/agent/run/dispatch-worker.ts) 只在结算成功后通知维护。两端使用[会话历史维护](src/agent/sessions/retention.ts) 在事务内复核归属、执行身份和待处理消息。定期补扫使用同一资格判定，维护失败不重放模型或工具。
+[运行调度](../agent/src/harness/scheduling/dispatch-worker.ts) 只在结算成功后通知维护。两端使用[会话历史维护](src/sessions/retention.ts) 在事务内复核归属、执行身份和待处理消息。定期补扫使用同一资格判定，维护失败不重放模型或工具。
 
 ## Core 与各端 Host 的职责边界
 
@@ -105,7 +105,7 @@ v2 ready 声明 `undo_mind_v1` 后，本地 Worker 可在同一事务中提交 M
 
 ## Agent 运行模块
 
-共享运行由 `src/agent/runtime.ts` 装配，`runner.ts`、`core.ts` 负责运行和模型轮次。数据契约、生命周期、交互和记忆的边界见 [Agent 目录](src/agent/README.md)。
+共享运行由 `@gugu/agent/runtime` 装配，`runner.ts`、`core.ts` 负责运行和模型轮次。数据契约、生命周期、交互和记忆的边界见 [Agent 目录](../agent/README.md)。
 
 `@gugu/core/agent` 提供可移植的 Canonical 上下文与 Run 编排；`createCanonicalContextPort` 连接历史准备、稳定引用 checkpoint、工具轮次、交互结果替换和预算/压缩，`createAgentRunner` 协调启动/恢复/取消、工具调度、终态与 outbox。共用执行协调器位于 `@gugu/sandbox/executor`，由 Host 显式装配原生后端。
 

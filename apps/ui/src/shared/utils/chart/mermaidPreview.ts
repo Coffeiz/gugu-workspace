@@ -1,29 +1,37 @@
 import { createVNode, render } from 'vue'
+import CloseButton from '@/components/common/overlays/CloseButton.vue'
 import ViewerToolbar from '@/components/common/viewers/ViewerToolbar.vue'
+import '@/components/common/viewers/previewLightbox.css'
 import type { MermaidInteractionLabels } from './mermaidInteraction'
 
 /** 创建独立原生对话框，返回可用于卸载清理的关闭函数。 */
-export function openMermaidPreview(
-  svg: SVGSVGElement,
+export function openDiagramPreview<T extends SVGSVGElement | HTMLImageElement>(
+  diagram: T,
   labels: MermaidInteractionLabels,
   source: string,
-  onDownload: (svg: SVGSVGElement, dialog: HTMLDialogElement) => void,
+  onDownload: (diagram: T, dialog: HTMLDialogElement) => void,
 ): () => void {
   const returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
   const dialog = document.createElement('dialog')
-  dialog.className = 'md-mermaid-dialog'
+  dialog.className = 'plb-stage md-mermaid-dialog'
   dialog.setAttribute('aria-label', labels.previewTitle)
   dialog.setAttribute('aria-modal', 'true')
 
   const body = document.createElement('div')
   body.className = 'md-mermaid-dialog-body'
-  const clone = svg.cloneNode(true) as SVGSVGElement
+  const clone = diagram.cloneNode(true) as T
   // 正文内的图表可能已经缩放或平移，弹窗预览应从原始视图开始。
   clone.style.transform = ''
   clone.style.transformOrigin = ''
   clone.style.cursor = 'default'
   clone.style.maxWidth = '100%'
   clone.style.maxHeight = '100%'
+  if (clone instanceof HTMLImageElement) {
+    clone.draggable = false
+    clone.style.width = '100%'
+    clone.style.height = '100%'
+    clone.style.objectFit = 'contain'
+  }
   body.append(clone)
   const sourceView = document.createElement('pre')
   sourceView.className = 'md-mermaid-source-view md-mermaid-preview-source'
@@ -35,12 +43,15 @@ export function openMermaidPreview(
   const toolbarHost = document.createElement('div')
   toolbarHost.className = 'iv-toolbar-host'
   body.append(toolbarHost)
-  dialog.append(body)
+  const corner = document.createElement('div')
+  corner.className = 'plb-toolbar'
+  dialog.append(body, corner)
 
   let scale = 1
   let sourceVisible = false
   let offsetX = 0
   let offsetY = 0
+  let dragged = false
   let dragStart: { x: number; y: number; offsetX: number; offsetY: number } | null = null
   const setScale = (nextScale: number, anchorX = 0, anchorY = 0) => {
     const next = Math.min(8, Math.max(0.1, nextScale))
@@ -62,6 +73,7 @@ export function openMermaidPreview(
       zoomPercent: Math.round(scale * 100),
       modeOptions: [{
         value: 'source',
+        icon: 'action.source',
         label: sourceVisible ? labels.showDiagram : labels.showSource,
         active: sourceVisible,
       }],
@@ -69,9 +81,8 @@ export function openMermaidPreview(
       resetZoomLabel: labels.resetZoom,
       zoomInLabel: labels.zoomIn,
       showDownload: true,
+      downloadIcon: 'action.download-image',
       downloadLabel: labels.downloadPng,
-      showClose: true,
-      closeLabel: labels.close,
       onZoomOut: () => setScale(scale / 1.25),
       onResetZoom: () => {
         scale = 1
@@ -93,25 +104,32 @@ export function openMermaidPreview(
         }
       },
       onDownload: () => {
-        const cleanClone = clone.cloneNode(true) as SVGSVGElement
+        const cleanClone = clone.cloneNode(true) as T
         cleanClone.style.display = ''
         cleanClone.style.transform = ''
         cleanClone.style.transformOrigin = ''
         onDownload(cleanClone, dialog)
       },
-      onClose: close,
     }), toolbarHost)
   }
 
   let closed = false
-  const close = () => {
-    if (closed) return
-    closed = true
+  const dispose = () => {
     document.removeEventListener('click', onDocumentClick, true)
     render(null, toolbarHost)
+    render(null, corner)
     if (dialog.open && typeof dialog.close === 'function') dialog.close()
     dialog.remove()
     returnFocus?.focus()
+  }
+  const close = () => {
+    if (closed) return
+    closed = true
+    dialog.classList.add('plb-leaving')
+    // 保持原生模态层直到窗口和遮罩都淡出。减少动态效果时没有过渡，立即回收。
+    const transitions = dialog.getAnimations?.().filter(animation => 'transitionProperty' in animation)
+    if (transitions?.length) void Promise.allSettled(transitions.map(animation => animation.finished)).then(dispose)
+    else dispose()
   }
   const onDocumentClick = (event: MouseEvent) => {
     const target = event.target
@@ -122,6 +140,7 @@ export function openMermaidPreview(
     close()
   }
   const onPointerDown = (event: PointerEvent) => {
+    dragged = false
     if (
       event.button !== 0
       || (scale <= 1 && offsetX === 0 && offsetY === 0)
@@ -136,6 +155,7 @@ export function openMermaidPreview(
   }
   const onPointerMove = (event: PointerEvent) => {
     if (!dragStart) return
+    dragged = true
     offsetX = dragStart.offsetX + event.clientX - dragStart.x
     offsetY = dragStart.offsetY + event.clientY - dragStart.y
     updateView()
@@ -165,25 +185,22 @@ export function openMermaidPreview(
   dialog.addEventListener('click', event => {
     // 该对话框叠在文件预览器之上，空白处关闭不能继续触发底层预览器的点击处理。
     event.stopPropagation()
-    if (event.target === dialog) close()
+    // 指针捕获会把拖动结束后的合成点击派发给容器，不能误判为空白点击。
+    if (dragged && event.target === body) { dragged = false; return }
+    if (event.target === dialog || event.target === body) close()
   })
   dialog.addEventListener('cancel', event => {
     event.preventDefault()
     close()
   })
-  dialog.addEventListener('close', () => {
-    if (!closed) {
-      closed = true
-      returnFocus?.focus()
-    }
-    dialog.remove()
-  }, { once: true })
+  dialog.addEventListener('close', close, { once: true })
   updateView()
 
+  render(createVNode(CloseButton, { title: labels.close, onClick: close }), corner)
   document.body.append(dialog)
   if (typeof dialog.showModal === 'function') dialog.showModal()
   else dialog.setAttribute('open', '')
   document.addEventListener('click', onDocumentClick, true)
-  toolbarHost.querySelector<HTMLButtonElement>('.iv-tb-close')?.focus()
+  corner.querySelector('button')?.focus()
   return close
 }

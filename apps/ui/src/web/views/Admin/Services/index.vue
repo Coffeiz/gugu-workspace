@@ -132,28 +132,28 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
 
 <style scoped>
 .svc-page > .page-header { margin-bottom: var(--admin-page-header-gap); }
-.svc-page { padding: var(--admin-page-top) var(--admin-page-inset) var(--admin-page-bottom); color: rgba(255,255,255,0.9); }
+.svc-page { padding: var(--admin-page-top) var(--admin-page-inset) var(--admin-page-bottom); color: var(--content-primary); }
 .svc-head-right { display: flex; align-items: center; gap: var(--space-md); }
-.svc-deps { display: flex; gap: 6px; }
-.dep { font-size: 11px; padding: 3px 9px; border-radius: 6px; }
+.svc-deps { display: flex; gap: var(--space-sm); }
+.dep { font-size: var(--font-size-xs); padding: 3px 9px; border-radius: 6px; }
 .dep.ok { color: #74c69d; background: rgba(116,198,157,0.12); }
 .dep.bad { color: #e08a8a; background: rgba(224,138,138,0.14); }
 /* 刷新按钮 .icon-btn 用 Admin 全局样式（AdminApp.vue） */
-.svc-err { color: #e08a8a; font-size: 13px; margin-bottom: var(--space-md); }
+.svc-err { color: #e08a8a; font-size: var(--font-size-ui); margin-bottom: var(--space-md); }
 
 .svc-queue {
-  display: flex; align-items: center; gap: 18px; flex-wrap: wrap;
+  display: flex; align-items: center; gap: var(--space-lg); flex-wrap: wrap;
   background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08);
   border-radius: 12px; padding: var(--space-md) 18px; margin-bottom: var(--space-lg);
 }
-.q-label { font-size: 12px; color: rgba(255,255,255,0.4); }
-.q-stat { display: flex; align-items: baseline; gap: 6px; cursor: help; }
-.q-stat b { font-size: 18px; font-weight: 600; color: rgba(255,255,255,0.92); }
-.q-stat i { font-size: 11px; font-style: normal; color: rgba(255,255,255,0.4); }
+.q-label { font-size: var(--font-size-sm); color: var(--content-secondary); }
+.q-stat { display: flex; align-items: baseline; gap: var(--space-sm); cursor: help; }
+.q-stat b { font-size: 18px; font-weight: var(--font-weight-medium); color: var(--content-primary); }
+.q-stat i { font-size: var(--font-size-xs); font-style: normal; color: var(--content-secondary); }
 .q-stat.warn b { color: #fbbf24; }
 .q-stat.warn i { color: rgba(251,191,36,0.7); }
 
-.svc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
+.svc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--space-md); }
 .svc-card {
   background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08);
   border-radius: 14px; padding: var(--space-lg) 18px;
@@ -164,33 +164,33 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
 .svc-dot.online { background: #4ade80; box-shadow: 0 0 8px rgba(74,222,128,0.6); }
 .svc-dot.stale { background: #fbbf24; box-shadow: 0 0 8px rgba(251,191,36,0.6); }
 .svc-dot.offline { background: #f87171; }
-.svc-name { font-size: 14px; font-weight: 600; flex: 1; }
-.svc-status { font-size: 11px; }
+.svc-name { font-size: var(--font-size-md); font-weight: var(--font-weight-medium); flex: 1; }
+.svc-status { font-size: var(--font-size-xs); }
 .svc-status.online { color: #4ade80; }
 .svc-status.stale { color: #fbbf24; }
 .svc-status.offline { color: #f87171; }
 
-.svc-meta { display: flex; flex-wrap: wrap; gap: 6px var(--space-lg); font-size: 12px; color: rgba(255,255,255,0.7); }
-.svc-meta div span { color: rgba(255,255,255,0.35); margin-right: 6px; }
+.svc-meta { display: flex; flex-wrap: wrap; gap: var(--space-sm) var(--space-lg); font-size: var(--font-size-sm); color: var(--content-tertiary); }
+.svc-meta div span { color: var(--content-tertiary); margin-right: 6px; }
 
-.svc-gateways { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 5px; }
+.svc-gateways { margin-top: 10px; display: flex; flex-wrap: wrap; gap: var(--space-xs); }
 .svc-gw {
-  font-size: 10.5px; padding: 2px 7px; border-radius: 5px;
+  font-size: var(--font-size-xs); padding: 2px 7px; border-radius: 5px;
   background: color-mix(in srgb, var(--action-primary) 16%, transparent); color: rgba(180,185,225,0.95);
 }
 
 
 .svc-jobs { margin-top: 10px; }
-.svc-jobs-count { font-size: 11px; color: rgba(255,255,255,0.4); }
+.svc-jobs-count { font-size: var(--font-size-xs); color: var(--content-secondary); }
 
 .svc-card-actions { margin-top: auto; padding-top: 14px; display: flex; justify-content: flex-end; }
 .svc-restart {
-  font-size: 12px; padding: 5px 14px; border-radius: 8px; cursor: pointer;
+  font-size: var(--font-size-sm); padding: 5px 14px; border-radius: 8px; cursor: pointer;
   border: 1px solid rgba(224,138,138,0.3); background: rgba(224,138,138,0.1); color: #e89a9a;
 }
 .svc-restart:hover:not(:disabled) { background: rgba(224,138,138,0.18); }
 .svc-restart:disabled { opacity: 0.5; cursor: default; }
-.svc-self { font-size: 11px; color: rgba(255,255,255,0.3); }
-.svc-msg { margin-top: var(--space-sm); font-size: 11.5px; color: #74c69d; }
+.svc-self { font-size: var(--font-size-xs); color: var(--content-tertiary); }
+.svc-msg { margin-top: var(--space-sm); font-size: var(--font-size-sm); color: #74c69d; }
 .svc-msg.bad { color: #e08a8a; }
 </style>

@@ -1,9 +1,9 @@
 import { describe, it, expect, vi } from 'vitest'
-import { createApp, h } from 'vue'
+import { createApp, h, nextTick, ref } from 'vue'
 import { createI18n } from 'vue-i18n'
 import MarkdownView from '@/components/common/content/MarkdownView.vue'
 import { sanitizeHtml, sanitizeChatHtml, renderMarkdown } from '@/utils/markdown'
-import { markdownToSafePlainText, renderMdStream } from '@/components/common/gugu-chat/messages/markdown'
+import { markdownToSafePlainText, renderMdStream } from '@/components/common/chat/messages/markdown'
 
 // P0 XSS 回归（见 docs/security/代码审查-GPT复审核实版-2026-07-10.md）。
 // 全站 Markdown 直出经 sanitizeHtml；这里钉死「危险载荷被中和 + 正常渲染无损」两面，
@@ -76,6 +76,35 @@ describe('renderMarkdown — marked → 消毒 一体', () => {
   })
 })
 
+describe('MarkdownView 流式正文', () => {
+  it('正文后追加行内代码和粗体时保留每一帧的完整文字，结束后无需重新挂载', async () => {
+    const host = document.createElement('div')
+    const html = ref('<p>首</p>')
+    const streaming = ref(true)
+    const app = createApp({ render: () => h(MarkdownView, {
+      html: html.value, chat: true, streamMotion: streaming.value,
+    }) })
+    app.use(createI18n({ legacy: false, locale: 'zh-CN', missingWarn: false, fallbackWarn: false }))
+    vi.stubGlobal('matchMedia', () => ({ matches: false }))
+    try {
+      app.mount(host)
+      const paragraph = host.querySelector('p')
+      for (const body of ['首轮检查完成', '首轮检查完成，使用 <code>demo</code>', '首轮检查完成，使用 <code>demo</code> 创建', '首轮检查完成，使用 <code>demo</code> 创建<strong>成功</strong>']) {
+        html.value = '<p>' + body + '</p>'
+        await nextTick()
+        expect(host.querySelector('p')).toBe(paragraph)
+        expect(paragraph?.textContent).toBe(body.replace(/<[^>]+>/g, ''))
+      }
+      streaming.value = false
+      await nextTick()
+      expect(paragraph?.textContent).toBe('首轮检查完成，使用 demo 创建成功')
+    } finally {
+      app.unmount()
+      vi.unstubAllGlobals()
+    }
+  })
+})
+
 describe('MarkdownView 通知正文', () => {
   it('排版行内和块级公式，保留代码里的公式示例和金额', async () => {
     const host = document.createElement('div')
@@ -117,17 +146,12 @@ describe('GuguChat 流式 Mermaid fence', () => {
   })
 })
 
-// 聊天路径消毒（覆盖 P0 修复引入的两个回归：复制按钮 on* 被剥、gugu:// 动作链接被剥）
-describe('sanitizeChatHtml — 聊天路径只额外放行 gugu://', () => {
-  it('保住 gugu:// 动作链接的 href', () => {
+describe('聊天与通用 Markdown 统一禁止旧动作协议', () => {
+  it.each([sanitizeChatHtml, sanitizeHtml])('保留动作文案并移除协议入口', sanitize => {
     const div = document.createElement('div')
-    div.innerHTML = sanitizeChatHtml('<a href="gugu://bind-im/qq">连接 QQ</a>')
-    expect(div.querySelector('a')?.getAttribute('href')).toBe('gugu://bind-im/qq')
-  })
-  it('通用 sanitizeHtml 仍剥掉 gugu://（least-privilege，只有聊天放行）', () => {
-    const div = document.createElement('div')
-    div.innerHTML = sanitizeHtml('<a href="gugu://bind-im/qq">连接 QQ</a>')
-    expect(div.querySelector('a')?.getAttribute('href')).toBeNull()   // 非聊天路径不放行
+    div.innerHTML = sanitize('<a href="gugu://bind-im/qq">连接 QQ</a>')
+    expect(div.textContent).toBe('连接 QQ')
+    expect(div.querySelector('[href]')).toBeNull()
   })
   it('聊天路径仍是 XSS 安全：script / on* / javascript: 照样剥', () => {
     expect(sanitizeChatHtml('<img src=x onerror=alert(1)>')).not.toMatch(/onerror/i)
@@ -143,9 +167,7 @@ describe('sanitizeChatHtml — 聊天路径只额外放行 gugu://', () => {
     expect(btn).not.toBeNull()                       // 按钮保留
     expect(btn?.getAttribute('onclick')).toBeNull()  // 但 onclick 没了 → 必须靠委托
   })
-  it('通用 renderMarkdown（MarkdownView text 分支）连渲染时都剥 gugu://——故聊天必须由 GuguChat 自出 html', () => {
-    // markdown.ts 的 md link renderer 用 safeHref 白名单（无 gugu），渲染层就丢了 href；
-    // 所以 chat 的 text 回退不能走这条，GuguChat 用自己的 marked 出 html（见 GuguChat 模板 msg.html ?? renderMd）。
+  it('通用 Markdown 渲染时也禁止旧链接', () => {
     const div = document.createElement('div')
     div.innerHTML = renderMarkdown('[连接 QQ](gugu://bind-im/qq)')
     expect(div.querySelector('a')?.getAttribute('href') ?? '').not.toContain('gugu://')

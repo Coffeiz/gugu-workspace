@@ -12,7 +12,7 @@ import { type WechatConnectRouteOptions } from '../modules/im/connect/platforms/
 import { type TelegramConnectRouteOptions } from '../modules/im/connect/platforms/telegram/index.js'
 import type { DataExportDownloadOptions } from '../modules/data-portability/download.js'
 import type { createDataExportCreator } from '@gugu/core/data-portability/create-export'
-import type { LlmPresetTestResult } from '@gugu/core/agent/config'
+import type { LlmPresetTestResult } from '@gugu/agent/config/index'
 import { type TaskFilesystemAuthorizationOptions, type TaskFilesystemRevokeOptions } from '../modules/scheduled-tasks/access.js'
 import { type VoicePresetMutationOptions } from '../modules/admin/voice.js'
 import type { createDataExportDeleter } from '@gugu/core/data-portability/delete-export'
@@ -80,10 +80,6 @@ import { type LlmPresetSelectionOptions } from '../modules/admin/llm.js'
 import { type LlmCapabilityOverrideOptions } from '../modules/admin/llm-probe.js'
 import { type LlmPresetMutationOptions } from '../modules/admin/llm-settings.js'
 import { type ModelDirectoryRouteOptions } from '../modules/admin/llm.js'
-import { type AdminRecentMisreadOptions } from '../modules/admin/perception.js'
-import { type AdminPerceptionExportOptions } from '../modules/admin/perception.js'
-import { type AdminMisreadExportOptions } from '../modules/admin/perception.js'
-import { type AdminPerceptionStatsOptions } from '../modules/admin/perception.js'
 import { registerAdminOpsSummaryRoute } from '../modules/admin/runtime.js'
 import { type createEmbeddingFileProbe } from '../modules/admin/embedding-probe.js'
 import { type AdminMediaProbePreview } from '../modules/admin/llm-probe.js'
@@ -102,7 +98,7 @@ import { type AdminAuditLogOptions } from '../modules/admin/audit.js'
 import { type AdminUserSettingsOptions } from '../modules/admin/users.js'
 import { type NotificationAdminHistoryOptions } from '../modules/notifications/admin.js'
 import { type FastifyRequest } from 'fastify'
-import type { DesktopAgentDeepResearchOptions, DesktopAgentSimilarImageOptions } from '../modules/agent/tools/desktop-search-route.js'
+import type { DesktopAgentDeepResearchOptions, DesktopAgentImageSearchOptions } from '../modules/agent/tools/desktop-search-route.js'
 import type { RequestContext } from '@gugu/core'
 import type { WorkspaceBindingOperations } from '../modules/workspaces/bindings.js'
 import type { WorkspaceDirectoryOperations } from '../modules/workspaces/routes.js'
@@ -199,7 +195,7 @@ export interface NotificationOptions {
   list: (ownerId: string, userCreatedAt: Date | string, limit: number) => Promise<unknown[]>
   latestBubble: (ownerId: string, userCreatedAt: Date | string) => Promise<unknown>
   markRead: (ownerId: string, userCreatedAt: Date | string, ids: number[] | null) => Promise<number>
-  clear: (ownerId: string, userCreatedAt: Date | string, id?: number) => Promise<number>
+  clear: (ownerId: string, userCreatedAt: Date | string, id?: number, source?: 'system' | 'scheduled_task') => Promise<number>
 }
 
 export interface TrackOptions {
@@ -287,7 +283,9 @@ export interface WebUiOptions {
   agentPendingQueueClaims?: Omit<AgentPendingQueueClaimRouteOptions, 'requireUser' | 'userIdFromRequest'>
   renameAgentSession?: (ownerId: string, sessionId: number, title: string) => Promise<RenamedAgentSession | null>
   deleteAgentSession?: AgentSessionDeleteOperations
-  agentSessionModel?: (ownerId: string, sessionId: number, modelId?: string) => Promise<{ modelId: string | null } | null>
+  agentSessionModel?: (ownerId: string, sessionId: number, modelId?: string, options?:{effort?:string;version?:number;importOnly?:boolean}) => Promise<{ modelId: string | null } | null>
+  agentApproval?: ReturnType<typeof import('@gugu/core/agent-sessions').createSessionApprovalCommand>
+  agentTracking?: ReturnType<typeof import('@gugu/core/agent-sessions').createTrackingCommand>
   agentPins?: import('@gugu/core/agent-sessions').SessionPins
   listAgentMessages?: (ownerId: string, sessionId: number, options: AgentMessagePageOptions) => Promise<unknown>
   locateAgentMessage?: (ownerId: string, messageId: number) => Promise<{ id: number; sessionId: number } | null>
@@ -388,7 +386,7 @@ export interface WebUiOptions {
   credentialList?: Omit<CredentialListOptions, 'requireUser' | 'ownerIdFromRequest'>
   providerCapabilityPreview?: Omit<ProviderCapabilityPreviewOptions, 'requireUser'>
   desktopAgentDeepResearch?: DesktopAgentDeepResearchOptions
-  desktopAgentSimilarImageSearch?: DesktopAgentSimilarImageOptions
+  desktopAgentImageSearch?: DesktopAgentImageSearchOptions
   userSkillList?: Omit<UserSkillListOptions, 'requireUser' | 'ownerIdFromRequest'>
   accountDelete?: Omit<AccountDeleteOptions, 'requireUser' | 'ownerIdFromRequest'>
   secretPromptCancel?: Omit<SecretPromptCancelOptions, 'requireUser' | 'ownerIdFromRequest'>
@@ -407,10 +405,6 @@ export interface WebUiOptions {
   llmCapabilityOverrides?: Omit<LlmCapabilityOverrideOptions, 'requireAdmin'>
   llmPresetMutations?: Omit<LlmPresetMutationOptions, 'requireAdmin'>
   modelDirectory?: Omit<ModelDirectoryRouteOptions, 'requireAdmin'>
-  adminRecentMisread?: Omit<AdminRecentMisreadOptions, 'requireAdmin'>
-  adminPerceptionExport?: Omit<AdminPerceptionExportOptions, 'requireAdmin'>
-  adminMisreadExport?: Omit<AdminMisreadExportOptions, 'requireAdmin'>
-  adminPerceptionStats?: Omit<AdminPerceptionStatsOptions, 'requireAdmin'>
   adminOpsSummary?: Omit<Parameters<typeof registerAdminOpsSummaryRoute>[1], 'requireAdmin'>
   adminEmbeddingProbe?: { probe: ReturnType<typeof createEmbeddingFileProbe> }
   adminMediaProbePreview?: { probe: AdminMediaProbePreview }

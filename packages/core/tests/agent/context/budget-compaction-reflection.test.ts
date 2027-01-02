@@ -1,14 +1,16 @@
 import { createHash } from 'node:crypto'
 import { describe,expect,it } from 'vitest'
-import type { CanonicalMessage,ContextServices,Json,OpaqueProviderProjection,SummaryGenerationPorts } from "../../../src/agent/index.js"
-import {
-MessageArea,applyCompaction,compactContext,createAgentCompactionPort,createLazyAgentCompactionPort,createCompactionSummarizer,deterministicSummary,enforceProviderOverflow,formatCompactedSummary,isContextOverflowError,
-matchedAtomicUnits,providerInputTokens,runReflection,resolveCompactionLimits,shouldCompact,stableJson,stripToolCallInputs,summaryOutputExhausted,toolCallIds,toolResultIds,trimOldestHistory,validateCompactSummary
-} from "../../../src/agent/index.js"
-import type { AgentProviderAuxiliaryPorts } from "../../../src/agent/index.js"
-import { projectDurableHistoryCompaction, selectHistoryCompactionPrefix, summarizeHistoryPrefix } from '../../../src/agent/run/history-compaction.js'
-import type { CanonicalRunContext, PersistedHistoryRow } from '../../../src/agent/models.js'
-import { selectSessionHistory } from '../../../src/agent/context/history/ordering.js'
+import type { CanonicalMessage, Json, OpaqueProviderProjection } from '@gugu/agent/models'
+import type { ContextServices, SummaryGenerationPorts } from '@gugu/agent/ports'
+import { MessageArea, stableJson, toolCallIds, toolResultIds } from '@gugu/agent/context/history/canonical-history'
+import { applyCompaction, compactContext, createCompactionSummarizer, deterministicSummary, formatCompactedSummary, matchedAtomicUnits, resolveCompactionLimits, stripToolCallInputs, summaryOutputExhausted, trimOldestHistory, validateCompactSummary } from '@gugu/agent/context/compaction'
+import { createAgentCompactionPort, createLazyAgentCompactionPort } from '@gugu/agent/context/compaction-runtime'
+import { enforceProviderOverflow, isContextOverflowError, providerInputTokens, shouldCompact } from '@gugu/agent/context/budget'
+import { runReflection } from '@gugu/agent/memory/reflection'
+import type { AgentProviderAuxiliaryPorts } from '@gugu/agent/runtime'
+import { projectDurableHistoryCompaction, selectHistoryCompactionPrefix, summarizeHistoryPrefix } from '@gugu/agent/harness/persistence/history-compaction'
+import type { CanonicalRunContext, PersistedHistoryRow } from '@gugu/agent/models'
+import { selectSessionHistory } from '@gugu/agent/context/history/ordering'
 
 function services(): ContextServices {
   let id = 0
@@ -174,7 +176,7 @@ describe('实际Provider用量和超限预算', () => {
   })
 })
 describe('压缩候选、并发和完整轮边界', () => {
-  it('真正compact的branch从固定prefix起连续包含全部原历史和保留尾部，工具和输出预算原样传递', async () => {
+  it('真正compact的branch从固定prefix起连续包含全部原历史和保留尾部，fallback路径不发送全量工具', async () => {
     const service = services(), area = new MessageArea(service, [user('## 项目\n- 合成项目'), ...history(13)])
     const prefix: CanonicalMessage[] = [{ role: 'system', content: '快照固定前缀' }], seen: unknown[] = []
     const tools: Json[] = [{ name: 'read', input_schema: { type: 'object' } }]
@@ -184,7 +186,7 @@ describe('压缩候选、并发和完整轮边界', () => {
       ...service, pauseBeforeRetry: async () => { }, diagnostic: () => { },
       transformProjection: () => { throw new Error('小历史不裁切') }, provider: {
         isInputRejected: () => false, complete: async request => {
-          seen.push(structuredClone(request)); expect(request.stableSystem).toBe('独立稳定system'); expect(request.tools).toEqual(tools)
+          seen.push(structuredClone(request)); expect(request.stableSystem).toBe('独立稳定system'); expect(request.tools).toEqual([])
           expect(request.maxOutputTokens).toBe(321); expect(request.canonicalHistory).toEqual([...prefix, ...fullHistory])
           expect(request.canonicalHistory!.at(-1)).toEqual(fullHistory.at(-1)); expect(request.delta).toContain('压缩任务')
           return { output: '有效摘要', usage: { output: 5, finish_reason: 'stop' } }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import Fastify from 'fastify'
-import { activeVoiceTestSettings, createAdminVoiceConnectionTest } from '@gugu/core/agent/config/voice-test'
+import { activeVoiceTestSettings, createAdminVoiceConnectionTest } from '@gugu/agent/config/voice-test'
 import { createAdminVoiceProbe, registerAdminVoiceTestRoute } from '../../../../src/modules/admin/voice.js'
 import type { ProviderHttpRequest, ProviderTransport } from '@gugu/model-gateway/providers'
 

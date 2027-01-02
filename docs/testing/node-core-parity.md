@@ -2,7 +2,7 @@
 
 > 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
 
-本清单覆盖已经迁移的项目/联系人 Core、SQLite/PG、Worker/传输与桌面 Host。未迁移的 Web 事务、撤销、文件联动、Agent/Provider 不以 Node 对照用例冒充完成。整体状态见 [迁移清单](../refactor/Gugu-2.0-架构与迁移任务清单.md)。
+本清单覆盖已经迁移的项目/联系人 Core、SQLite/PG、Worker/传输与桌面 Host。未迁移的 Web 事务、撤销、文件联动、Agent/Provider 不以 Node 对照用例冒充完成。整体状态见 [迁移清单](../refactor/archived/%5B已归档%5DGugu-2.0-架构与迁移任务清单.md)。
 
 | 行为与边界 | Python 参考 | Node 回归（路径相对 Core） | 分类 |
 | --- | --- | --- | --- |
@@ -20,7 +20,7 @@ Node 路径均在 `gugu-core/tests/`，桌面行除外。`layer` 与依赖 marke
 
 ## 联系人模块的实际调用方
 
-- 共享校验和数据用例位于 Core；`fixtures/data-contract.ts` 对 SQLite 与 PostgreSQL 共用联系人创建、更新、删除、owner 隔离及失败回滚契约。Web API 由 `apps/web/src/services/api.ts` 调用，Host 的 `modules/clients/routes/clients.ts` 从认证上下文取 owner，并通过 `modules/clients/persistence/clients.ts` 进入 Core 数据服务；API 清单和隔离 PG/Python 结果见 `docs/refactor/Gugu-2.0-Node-WebUI-API迁移清单.md` 联系人三行。
+- 共享校验和数据用例位于 Core；`fixtures/data-contract.ts` 对 SQLite 与 PostgreSQL 共用联系人创建、更新、删除、owner 隔离及失败回滚契约。Web API 由 `apps/web/src/services/api.ts` 调用，Host 的 `modules/clients/routes/clients.ts` 从认证上下文取 owner，并通过 `modules/clients/persistence/clients.ts` 进入 Core 数据服务；API 清单和隔离 PG/Python 结果见 `docs/refactor/archived/[已归档]Gugu-2.0-Node-WebUI-API迁移清单.md` 联系人三行。
 - 桌面 Preload/Renderer bridge 提供联系人读取和创建，Main 将其转为 `clients.list` / `clients.create` Core 命令；`apps/desktop/tests/core-host.test.ts` 覆盖同一 SQLite 实例的写入、关闭后重开和回读。桌面未暴露删除入口，不把未暴露的操作记为桌面调用方接通。
 - Web Host Agent 联系人注册器直接使用 Core `createClientTools`；仅供旧 Host 单测调用的 `agent-client-tool.ts` 创建/更新转发层及对应测试已删除，Core 侧 SQLite 工具回归覆盖这些调用行为。当前树在测试环境的定向结果：Core 临时 SQLite 数据合同 11/11、Core Agent 联系人工具 16/16、Web Host 联系人路由 4/4、Python `test_core_data_bridge.py` 3/3；运行前相关本地与远端源码 SHA-256 一致。PostgreSQL 测试 URL 当前未提供，本轮未重跑隔离 PG；既有 PG 证据保留在 Node WebUI 联系人 devlog。桌面 CoreHost 回归本轮未启动：测试环境桌面包缺少 Vitest，不能计入本轮通过。
 - 因此，联系人规则、双库适配、Web 调用方和现有桌面读写调用方已有代码与回归；项目文件计数、跨文件恢复和 Undo 仍是独立未完成缺口，不能由联系人完成状态推断。

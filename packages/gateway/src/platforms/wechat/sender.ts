@@ -3,7 +3,7 @@ import { ILinkApiError } from './client.js'
 import type { createILinkClient } from './client.js'
 import { WECHAT_MEDIA_MAX_BYTES, WechatMediaError } from './media.js'
 import type { createWechatMedia } from './media.js'
-import type { RunEvent } from '@gugu/core/agent'
+import type { RunEvent } from '@gugu/agent/models'
 import { createWechatTypingIndicator, createWechatTypingTicketCache, type WechatTypingOptions } from './typing.js'
 
 /** 由Host可信运行绑定解析；contextToken是秘密，只能在内存和受控平台请求中使用。 */

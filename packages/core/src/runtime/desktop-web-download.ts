@@ -1,11 +1,12 @@
+import { downloadDirectory, personalLibraryPath } from '@gugu/agent/shared/library-paths'
 import { lstat, mkdtemp, readdir, rm } from 'node:fs/promises'
 import { createWriteStream } from 'node:fs'
 import { basename, join } from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
-import type { RunIdentity } from '../agent/models.js'
-import { createWebDownloadTool, type WebDownloadPort } from '../agent/tools/web/index.js'
-import { agentDownloadsLimit, saveAgentDownloadTo } from '../agent/tools/web/download-to-disk.js'
+import type { RunIdentity } from '@gugu/agent/models'
+import { createWebDownloadTool, type WebDownloadPort } from '@gugu/agent/tools/web/index'
+import { agentDownloadsLimit, saveAgentDownloadTo } from '@gugu/agent/tools/web/download-to-disk'
 
 const stagingPrefix = '.gugu-download-'
 const stagingRetentionMs = 24 * 60 * 60 * 1000
@@ -68,7 +69,7 @@ export function createDesktopWebDownload(options: DesktopDownloadDestination & {
       return {
         capacity: agentDownloadsLimit,
         store: (file, scope, call) => saveAgentDownloadTo(file.name, file.data, scope, call,
-          () => options.authorized(scope.identity), desktopDownloadWriter(options, target, folderPath), `/personal/${folderPath ?? 'download'}`),
+          () => options.authorized(scope.identity), desktopDownloadWriter(options, target, folderPath), personalLibraryPath(folderPath ?? downloadDirectory)),
       }
     },
   })

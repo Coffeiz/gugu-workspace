@@ -199,11 +199,11 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onClickOutside))
 .adp-wrap { position: relative; display: inline-block; }
 
 .adp-trigger {
-  display: flex; align-items: center; justify-content: center; gap: 7px;
-  height: 34px; padding: 0 12px; border-radius: 9px;
+  display: flex; align-items: center; justify-content: center; gap: var(--space-sm);
+  height: var(--control-height-md); padding: 0 var(--space-md); border-radius: 9px;
   border: 1px solid rgba(255,255,255,0.1);
   background: rgba(255,255,255,0.05);
-  color: rgba(255,255,255,0.75); font-size: 13px;
+  color: rgba(255,255,255,0.75); font-size: var(--font-size-ui);
   cursor: pointer; transition: border-color 0.15s, background 0.15s;
   user-select: none; min-width: 128px; position: relative;
   font-family: var(--font-sans);
@@ -220,7 +220,7 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onClickOutside))
 
 .adp-header {
   display: flex; align-items: center; justify-content: space-between;
-  margin-bottom: 8px; padding: 0 2px;
+  margin-bottom: var(--space-sm); padding: 0 2px;
 }
 .adp-nav {
   width: 24px; height: 24px; border-radius: 6px; border: none;
@@ -231,9 +231,9 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onClickOutside))
 .adp-nav:hover { background: rgba(255,255,255,0.08); color: rgba(255,255,255,0.8); }
 
 .adp-ym-btn {
-  display: flex; align-items: center; gap: 5px;
+  display: flex; align-items: center; gap: var(--space-xs);
   border: none; background: transparent; cursor: pointer;
-  font-size: 13px; font-weight: 600; color: rgba(255,255,255,0.75);
+  font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); color: rgba(255,255,255,0.75);
   padding: 3px 8px; border-radius: 6px;
   transition: background 0.12s, color 0.12s;
   font-family: var(--font-sans);
@@ -242,32 +242,32 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onClickOutside))
 
 .adp-weekdays { display: grid; grid-template-columns: repeat(7, 1fr); margin-bottom: 3px; }
 .adp-weekdays span {
-  text-align: center; font-size: 11px; font-weight: 600;
+  text-align: center; font-size: var(--font-size-xs); font-weight: var(--font-weight-medium);
   color: rgba(255,255,255,0.22); padding: 2px 0;
 }
 
-.adp-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+.adp-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: var(--space-xs); }
 .adp-cell {
   aspect-ratio: 1; border-radius: 6px; border: none;
   background: transparent; color: rgba(255,255,255,0.6);
-  font-size: 12px; cursor: pointer;
+  font-size: var(--font-size-sm); cursor: pointer;
   display: flex; align-items: center; justify-content: center;
   transition: background 0.1s, color 0.1s; font-family: var(--font-sans);
 }
 .adp-cell:hover:not(.other) { background: rgba(255,255,255,0.08); color: rgba(255,255,255,0.9); }
 .adp-cell.other   { color: rgba(255,255,255,0.15); cursor: default; }
-.adp-cell.today   { color: rgba(160,150,235,0.95); font-weight: 700; }
+.adp-cell.today   { color: rgba(160,150,235,0.95); font-weight: var(--font-weight-semibold); }
 .adp-cell.selected {
   background: rgba(120,110,200,0.45); border: 1px solid rgba(150,140,225,0.4);
-  color: #fff; font-weight: 700;
+  color: #fff; font-weight: var(--font-weight-medium);
 }
 
 /* 年份选择器（亮色 popup-menu，scoped 内只控制尺寸和内部布局） */
-.adp-year-popup { padding: 8px; font-family: var(--font-sans); }
+.adp-year-popup { padding: var(--space-sm); font-family: var(--font-sans); }
 
 .adp-yp-header {
   display: flex; align-items: center; justify-content: space-between;
-  margin-bottom: 8px; padding: 0 2px;
+  margin-bottom: var(--space-sm); padding: 0 2px;
 }
 .adp-yp-nav {
   width: 22px; height: 22px; border-radius: 6px; border: none;
@@ -276,16 +276,16 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onClickOutside))
   transition: background 0.12s, color 0.12s;
 }
 .adp-yp-nav:hover { background: rgba(255,255,255,0.08); color: rgba(255,255,255,0.8); }
-.adp-yp-range { font-size: 12px; font-weight: 600; color: rgba(255,255,255,0.65); }
+.adp-yp-range { font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); color: rgba(255,255,255,0.65); }
 
-.adp-yp-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; }
+.adp-yp-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-xs); }
 .adp-yp-cell {
-  padding: 7px 4px; border-radius: 7px; border: none;
+  padding: 7px var(--space-xs); border-radius: 7px; border: none;
   background: transparent; color: rgba(255,255,255,0.65);
-  font-size: 13px; cursor: pointer; text-align: center;
+  font-size: var(--font-size-ui); cursor: pointer; text-align: center;
   transition: background 0.1s, color 0.1s; font-family: var(--font-sans);
 }
 .adp-yp-cell:hover { background: rgba(255,255,255,0.08); color: #fff; }
-.adp-yp-cell.today { color: rgba(160,150,235,0.95); font-weight: 700; }
-.adp-yp-cell.selected { background: rgba(120,110,200,0.45); color: #fff; font-weight: 700; }
+.adp-yp-cell.today { color: rgba(160,150,235,0.95); font-weight: var(--font-weight-semibold); }
+.adp-yp-cell.selected { background: rgba(120,110,200,0.45); color: #fff; font-weight: var(--font-weight-medium); }
 </style>

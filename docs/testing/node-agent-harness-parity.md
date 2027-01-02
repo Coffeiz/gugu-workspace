@@ -4,11 +4,11 @@
 
 更新：2026-11-13。基线工作区为 `Ningxue/n3`，参考 HEAD 为 `dbedef7e`。本文只记录 Harness 的职责、旧行为来源与实际验证状态，不把 Provider、工具、数据库适配器、Job 或 Host 的端口定义计为功能迁移。
 
-[逐 Python 定义映射](node-agent-harness-parity.json) 是本专题的细目清单。初始盘点包含用户指定的全部 **58 个 Python 文件、516 个 `test_` 定义**；这是源码定义数，不是 pytest 收集数或参数化用例数。每条保留 Python 节点、源码行、职责分组、TS 对应测试、状态和缺口；当前没有运行结果的条目不能记为通过。生产架构见 [架构说明](../refactor/Gugu-2.0-架构说明.md)，整体进度见 [迁移清单](../refactor/Gugu-2.0-迁移任务清单.md)。
+[逐 Python 定义映射](node-agent-harness-parity.json) 是本专题的细目清单。初始盘点包含用户指定的全部 **58 个 Python 文件、516 个 `test_` 定义**；这是源码定义数，不是 pytest 收集数或参数化用例数。每条保留 Python 节点、源码行、职责分组、TS 对应测试、状态和缺口；当前没有运行结果的条目不能记为通过。生产架构见 [架构说明](../refactor/archived/%5B已归档%5DGugu-2.0-架构说明.md)，整体进度见 [迁移清单](../refactor/Gugu-2.0-迁移任务清单.md)。
 
 ## 当前目录职责映射
 
-2026-11-14 按 Python 原模块职责直接重整。原 `agent/harness/` 及旧包导出已删除，入口为 `@gugu/core/agent`；不保留兼容转发。下表与 JSON 更新实现和测试路径，保留既有 Python 基准和验收缺口，目录调整不升级功能完成状态。
+当前执行、存储、装配与业务分别归 `@gugu/agent`、`@gugu/agent-store`、`@gugu/agent-host` 和 `@gugu/core`。历史行为基准保留，移动路径不改变验收结论。详见[结构与运行边界](../agent/02-ARCHITECTURE.md)。
 
 | 当前位置 | Python 生产链及 pytest 契约 |
 | --- | --- |

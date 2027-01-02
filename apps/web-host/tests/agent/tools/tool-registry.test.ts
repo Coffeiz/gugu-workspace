@@ -1,16 +1,20 @@
-import { filterConfiguredAgentTools } from '@gugu/core/agent'
+import { filterConfiguredAgentTools } from '@gugu/agent/tools/configuration'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { SqlDataRuntime } from '@gugu/core/data'
-import type { AgentKnowledgeEntry } from '@gugu/core/agent/knowledge/entry'
+import type { AgentKnowledgeEntry } from '@gugu/agent/knowledge/entry'
 import { createGlobalSearchOperations, type GlobalSearchOperations } from '@gugu/search'
 import type { ProjectCreateRuntime } from '@gugu/core/project-create'
 import { createBuiltinSkillDefinitions, createSkillRegistry } from '@gugu/core/skills'
-import type { ClientDeleteConfirmationPort, ClientDeletePort, CalendarDeleteConfirmationPort, CalendarDeletePort, CalendarEventCreateToolPort, CalendarEventUpdateToolPort, CanvasBatchConfirmationPort, CanvasBatchPort, CanvasDeleteNotePort, CanvasDisconnectPort, CanvasDeletePort, KnowledgeWritePort, ScheduledTaskListPort, UseSkillPorts } from '@gugu/core/tools'
-import { createScheduledSendFileTool, createWebLinkButtonDeliveryPort, createUndoLastActionTool } from '@gugu/core/tools'
+import type { ClientDeleteConfirmationPort, ClientDeletePort, CalendarDeleteConfirmationPort, CalendarDeletePort, CalendarEventCreateToolPort, CalendarEventUpdateToolPort, CanvasBatchConfirmationPort, CanvasBatchPort, CanvasDeleteNotePort, CanvasDisconnectPort, CanvasDeletePort, ScheduledTaskListPort } from '@gugu/core/tools'
+import type { KnowledgeWritePort } from '@gugu/agent/tools/knowledge/index'
+import type { UseSkillPorts } from '@gugu/agent/tools/meta/index'
+import { createScheduledSendFileTool } from '@gugu/agent/tools/files/send-file'
+import { createWebLinkButtonDeliveryPort } from '@gugu/agent/tools/im/link-buttons'
+import { createUndoLastActionTool } from '@gugu/agent/tools/undo/index'
 import { createAgentToolRegistry, type AgentToolRegistryOptions } from '../../../src/modules/agent/tools/registry.js'
 import { createWebAgentShell } from '../../../src/modules/agent/tools/shell/sandbox.js'
 
@@ -45,7 +49,7 @@ test('Main 工具白名单保留已接入的业务工具组名称，并过滤未
     'create_contact', 'update_contact', 'delete_contact', 'create_project', 'update_project', 'set_color', 'archive_project', 'add_stage',
     'remove_stage', 'rename_stage', 'set_stages', 'update_stage', 'create_workspace', 'update_workspace', 'set_project_workspace', 'undo_last_action', 'delete_folder', 'delete_file', 'compress_files', 'extract_files', 'global_search',
     'canvas_list', 'canvas_focus_node', 'canvas_search_placeable', 'canvas_create_note', 'canvas_delete', 'note_undo', 'call_tool', 'create_skill', 'update_skill', 'delete_skill',
-    'note_create', 'note_update', 'delete_scheduled_task', 'web_search', 'similar_image_search', 'deep_research',
+    'note_create', 'note_update', 'delete_scheduled_task', 'web_search', 'image_search', 'deep_research',
     'grep', 'read_file', 'save_uploaded_file', 'save_im_attachment', 'view_media', 'delete_folder', 'save_attachment', 'mcp_demo_lookup', 'unlink_workspace', 'delete_workspace_directory', 'untrusted_tool', 'mcp_demo_../lookup',
   ]
   const retired = new Set(['unlink_workspace', 'delete_workspace_directory', 'delete_folder', 'delete_file', 'compress_files', 'extract_files', 'grep', 'read_file', 'save_uploaded_file', 'save_im_attachment'])

@@ -1,15 +1,12 @@
 import { createAgentMindReader, createAgentPlaceableSearch, createSqlMindCanvasReader } from '@gugu/core/mind'
 import { createBuiltinSkillMetadataReader, withFileSkillMetadata } from '@gugu/core/skills'
-import {
-  createCanvasCreationPort, createDurableFileSkillManagementPort, createDurableProjectMutationPort,
-  createFileSkillManagementWriteTools, createMcpManagementEditOperations, createNoteWritePort,
-  createWorkspaceMutationPort,
-} from '@gugu/core/tools'
+import { createCanvasCreationPort, createDurableFileSkillManagementPort, createDurableProjectMutationPort, createMcpManagementEditOperations, createNoteWritePort, createWorkspaceMutationPort } from '@gugu/core/tools'
+import { createFileSkillManagementWriteTools } from '@gugu/agent/tools/skill-management/file-tools'
 import { createAgentWorkspaceQueries, createKyselyAgentWorkspaceReader } from '@gugu/core/workspaces'
 import { createRedisValueReader } from '../adapters/cache/redis-events.js'
 import { createSecurityEventFingerprint } from '../modules/admin/audit.js'
 import { createLocalAgentKnowledgeReadStore } from '../modules/agent/rag/knowledge.js'
-import { type AgentDispatchLease } from '../modules/agent/run/dispatch.js'
+import { type AgentDispatchLease } from '@gugu/agent-store/run/postgres/dispatch'
 import { createWebAgentCalendarWritePorts } from '../modules/agent/tools/calendar.js'
 import { createWebAgentCanvasMutationPorts } from '../modules/agent/tools/canvas.js'
 import { createWebAgentConfirmationAuthorization } from '../modules/agent/tools/confirm.js'
@@ -81,10 +78,12 @@ export function createWebOwnerTools(options: AgentDependencies) {
     deleteConfirmation?: Parameters<typeof createWebAgentCalendarWritePorts>[0]['deleteConfirmation'],
     authorize?: () => Promise<boolean>,
     emailAuthorization?: Parameters<typeof createWebAgentScheduledTaskWrites>[1]['emailAuthorization'],
-    accessVersion = async () => await authorize?.() ? lease.input.accessVersion : ''): Promise<SharedOwnerToolOptions> {
+    accessVersion = async () => await authorize?.() ? lease.input.accessVersion : '',
+    noteDeleteConfirmation?: Parameters<typeof createWebAgentCanvasMutationPorts>[0]['noteDeleteConfirmation']): Promise<SharedOwnerToolOptions> {
     const mind = createWebAgentCanvasMutationPorts({
     core,
     resolveFileReference: resolveMindFile,
+    noteDeleteConfirmation,
     publish: async event => {
       if ('entityKind' in event) {
         await publisher.publishResourceChanged({

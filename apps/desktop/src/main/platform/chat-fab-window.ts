@@ -52,7 +52,6 @@ export function registerChatFabWindow(options: {
   trustsSelectionSource?: (event: Parameters<typeof trustedCaller>[0]) => boolean
   mainWindow: () => BrowserWindow | undefined
   enabled: () => boolean
-  prewarm?: boolean
   createDroppedReference?: (path: string) => Promise<{ type: 'file' | 'folder'; id: string; label: string }>
   notificationPermission?: ReturnType<typeof createNotificationPermission>
 }) {
@@ -64,6 +63,27 @@ export function registerChatFabWindow(options: {
   const ipc = options.ipc ?? ipcMain
   const notificationPermission = options.notificationPermission ?? createNotificationPermission(options.preload)
   let panel: BrowserWindow | undefined
+  let restoredPanel: string | undefined
+  let hidden: { window: BrowserWindow; state: string; start: number; wall: number; timer: NodeJS.Timeout } | undefined
+  function cancelRelease() {
+    clearTimeout(hidden?.timer)
+    hidden = undefined
+  }
+  function releaseHidden(pressure = false) {
+    if (!hidden) return
+    const { window, state, start, wall } = hidden
+    if (window !== panel || window.isDestroyed() || window.isVisible() || panelRequested || panelOpenSent ||
+        pendingReply || pendingSelections.length || droppedPaths.length || droppedReferences.length) return cancelRelease()
+    const remaining = 600_000 - Math.max(performance.now() - start, Date.now() - wall)
+    clearTimeout(hidden.timer)
+    if (!pressure && remaining > 0) {
+      hidden.timer = setTimeout(releaseHidden, Math.ceil(remaining)).unref()
+      return
+    }
+    restoredPanel = state
+    cancelRelease()
+    window.destroy()
+  }
   let panelResizeTimer: ReturnType<typeof setTimeout> | undefined
   let geometryId = 0
   let panelVisualBounds: Rectangle | undefined
@@ -75,7 +95,6 @@ export function registerChatFabWindow(options: {
   let panelOffset: Point = { x: 0, y: 0 }
   let jointMotion: { frame: Point; visual: Point } | undefined
   let finishPanelGeometry: (() => void) | undefined
-  let warmTimer: ReturnType<typeof setTimeout> | undefined
   let droppedPaths: string[] = []
   let droppedReferences: RuntimeReference[] = []
   let pendingSelections: Array<{ reference: RuntimeReference; selection: SelectionSnapshot }> = []
@@ -353,7 +372,11 @@ export function registerChatFabWindow(options: {
       positionPanel()
       panelOpenSent = true
       panelPresentationSynced = false
-      if (!pendingReply) panel.webContents.send(channels.openChat)
+      if (!pendingReply) {
+        if (restoredPanel) panel.webContents.send(channels.openChat, undefined, restoredPanel)
+        else panel.webContents.send(channels.openChat)
+      }
+      restoredPanel = undefined
       syncPanelHitArea()
     }
     if (pendingReply) {
@@ -422,7 +445,7 @@ export function registerChatFabWindow(options: {
   }
 
   function openPanel(requestFocus = true) {
-    clearTimeout(warmTimer)
+    cancelRelease()
     panelRequested = true
     if (requestFocus) panelFocusRequested = mode !== 'dragging'
     if (panel) showPanel()
@@ -512,6 +535,7 @@ export function registerChatFabWindow(options: {
       nativeResizeAnchor = undefined
     })
     window.once('closed', () => {
+      cancelRelease()
       stopPanelResize()
       clearInterval(panelHitTimer)
       ignorePanelMouse = false
@@ -584,13 +608,24 @@ export function registerChatFabWindow(options: {
     }
     syncPanelHitArea()
   })
-  ipc.on(channels.panelClose, event => {
+  ipc.on(channels.panelClose, (event, state: unknown) => {
     if (!trustsPanel(event) || panelOpenSent) return
     panelRequested = false
     panelOpenSent = false
     panelEntered = false
     panelFocusRequested = false
     panel?.hide()
+    cancelRelease()
+    if (panel && typeof state === 'string' && state.length < 8192) {
+      try {
+        const view = JSON.parse(state)
+        if (view?.version === 1 && (view.session === null || Number.isSafeInteger(view.session)) && view.text === '' &&
+          Array.isArray(view.references) && !view.references.length && typeof view.expanded === 'boolean') {
+          hidden = { window: panel, state, start: performance.now(), wall: Date.now(),
+            timer: setTimeout(releaseHidden, 600_000).unref() }
+        }
+      } catch { /* 未能移交时保留原窗口。 */ }
+    }
     if (mode === 'detached') ball?.setAlwaysOnTop(true, 'floating')
   })
 
@@ -717,7 +752,6 @@ export function registerChatFabWindow(options: {
     window.once('closed', () => {
       resolveReady?.(false)
       stopSnap()
-      clearTimeout(warmTimer)
       stopWatchingFullscreen()
       clearInterval(ballHitTimer)
       ball = undefined
@@ -737,11 +771,6 @@ export function registerChatFabWindow(options: {
       }
       if (detachedPosition) detach(detachedPosition)
       else dock()
-      if (options.prewarm !== false) {
-        warmTimer = setTimeout(() => {
-          if (ball && !panel && options.enabled()) createPanel()
-        }, 500)
-      }
       return true
     } finally {
       clearTimeout(timeout)
@@ -937,6 +966,9 @@ export function registerChatFabWindow(options: {
       const validId = (typeof id === 'number' && Number.isSafeInteger(id) && id > 0)
         || (typeof id === 'string' && /^[1-9][0-9]{0,15}$/u.test(id) && Number.isSafeInteger(Number(id)))
       switch (type) {
+        case 'agent-session':
+          if (validId && Number(id) > 2147483647) break
+          throw new DesktopError('invalid_request', '智能体会话编号无效')
         case 'mail-draft': {
           if (typeof id !== 'string' || id.length > 1024) throw new DesktopError('invalid_request', '草稿引用无效')
           let reference: unknown
@@ -1064,6 +1096,7 @@ export function registerChatFabWindow(options: {
   })
 
   return {
+    releaseHidden,
     watchMain,
     isPanelFocused: () => Boolean(panel && !panel.isDestroyed() && panel.isVisible() && panel.isFocused()),
     hasVisibleDetachedWindow: () => {

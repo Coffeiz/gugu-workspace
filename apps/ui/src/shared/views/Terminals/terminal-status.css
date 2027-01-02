@@ -1,0 +1,5 @@
+.terminal-status { box-sizing:border-box; width:var(--status-dot, 8px); height:var(--status-dot, 8px); flex:none; border-radius:50%; background:var(--content-tertiary); }
+.terminal-status.running { background:var(--status-success); filter:saturate(2.5); }
+.terminal-status:is(.terminated,.exited) { background:transparent; border:1.5px solid var(--content-tertiary); }
+.terminal-status.waiting_confirm { background:var(--status-warning); }
+.terminal-status.failed { background:var(--danger-fg); }

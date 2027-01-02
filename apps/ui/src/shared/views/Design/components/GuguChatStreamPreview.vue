@@ -4,7 +4,7 @@
       <ActionButton fit type="button" @click="replay">{{ streaming ? '从头重播' : '播放样板' }}</ActionButton>
       <ActionButton v-if="streaming" fit type="button" variant="secondary" @click="stop">停止</ActionButton>
     </div>
-    <GuguChatWindow v-if="visible" ref="chatWindow" v-bind="previewProps"
+    <GuguChatWindow v-if="visible" v-bind="previewProps"
       :class="{ 'stream-preview-expanded': expanded }" :expanded="expanded"
       :messages="messages" :streaming="streaming" :status-kind="waiting ? 'dots' : ''"
       :status-typed="statusText"
@@ -16,14 +16,13 @@
 </template>
 
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, ref } from 'vue'
-import { createAgentChatSseDecoder, encodeAgentChatSse } from '@gugu/core/agent/chat-sse'
+import { onBeforeUnmount, ref } from 'vue'
+import { createAgentChatSseDecoder, encodeAgentChatSse } from '@gugu/agent/chat-sse'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
-import GuguChatWindow from '@/components/common/gugu-chat/window/GuguChatWindow.vue'
-import type { ChatMessage } from '@/components/common/gugu-chat/chatTypes'
-import { mapSessionMessageDelta, mergeSessionMessageDelta } from '@/components/common/gugu-chat/sessions/sessionMessageSync'
+import GuguChatWindow from '@/components/common/chat/window/GuguChatWindow.vue'
+import type { ChatMessage } from '@/components/common/chat/chatTypes'
+import { mapStreamDisplayEvent, mergeSessionMessageDelta } from '@/components/common/chat/sessions/sessionMessageSync'
 
-const chatWindow = ref<InstanceType<typeof GuguChatWindow> | null>(null)
 const visible = ref(true)
 const expanded = ref(false)
 const streaming = ref(false)
@@ -57,11 +56,13 @@ const previewProps = {
 function sampleFrames() {
   const started = new Date()
   const base = { runId: 'design-run', roundId: 'design-round', createdAt: started.toISOString() }
-  const project = { ...base, kind: 'tool', eventId: 'project', toolCallId: 'demo-project', timelineOrder: 2,
+  const intro = { ...base, kind: 'assistant', eventId: 'intro', timelineOrder: 2 }
+  const project = { ...base, kind: 'tool', eventId: 'project', toolCallId: 'demo-project', timelineOrder: 3,
     toolName: 'get_project', toolInput: { project_id: 42 }, toolStatus: 'running' }
-  const calendar = { ...base, kind: 'tool', eventId: 'calendar', toolCallId: 'demo-calendar', timelineOrder: 3,
+  const calendar = { ...base, kind: 'tool', eventId: 'calendar', toolCallId: 'demo-calendar', timelineOrder: 4,
     toolName: 'list_events', toolInput: { from: '明天', to: '明天' }, toolStatus: 'running' }
-  const reply = { ...base, kind: 'assistant', eventId: 'reply', timelineOrder: 4 }
+  const progress = { ...base, kind: 'assistant', eventId: 'progress', timelineOrder: 5 }
+  const reply = { ...base, kind: 'assistant', eventId: 'reply', timelineOrder: 6 }
   const parts = [
     '**角色设定**已经完成第一阶段，',
     '还有两项待办：\n\n- 补齐主角表情草图',
@@ -69,14 +70,18 @@ function sampleFrames() {
     '\n\n日历暂时没能读取，所以还不能确认明天下午是否有空。',
   ]
   return [
-    { delay: 550, item: project },
-    { delay: 400, item: calendar },
-    { delay: 650, item: { ...project, toolStatus: 'success', toolDurationMs: 1050,
+    { delay: 650, item: { ...intro, text: '我先核对项目进度，' } },
+    { delay: 320, item: { ...intro, text: '我先核对项目进度，再看看明天下午的安排。' } },
+    { delay: 900, item: project },
+    { delay: 1250, item: calendar },
+    { delay: 850, item: { ...project, toolStatus: 'success', toolDurationMs: 2100,
       toolResult: { id: 42, name: '角色设定', status: 'active', stages_done: 1, stages_total: 2 } } },
-    { delay: 550, item: { ...calendar, toolStatus: 'error', toolDurationMs: 1200,
+    { delay: 450, item: { ...progress, text: '第一阶段已完成。' } },
+    { delay: 350, item: { ...progress, text: '第一阶段已完成。日历还在读取中，稍等一下。' } },
+    { delay: 1250, item: { ...calendar, toolStatus: 'error', toolDurationMs: 2900,
       toolResult: { error: '日历暂时不可用' } } },
-    ...parts.map((_, index) => ({ delay: index ? 230 : 550, item: { ...reply, text: parts.slice(0, index + 1).join('') } })),
-    { delay: 350 },
+    ...parts.map((_, index) => ({ delay: index ? 400 : 850, item: { ...reply, text: parts.slice(0, index + 1).join('') } })),
+    { delay: 1200 },
   ]
 }
 
@@ -118,7 +123,7 @@ function replay() {
 
   function playFrame(index: number) {
     const frame = frames[index]
-    timer = setTimeout(async () => {
+    timer = setTimeout(() => {
       if (current !== playback) return
       const packet = encoder.encode(encodeAgentChatSse(frame.item
         ? { type: 'display_event', item: frame.item }
@@ -129,17 +134,17 @@ function replay() {
           finish()
           return
         }
-        const delta = mapSessionMessageDelta({ timelineEvents: [event.item] }, () => ++nextId, role => ({ role }))
-        for (const message of delta) if (message.role === 'ai') message.streaming = true
-        const list = chatWindow.value?.messageListRef?.el
-        const follow = !list || list.scrollHeight - list.scrollTop - list.clientHeight <= 24
-        const toolFinished = event.item.kind === 'tool' && event.item.toolStatus !== 'running'
-        waiting.value = toolFinished
-        statusText.value = toolFinished ? '正在整理结果' : ''
+        const item = { ...event.item, updatedAt: new Date().toISOString() }
+        const delta = mapStreamDisplayEvent(item, () => ++nextId, event.replayed === true)
+        if (item.kind === 'assistant') {
+          for (const message of messages.value) {
+            if (message.streaming && message._syncKey !== delta[0]?._syncKey) message.streaming = false
+          }
+        }
         messages.value = mergeSessionMessageDelta(messages.value, delta)
-        await nextTick()
+        waiting.value = item.kind === 'tool' && !messages.value.some(message => message.toolStatus === 'running')
+        statusText.value = waiting.value ? '正在整理结果' : ''
         if (current !== playback) return
-        if (follow) chatWindow.value?.messageListRef?.scrollToBottom()
       }
       playFrame(index + 1)
     }, frame.delay)

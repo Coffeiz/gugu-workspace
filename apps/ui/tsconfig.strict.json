@@ -18,6 +18,7 @@
     "src/shared/directives.d.ts",
     "auto-imports.d.ts",
     "src/shared/types/**/*.ts",
+    "src/shared/components/common/chat/messages/smart/chatSmartDsl.ts",
     "src/shared/utils/**/*.ts",
     "src/shared/services/**/*.ts",
     "src/shared/stores/ui.ts",

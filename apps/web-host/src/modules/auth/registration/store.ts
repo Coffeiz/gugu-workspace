@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { performance } from 'node:perf_hooks'
 import type { Pool, PoolClient } from 'pg'
-import { isPostgresUniqueViolation } from '../../../adapters/database/postgres-errors.js'
+import { isPostgresUniqueViolation } from '@gugu/database/postgres/errors'
 import type { PublicUserRecord } from '../session/token.js'
 import {
   RegistrationRequestError,

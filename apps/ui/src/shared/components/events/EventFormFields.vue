@@ -155,11 +155,11 @@ function mountAutoGrow(el: unknown) {
 </script>
 
 <style scoped>
-.date-row { display: flex; align-items: center; gap: 8px; }
+.date-row { display: flex; align-items: center; gap: var(--space-sm); }
 .date-row-picker { flex: 1; min-width: 0; }
 .allday-toggle {
-  display: flex; align-items: center; gap: 6px; flex-shrink: 0;
-  font-size: 12.5px; color: var(--content-secondary); cursor: pointer; user-select: none; white-space: nowrap;
+  display: flex; align-items: center; gap: var(--space-sm); flex-shrink: 0;
+  font-size: var(--font-size-ui); color: var(--content-secondary); cursor: pointer; user-select: none; white-space: nowrap;
 }
 .time-box,
 .popup-input,
@@ -194,30 +194,30 @@ function mountAutoGrow(el: unknown) {
   box-shadow: var(--input-hover-shadow);
 }
 .time-box {
-  position: relative; display: flex; align-items: center; justify-content: center; gap: 4px;
-  width: 100%; padding: 8px 11px; border-radius: var(--input-radius);
+  position: relative; display: flex; align-items: center; justify-content: center; gap: var(--space-xs);
+  width: 100%; padding: var(--space-sm) 11px; border-radius: var(--input-radius);
 }
-.time-dash { color: var(--content-tertiary); font-size: 12px; font-weight: 600; }
+.time-dash { color: var(--content-tertiary); font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); }
 .nextday-tag {
   position: absolute; right: 10px; top: 50%; transform: translateY(-50%);
-  font-size: 10px; font-weight: 600; color: var(--selection-fg); background: var(--selection-bg);
+  font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); color: var(--selection-fg); background: var(--selection-bg);
   padding: 1px 6px; border-radius: var(--radius-compact); white-space: nowrap; pointer-events: none;
 }
-.popup-input { width: 100%; padding: 8px 11px; border-radius: var(--input-radius); font-size: 13px; }
+.popup-input { width: 100%; padding: 8px 11px; border-radius: var(--input-radius); font-size: var(--font-size-ui); }
 .popup-textarea {
-  width: 100%; padding: 8px 11px; border-radius: var(--input-radius); font-size: 13px;
+  width: 100%; padding: var(--space-sm) 11px; border-radius: var(--input-radius); font-size: var(--font-size-ui);
   resize: none; line-height: 1.5;
   /* autoGrow 脚本负责动态高度；这个上限只做兜底，超出后内部滚动。 */
   max-height: 176px; overflow-y: auto;
 }
 
 .reminder-section {
-  display: flex; flex-direction: column; gap: 6px; padding-top: 7px;
+  display: flex; flex-direction: column; gap: var(--space-sm); padding-top: 7px;
   border-top: 1px solid var(--panel-divider);
 }
-.reminder-label { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 600; color: var(--content-secondary); }
-.reminder-settings { display: grid; gap: 6px; }
-.reminder-item { display: flex; align-items: center; gap: 6px; }
+.reminder-label { display: inline-flex; align-items: center; gap: var(--space-xs); font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); color: var(--content-secondary); }
+.reminder-settings { display: grid; gap: var(--space-sm); }
+.reminder-item { display: flex; align-items: center; gap: var(--space-sm); }
 .reminder-del {
   display: flex; align-items: center; justify-content: center; flex: 0 0 var(--control-sm); width: var(--control-sm); height: var(--control-sm); padding: 0; border: none; border-radius: var(--radius-compact);
   background: transparent; cursor: pointer; color: var(--danger-button-fg);
@@ -227,7 +227,7 @@ function mountAutoGrow(el: unknown) {
 .reminder-add-toggle,
 .reminder-test-bar {
   width: 100%; box-sizing: border-box; padding: 6px 10px; border-radius: var(--radius-xs);
-  color: var(--option-fg); font-size: 11px; font-weight: 600; cursor: pointer; font-family: var(--font-sans);
+  color: var(--option-fg); font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); cursor: pointer; font-family: var(--font-sans);
   transition:
     color var(--motion-hover-control) var(--motion-ease-standard),
     background-color var(--motion-hover-control) var(--motion-ease-standard),
@@ -235,22 +235,22 @@ function mountAutoGrow(el: unknown) {
 }
 .reminder-add-toggle { text-align: center; border: 1px dashed var(--action-outline); background: transparent; }
 .reminder-test-bar {
-  display: flex; align-items: center; justify-content: center; gap: 5px; margin-top: 7px;
+  display: flex; align-items: center; justify-content: center; gap: var(--space-xs); margin-top: 7px;
   border: 1px solid var(--option-border); background: var(--option-bg);
 }
 .reminder-add-toggle:hover,
 .reminder-test-bar:hover {
   color: var(--option-fg-hover); background: var(--option-bg-hover); border-color: var(--option-border-hover);
 }
-.chan-block { display: flex; flex-direction: column; gap: 5px; }
-.qq-delivery-field { display: flex; flex-direction: column; gap: 4px; margin-top: 2px; color: var(--content-secondary); font-size: 11px; }
+.chan-block { display: flex; flex-direction: column; gap: var(--space-xs); }
+.qq-delivery-field { display: flex; flex-direction: column; gap: var(--space-xs); margin-top: 2px; color: var(--content-secondary); font-size: var(--font-size-xs); }
 .qq-delivery-field :deep(.select-popup) { display: block; }
 .qq-delivery-field :deep(.select-popup-trigger) { width: 100%; box-sizing: border-box; }
-.chan-chips { display: flex; gap: 5px; flex-wrap: wrap; }
+.chan-chips { display: flex; gap: var(--space-xs); flex-wrap: wrap; }
 .chan-chip {
   padding: 3px 11px; border-radius: var(--choice-chip-radius); border: 1px solid var(--choice-chip-border);
   background: var(--choice-chip-bg); color: var(--choice-chip-fg);
-  font-size: 11px; font-weight: 600; cursor: pointer; font-family: var(--font-sans);
+  font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); cursor: pointer; font-family: var(--font-sans);
   transition:
     color var(--motion-hover-control) var(--motion-ease-standard),
     background-color var(--motion-hover-control) var(--motion-ease-standard),
@@ -265,12 +265,12 @@ function mountAutoGrow(el: unknown) {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: var(--space-sm);
   height: var(--control-sm);
   padding: 0 8px;
   border-radius: var(--radius-compact);
-  font-size: 12px;
-  font-weight: 400;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-regular);
   cursor: pointer;
   text-align: center;
 }

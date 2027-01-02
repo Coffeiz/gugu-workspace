@@ -3,7 +3,7 @@
     @close="$emit('close')" @after-close="$emit('after-close')">
   <template v-if="draft">
   <div class="modal-field">
-    <label>{{ t('adminLlmUi.provider') }}</label>
+    <label class="form-field-title">{{ t('adminLlmUi.provider') }}</label>
     <div class="provider-selection-row" :class="{ 'provider-selection-row--single': !childProviderOptions.length }">
       <ProviderSelect
         :model-value="draft.provider"
@@ -30,42 +30,42 @@
   />
 
   <div class="modal-field">
-    <label>{{ t('llmExtraUi.baseUrl') }}</label>
-    <input v-model="draft.base_url" :placeholder="draft.provider === 'ollama' ? 'http://127.0.0.1:11434/v1' : 'https://…'" class="form-input" />
+    <label class="form-field-title">{{ t('llmExtraUi.baseUrl') }}</label>
+    <EndpointInput
+      v-model="draft.base_url"
+      :presets="endpointPresetsFor(draft)"
+      :allow-custom="allowCustomBaseUrlFor(draft)"
+      :selected-preset-id="selectedEndpointPresetIdFor(draft)"
+      :placeholder="draft.provider === 'ollama' ? 'http://127.0.0.1:11434/v1' : 'https://…'"
+      :aria-label="t('llmExtraUi.baseUrl')"
+      :preset-button-label="t('profileByokUi.presetEndpoints')"
+      @select-preset="applyEndpointPreset(draft, $event)"
+    />
     <div v-if="draft.provider === 'qwen'" class="modal-hint">
       {{ t('llmExtraUi.bailianHint', { url: draft.api_format === 'anthropic' ? 'https://{WorkspaceId}.cn-beijing.maas.aliyuncs.com/apps/anthropic' : 'https://{WorkspaceId}.cn-beijing.maas.aliyuncs.com/compatible-mode/v1' }) }}
     </div>
   </div>
 
   <div class="modal-field">
-    <label>{{ draft.provider === 'ollama' && (draft.ollama_mode || 'local') === 'local' ? t('llmExtraUi.apiKeyOptional') : t('llmExtraUi.apiKey') }}</label>
+    <label class="form-field-title">{{ draft.provider === 'ollama' && (draft.ollama_mode || 'local') === 'local' ? t('llmExtraUi.apiKeyOptional') : t('llmExtraUi.apiKey') }}</label>
     <input v-model="draft.api_key" type="password" autocomplete="new-password"
       :placeholder="draft.provider === 'ollama' && (draft.ollama_mode || 'local') === 'local' ? t('llmExtraUi.localOllama') : t('llmExtraUi.keepUnchanged')" class="form-input" />
+    <div v-if="showKeyReentryWarning" class="byok-key-warning" role="alert">{{ t('profileByokUi.apiKeyReentryWarning') }}</div>
   </div>
 
   <div class="modal-field">
-    <label>{{ t('adminLlmUi.modelName') }}</label>
+    <label class="form-field-title">{{ t('adminLlmUi.modelName') }}</label>
     <ModelPicker v-model="draft.model" :models="modelOptions" :offline-models="capabilitySnapshot?.provider === draft.provider ? capabilitySnapshot?.provider_models : []" :open="modelMenuOpen" :loading="modelLoading" :error="modelError" placeholder="qwen-max" @open="$emit('open-model-menu')" @fetch="$emit('fetch-model-list')" @close="$emit('close-model-menu')" @select="$emit('select-model', $event)" />
   </div>
 
   <div class="modal-field-row">
     <div class="modal-field">
-      <label>{{ t('adminLlmUi.contextTokens') }}</label>
+      <label class="form-field-title">{{ t('adminLlmUi.contextTokens') }}</label>
       <input v-model.number="draft.context_tokens" type="number" min="500" step="500" class="form-input" />
     </div>
     <div class="modal-field">
-      <label>{{ t('adminLlmUi.maxTokens') }}</label>
+      <label class="form-field-title">{{ t('adminLlmUi.maxTokens') }}</label>
       <input v-model.number="draft.max_tokens" type="number" min="100" step="100" class="form-input" />
-    </div>
-  </div>
-
-  <div class="modal-field">
-    <label>{{ t('profileByokUi.thinkingIntensity') }}</label>
-    <AdminSelect :model-value="thinkingSelection(draft)" :options="thinkingOptions"
-      :placeholder="t('profileByokUi.thinkingPlaceholder')"
-      class="thinking-select" @update:model-value="pickThinking(draft, String($event))" />
-    <div class="thinking-hint">
-      {{ t('profileByokUi.genericThinkingHint') }}
     </div>
   </div>
 
@@ -133,13 +133,22 @@ import ModelSettingsDialog from '@/components/common/profile/ModelSettingsDialog
 import ActionButton from '@/components/common/controls/ActionButton.vue'
 import ProviderSelect from '@/components/common/models/ProviderSelect.vue'
 import InterfaceTypeSelect from '@/components/common/models/InterfaceTypeSelect.vue'
+import EndpointInput from '@/components/common/models/EndpointInput.vue'
+import {
+  allowCustomBaseUrlFromSnapshot,
+  endpointPresetForInterface,
+  endpointPresetsFromSnapshot,
+  localizeEndpointPresets,
+  needsApiKeyReentry,
+  selectedEndpointPresetId,
+  type EndpointPresetOption,
+} from '@/utils/providerEndpoints'
 import { apiFormatsFromSnapshot, defaultApiFormatFromSnapshot, defaultApiFormatForProvider, defaultBaseUrlFromSnapshot, retainApiFormatFromSnapshot, type ProviderApiFormatSnapshot } from '@/utils/modelProviders'
 import LocalCapabilityOverrides from '../../components/LocalCapabilityOverrides.vue'
 import MultimodalCapabilities from '@/components/common/controls/MultimodalCapabilities.vue'
 import ToggleSwitch from '@/components/common/controls/ToggleSwitch.vue'
 import AdminSelect from '@/components/AdminSelect.vue'
 import ModelPicker from '@/components/common/models/ModelPicker.vue'
-import { buildThinkingOptionsForIdentity } from '@/utils/llmThinkingOptions'
 import { providerWebSearchAvailable } from '@/utils/providerWebSearch'
 
 interface Provider { key: string; label: string; base_url: string; model: string }
@@ -159,7 +168,7 @@ const props = defineProps<{
   capabilityLoading: boolean; capabilityResults: Record<string, { status?: string; detail?: string }>; modelLoading: boolean; modelError: string
   modelMenuOpen: boolean; modelOptions: string[]; probingDim: string | null
 }>()
-const { t } = useI18n()
+const { t, te } = useI18n()
 const adminStore = useAdminStore()
 const capabilitySnapshot = ref<Record<string, any> | null>(null)
 const capabilitySnapshotKey = ref('')
@@ -177,13 +186,9 @@ function capabilityIdentityFor(draft: LlmPresetDraft | null) {
 }
 const providerGroups = computed(() => props.providers.map(provider => ({
   ...provider,
-  children: provider.key === 'glm'
-    ? [{ key: 'general', label: t('adminAgentUi.generalApi') }, { key: 'coding', label: t('adminAgentUi.codingPlan') }]
-    : provider.key === 'local'
-      ? [{ key: 'llama.cpp', label: 'llama.cpp' }, { key: 'vllm', label: 'vLLM' }, { key: 'other', label: t('adminAgentUi.otherCompatible') }]
-      : provider.key === 'ollama'
-        ? [{ key: 'local', label: t('adminAgentUi.localOllama') }, { key: 'cloud', label: 'Ollama Cloud' }]
-      : undefined,
+  children: provider.key === 'local'
+    ? [{ key: 'llama.cpp', label: 'llama.cpp' }, { key: 'vllm', label: 'vLLM' }, { key: 'other', label: t('adminAgentUi.otherCompatible') }]
+    : undefined,
 })))
 const providerOptions = computed(() => providerGroups.value.map(({ children: _children, ...provider }) => provider))
 const providerSelection = computed(() => {
@@ -224,6 +229,46 @@ function interfaceValue(draft: LlmPresetDraft) {
     : null
   return String(draft.api_format || defaultApiFormatFromSnapshot(snapshot, draft.provider) || (draft.provider === 'ollama' && (draft.ollama_api_mode || 'native') === 'native' ? 'native' : defaultApiFormatForProvider(draft.provider)))
 }
+const initialDestination = ref<{ id?: string | number; provider: string; base_url: string } | null>(null)
+watch(() => [props.visible, props.draft?.id], ([visible]) => {
+  if (visible && props.draft && !props.isNew) {
+    initialDestination.value = { id: props.draft.id, provider: props.draft.provider, base_url: props.draft.base_url }
+  } else {
+    initialDestination.value = null
+  }
+}, { immediate: true })
+function endpointPresetsFor(draft: LlmPresetDraft): readonly EndpointPresetOption[] {
+  return localizeEndpointPresets(draft.provider, endpointPresetsFromSnapshot(capabilitySnapshot.value, draft.provider), key => t(key), key => te(key))
+}
+function allowCustomBaseUrlFor(draft: LlmPresetDraft): boolean {
+  return allowCustomBaseUrlFromSnapshot(capabilitySnapshot.value, draft.provider)
+}
+function selectedEndpointPresetIdFor(draft: LlmPresetDraft): string {
+  return selectedEndpointPresetId(endpointPresetsFor(draft), draft.base_url, interfaceValue(draft))
+}
+function applyEndpointPreset(draft: LlmPresetDraft, preset: EndpointPresetOption) {
+  if (draft.provider === 'glm-coding' && preset.id.startsWith('general-')) draft.provider = 'glm'
+  else if (draft.provider === 'glm' && preset.id.startsWith('coding-')) draft.provider = 'glm-coding'
+  if (draft.provider === 'ollama') {
+    draft.ollama_mode = preset.id === 'cloud' ? 'cloud' : 'local'
+    if (draft.ollama_mode === 'local') draft.api_key = ''
+  }
+  draft.base_url = preset.url
+  if (preset.protocols?.length) {
+    const current = interfaceValue(draft)
+    if (!preset.protocols.includes(current)) {
+      draft.api_format = preset.protocols[0]
+      if (draft.provider === 'ollama') draft.ollama_api_mode = draft.api_format === 'native' ? 'native' : 'openai'
+      $emit('pick-api-format', preset.protocols[0])
+    }
+  }
+}
+const showKeyReentryWarning = computed(() => {
+  const draft = props.draft
+  const stored = initialDestination.value
+  if (!draft || props.isNew || !stored || draft.api_key) return false
+  return needsApiKeyReentry(stored, draft, endpointPresetsFor(draft))
+})
 function pickInterface(draft: LlmPresetDraft, value: string) {
   if (draft.provider === 'ollama') {
     draft.ollama_api_mode = value === 'native' ? 'native' : 'openai'
@@ -231,29 +276,9 @@ function pickInterface(draft: LlmPresetDraft, value: string) {
     return
   }
   draft.api_format = value
+  const nextPreset = endpointPresetForInterface(endpointPresetsFor(draft), draft.base_url, value)
+  if (nextPreset) draft.base_url = nextPreset.url
   $emit('pick-api-format', value)
-}
-const thinkingOptions = computed(() => {
-  const draft = props.draft
-  return buildThinkingOptionsForIdentity(
-    capabilitySnapshot.value,
-    capabilitySnapshotIdentity.value,
-    draft ? capabilityIdentityFor(draft) : '',
-    t,
-  )
-})
-function thinkingSelection(draft: LlmPresetDraft) {
-  if (!draft.thinking) return 'default'
-  if (capabilitySnapshot.value?.generic_thinking_toggle_supported === true) return String(draft.thinking)
-  return draft.thinking === 'adaptive' && draft.reasoning_effort
-    ? String(draft.reasoning_effort)
-    : String(draft.thinking)
-}
-function pickThinking(draft: LlmPresetDraft, value: string) {
-  if (value === 'default') { draft.thinking = ''; draft.reasoning_effort = ''; return }
-  if (value === 'disabled') { draft.thinking = 'disabled'; draft.reasoning_effort = ''; return }
-  draft.thinking = 'adaptive'
-  draft.reasoning_effort = value === 'adaptive' ? '' : value
 }
 watch(
   () => {
@@ -297,9 +322,11 @@ watch(
         const defaultUrl = defaultBaseUrlFromSnapshot(snapshot, retainedFormat)
         if (defaultUrl) latest.base_url = defaultUrl
       }
-      if (!thinkingOptions.value.some(option => option.value === thinkingSelection(latest))) pickThinking(latest, 'default')
     } catch {
-      if (requestId === capabilityRequestId && props.draft) pickThinking(props.draft, 'default')
+      if (requestId === capabilityRequestId && props.draft) {
+        props.draft.thinking = ''
+        props.draft.reasoning_effort = ''
+      }
     }
   },
   { immediate: true },
@@ -316,3 +343,6 @@ function forwardCapabilityOverride(key: string, enabled: boolean) {
 </script>
 
 <style scoped src="../../components/model-preset-editor.css"></style>
+<style scoped>
+.byok-key-warning { margin-top: var(--space-xs); color: var(--status-warning, #c89b56); font-size: var(--font-size-xs); line-height: 1.4; }
+</style>

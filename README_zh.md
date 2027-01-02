@@ -79,21 +79,36 @@
 
 - **笔记与画布** — 在笔记里用 `@` 引用项目、文件或日历活动，复查意见时直接打开原稿。需要比较创作方向时，把参考图和便签放到画布上并排看。
 - **日历与提醒** — 在同一张日历上查看各项目的阶段节点和交付日期，提前发现档期冲突。设好提醒，把重复工作交给定时任务。
-- **离开电脑后** — 通过 QQ、微信、飞书或 Telegram 记录想法、查询进度。详见[渠道说明](docs/agent/08-CHANNELS.md)。
 
 <p align="center">
   <img src="docs/assets/planning-zh.gif" width="100%" alt="从灵感笔记打开品牌视觉画布，查看封面修改意见，再跳到日历确认交付时间">
 </p>
 
-## 认识咕咕，你的工作空间 Agent
+## 你的智能体工作台
 
-咕咕擅长把项目、文件、笔记和日程串起来，比如从笔记里的修改意见中提取待办，加入项目计划，再把交付日期写进日历。它也能编写代码、使用终端，不过编程并非它的强项。
+在原会话中可以继续追问同一个子智能体。它会沿用自己的对话历史，父会话可按执行编号核对每次结果。[了解子会话](docs/agent/13-SUBAGENT.md)
 
-- **接着上次的工作继续。** 咕咕会结合当前工作区、对话历史、附件和工具结果理解任务。长对话可以压缩成摘要，换个会话也能在授权范围内查找之前的讨论。
-- **记住你的工作习惯。** 长期记忆能保留你常用的文件命名方式、交付偏好等信息。需要核对原始要求时，咕咕还可以从知识库中检索相关文档。
-- **在群里知道谁在和谁说话。** 咕咕会结合发言人和引用关系理解消息。开启群聊自动回复后，它可以等讨论暂歇，再根据后续消息判断是否需要回答。群规和个人偏好分开记，普通群成员不会继承你的工作空间权限。
+咕咕可和子任务、已接入的外部智能体双向传递文件和图片。每个接收会话获得独立副本，原目录权限保持不变。运行中的子任务可回传绑定父会话的附件。续聊可继续引用已授权的历史附件。[批量保存](docs/agent/05-TOOLS-AND-SKILLS.md)按原输入序号报告失败项。图片在投递前校验，预览压缩保留原件。[查看协作示例](docs/agent/15-AGENT-COLLABORATION.md#智能体间传递附件)
 
-想让咕咕按你的方式做事？可以把常用流程写成[技能](docs/agent/05-TOOLS-AND-SKILLS.md)，通过 MCP 接入其他工具，或把子任务交给其他 Agent。想了解更多，参见[上下文](docs/agent/04-CONTEXT-ENGINEERING.md)、[记忆与反思](docs/agent/07-MEMORY-AND-REFLECTION.md)和[群聊回复机制](docs/agent/12-GROUP-AUTO-REPLY-ALGORITHM.md)。
+咕咕是工作空间内置的 AI 智能体。它能把笔记里的修改意见整理成项目待办，将交期写入日历，也能协调其他智能体一起工作。
+
+- **桌面协作** — 在同一个窗口管理咕咕、Codex、Antigravity、WorkBuddy、DeepSeek Harness 和 MiniMax Code 的会话，分配任务、跟踪进度。
+- **即时通讯** — 通过微信、QQ、飞书或 Telegram，你目前只能直接联系咕咕。咕咕可以与其他智能体沟通，再把汇总结果发回原聊天。
+
+<p align="center">
+  <img src="docs/assets/agents-zh.gif" width="100%" alt="模拟演示：在微信里让咕咕安排 Codex 检查手机布局、Antigravity 测试报名流程，再在微信里查看汇总结果">
+</p>
+
+### 咕咕的内置能力
+
+- **延续上下文** — 结合工作区、对话、附件和工具结果继续任务，也能在授权范围内查找其他会话中的讨论。
+- **长期记忆** — 记住文件命名习惯和交付偏好。需要核对原始需求时，还能从知识库中查找相关文档。
+- **群聊回复** — 开启自动回复后，根据发言人、引用和后续消息判断何时回应。群规与个人偏好分开保存，群成员不会继承你的工作空间权限。
+- **技能与工具** — 将常用流程写成技能，或通过 MCP 接入更多工具。
+
+> 只有咕咕自研的智能体运行框架（Harness）使用咕咕的长期记忆系统。外部智能体不会继承这些记忆，能否跨会话记住偏好取决于各自的能力和设置。
+
+[技能与工具](docs/agent/05-TOOLS-AND-SKILLS.md) · [上下文管理](docs/agent/04-CONTEXT-ENGINEERING.md) · [长期记忆](docs/agent/07-MEMORY-AND-REFLECTION.md) · [消息渠道](docs/agent/08-CHANNELS.md) · [群聊机制](docs/agent/12-GROUP-AUTO-REPLY-ALGORITHM.md)
 
 ## 你的工作空间，保存在自己的电脑上
 
@@ -139,7 +154,7 @@
 | --- | --- |
 | 工作空间与命令行 | [产品概览](docs/product/overview.md) · [CLI](packages/cli/README.md) |
 | 部署与升级 | [Docker 快速部署](docs/quick-deploy.md) · [NAS、备份与迁移](docs/ops/deploy.md) · [Shell 沙盒](apps/web-host/deploy/bubblewrap/README.md) |
-| 扩展咕咕的能力 | [Agent 指南](docs/agent/00-INDEX.md) · [工具与技能](docs/agent/05-TOOLS-AND-SKILLS.md) · [消息渠道](docs/agent/08-CHANNELS.md) |
+| 扩展咕咕的能力 | [Agent 指南](docs/agent/00-INDEX.md) · [外部智能体](docs/agent/14-EXTERNAL-AGENTS.md) · [多智能体协作](docs/agent/15-AGENT-COLLABORATION.md) · [工具与技能](docs/agent/05-TOOLS-AND-SKILLS.md) · [消息渠道](docs/agent/08-CHANNELS.md) |
 | 咕咕如何查找和记住信息 | [上下文](docs/agent/04-CONTEXT-ENGINEERING.md) · [知识检索](docs/agent/06-RAG-AND-KNOWLEDGE.md) · [记忆与反思](docs/agent/07-MEMORY-AND-REFLECTION.md) |
 | 参与开发 | [架构总览](docs/architecture/README.md) · [共享前端](docs/frontend/README.md) · [Core](packages/core/README.md) · [桌面端](apps/desktop/README.md) · [Web Host](apps/web-host/README.md) |
 

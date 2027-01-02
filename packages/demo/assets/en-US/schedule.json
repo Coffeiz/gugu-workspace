@@ -1,0 +1,8 @@
+{
+  "milestones": [
+    { "name": "Concept approval", "date": "2026-12-04" },
+    { "name": "First delivery", "date": "2026-12-18" },
+    { "name": "Launch", "date": "2026-12-28" }
+  ],
+  "note": "Send a reminder one day before each milestone. Revisit timing after more than two rounds of changes."
+}

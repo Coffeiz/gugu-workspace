@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { agentPromptPreferenceFields, createWebAgentContextBuilder, type ContextDataPorts } from '../../src/agent/index.js'
-import { createScheduledTaskContextLoader } from '../../src/agent/scenes/task/owner-context.js'
+import { agentPromptPreferenceFields } from '@gugu/agent/context/prompt-format'
+import { createWebAgentContextBuilder } from '@gugu/agent/context/builder'
+import { type ContextDataPorts } from '@gugu/agent/ports'
+import { createScheduledTaskContextLoader } from '@gugu/agent/scenes/task/owner-context'
 
 const identity = { ownerId: 'owner', sessionId: 'scheduled-task:7', runId: 'run' }
 const task = { id: '7', ownerId: 'owner', payload: '查询本周项目进度' }
@@ -81,15 +83,16 @@ describe('定时任务 owner 上下文', () => {
     expect(reads).toEqual([])
   })
 
-  it('群投递关闭个人记忆、偏好和业务资料读取', async () => {
+  it('群投递读取与 owner 任务相同的资料，并叠加群人格', async () => {
     const { load, reads } = fixture(true, true)
     const { input } = await load(identity, new AbortController().signal)
-    expect(input.snapshotText).not.toContain('本人的记忆')
-    expect(input.systemPrompt).not.toContain('本人的风格')
+    for (const text of ['本人的项目', '本人的日历', '本人文件.txt', '本人的记忆'])
+      expect(input.snapshotText).toContain(text)
+    expect(input.systemPrompt).toContain('本人的风格')
     expect(input.systemPrompt).toContain('群聊自定义人格')
     expect(input.systemPrompt).not.toContain('个人自定义人格')
     expect(input.snapshotText).toContain('QQ：已连')
-    expect(reads).toEqual(['timezone', 'group-style'])
+    expect([...reads].sort()).toEqual(['calendar', 'channels', 'files', 'group-style', 'knowledge', 'memory', 'projects', 'style', 'timezone'])
   })
 
   it.each([

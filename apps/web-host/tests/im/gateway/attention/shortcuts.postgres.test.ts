@@ -1,16 +1,22 @@
 import { checkpointContextSql } from '../../../helpers/checkpoint-schema.js'
+import { compileLogicalMigrations } from '../../../../../../packages/database/src/migrations/plan.js'
+import { agentActivity } from '../../../../../../packages/database/src/migrations/0100_agent_activity.js'
+import { agentRunRounds } from '../../../../../../packages/database/src/migrations/0103_agent_run_rounds.js'
 import { imGatewaySql } from '@gugu/database/postgres/migrations/0013_im_gateway'
 import assert from 'node:assert/strict'
 import { createHmac, randomUUID } from 'node:crypto'
 import { test } from 'node:test'
 import type { Pool } from 'pg'
-import { stableJson,createAgentRunner,type AgentRunnerPorts,type RunEvent,type CancellationPort } from '@gugu/core/agent'
+import { stableJson } from '@gugu/agent/context/history/canonical-history'
+import { createAgentRunner } from '@gugu/agent/harness/index'
+import { type AgentRunnerPorts, type CancellationPort } from '@gugu/agent/ports'
+import { type RunEvent } from '@gugu/agent/models'
 import type { ImPreflightScope } from '@gugu/gateway'
 import { withPostgresTransaction } from '../../../../src/adapters/database/postgres-transaction.js'
-import { enqueueAgentRunLocked,createPostgresAgentDispatch,type AgentDispatchLease } from '../../../../src/modules/agent/run/dispatch.js'
-import { createPostgresAgentRunStore } from '../../../../src/modules/agent/run/store.js'
-import { createPostgresAgentRunLeasePort } from '../../../../src/modules/agent/run/lease.js'
-import { lockAgentRunSession } from '../../../../src/modules/agent/run/start.js'
+import { enqueueAgentRunLocked,createPostgresAgentDispatch,type AgentDispatchLease } from '@gugu/agent-store/run/postgres/dispatch'
+import { createPostgresAgentRunStore } from '@gugu/agent-host/postgres/store'
+import { createPostgresAgentRunLeasePort } from '@gugu/agent-store/run/postgres/lease'
+import { lockAgentRunSession } from '@gugu/agent-store/run/postgres/lock'
 import { createPostgresImShortcut } from '../../../../src/modules/im/gateway/attention/receipts.js'
 
 const owner = '00000000-0000-4000-8000-000000000071', secretKey = 'synthetic-shortcut-secret'
@@ -46,6 +52,7 @@ test('隔离PostgreSQL：冻结原Run、完整批次发起者、实时撤权与�
       CREATE TABLE agent_run_startups(user_id uuid,session_id integer,run_id text,status text,created_at timestamptz);
       CREATE TABLE agent_run_checkpoints(user_id uuid,session_id integer,run_id text,status text,version bigint,sequence bigint,phase text,nonce bytea,payload bytea,created_at timestamptz,updated_at timestamptz,PRIMARY KEY(user_id,session_id,run_id));
       ${checkpointContextSql};
+      ${compileLogicalMigrations('postgres', [agentActivity, agentRunRounds]).flatMap(m => m.statements).map(s => s.sql).join(';\n')};
       CREATE TABLE agent_inbox_waits(owner_id text,session_id text,run_id text);
       CREATE TABLE agent_subagent_waits(owner_id text,parent_session_id text,parent_run_id text);
       CREATE TABLE agent_run_leases(user_id uuid,session_id integer,run_id text,token text,fence bigint,expires_at timestamptz,created_at timestamptz,updated_at timestamptz,PRIMARY KEY(user_id,session_id));

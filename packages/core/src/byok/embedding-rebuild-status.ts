@@ -1,5 +1,5 @@
 import {dataContext} from '../contracts/index.js'
-import {redactToolError} from '../agent/core.js'
+import {redactToolError} from '@gugu/agent/harness/index'
 
 /** 只读旧Worker状态；Redis故障向上抛出，不把基础设施故障伪装成idle。 */
 export function createEmbeddingRebuildStatusReader(readRawForOwner:(ownerId:string)=>Promise<string|null>){

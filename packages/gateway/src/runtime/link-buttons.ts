@@ -1,4 +1,4 @@
-import { validateLinkButtons, type ImLinkButtonSender, type LinkButton } from '@gugu/core/tools'
+import { validateLinkButtons, type ImLinkButtonSender, type LinkButton } from '@gugu/agent/tools/im/link-buttons'
 import { packButtonRows } from '../platforms/button-rows.js'
 import type { createQqSender } from '../platforms/qq/sender.js'
 import type { createFeishuSender } from '../platforms/feishu/sender.js'

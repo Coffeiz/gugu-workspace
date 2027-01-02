@@ -105,6 +105,7 @@ import { readMindPreviewCaret, combineTitleBody, mdToPreviewHtml, parseMindObjec
 import { useMindRefActions } from '@/composables/mind/useMindRefActions'
 import type { MindNote } from '@/services/api'
 import CardAffordances from '@/components/common/mind/CardAffordances.vue'
+import { handleMarkdownCodeCopyClick } from '@/components/common/content/markdownCodeBlock'
 import { notePaletteAccent } from '@/utils/projectColors'
 import ColorSwatches from './ColorSwatches.vue'
 import NoteEditor from './NoteEditor.vue'
@@ -287,7 +288,7 @@ watch(() => props.note.contentMd, () => {
 function onDocDown(e: MouseEvent) {
   if (!props.editing) return
   const t = e.target as HTMLElement
-  if (cardRef.value?.contains(t) || t.closest('.reference-picker') || t.closest('.ne-toolbar-floating')) return
+  if (cardRef.value?.contains(t) || t.closest('.reference-picker') || t.closest('.ne-toolbar-floating') || t.closest('.ne-table-popup') || t.closest('.confirm-dialog')) return
   finishEditing()
 }
 // finishEditing 已经同步 flush 过一次；emit('close') 会让 editing 变 false 反过来触发下面
@@ -482,24 +483,29 @@ watch([displayContentMd, () => props.editing], ([md], [previousMd]) => {
 
 /** 卡上直接勾待办：点击落在预览里的 checkbox 时翻转对应任务，不进编辑态 */
 function onBodyClick(e: MouseEvent) {
-  const t = e.target as HTMLElement
-  if (t instanceof HTMLInputElement && t.dataset.taskIdx !== undefined) {
+  // 局部变量不能叫 t：会遮住 i18n 的 t()，复制按钮文案要用。
+  const el = e.target as HTMLElement
+  // 代码块复制按钮：先消费掉，点它不能把便签拽进编辑态，也不参与待办/引用/链接分支。
+  if (handleMarkdownCodeCopyClick(e, bodyRef.value, {
+    copy: t('chatUi.copy'), copied: t('chatUi.copied'), copyFailed: t('chatUi.copyFailed'),
+  })) return
+  if (el instanceof HTMLInputElement && el.dataset.taskIdx !== undefined) {
     // 保留原生勾选：阻止默认行为会在 click 收尾时撤回 checked，覆盖 Vue 的乐观更新。
     // 正文只原位同步待办状态，失败时由 Store 回滚，不会重建 checkbox 中断过渡。
     // 标题只会摘掉真正的 # 标题行，待办/列表都不会被摘，body 里的序号就是完整 content 里的真实序号
-    emit('toggle-task', Number(t.dataset.taskIdx))
+    emit('toggle-task', Number(el.dataset.taskIdx))
     return
   }
   // 点引用 chip 跳对应对象（项目 Modal / 文件预览下载 / 活动编辑 Modal），不进编辑；
   // 点链接就正常跳转，也不进编辑；点其他区域进编辑，光标定到点的那一行后面
-  const refEl = t.closest<HTMLElement>('.mind-ref')
+  const refEl = el.closest<HTMLElement>('.mind-ref')
   if (refEl) {
     const refType = refEl.dataset.refType
     const refId = refEl.dataset.refId
     if (refType && refId) openMindRef(refType, refId)
     return
   }
-  const anchor = t.closest<HTMLAnchorElement>('a[href]')
+  const anchor = el.closest<HTMLAnchorElement>('a[href]')
   if (anchor) {
     const href = (anchor.getAttribute('href') ?? '').trim()
     if (/^gugu:/i.test(href)) {
@@ -617,7 +623,7 @@ defineExpose({ rootEl: cardRef })
   height: calc(1.35em + 8px);
   border: none; outline: none; background: none; padding: 0 0 7px; margin-bottom: 4px;
   border-bottom: 1px solid rgba(80,90,110,0.1);
-  font-size: 14px; font-weight: 600; line-height: 1.35;
+  font-size: var(--font-size-md); font-weight: var(--font-weight-medium); line-height: 1.35;
   color: var(--text-primary); font-family: var(--font-sans);
 }
 .nc-edit-head { position: relative; flex-shrink: 0; }
@@ -646,8 +652,8 @@ defineExpose({ rootEl: cardRef })
 .note-card.canvas-mode:not(.editing) .nc-head ~ .nc-body { padding-top: var(--space-xs); }
 
 .nc-head {
-  display: flex; align-items: center; gap: 6px;
-  margin-bottom: 4px; position: relative; z-index: 1;
+  display: flex; align-items: center; gap: var(--space-sm);
+  margin-bottom: var(--space-xs); position: relative; z-index: 1;
 }
 .nc-head.has-visible-actions .nc-title { padding-right: 46px; box-sizing: border-box; }
 /* 只有正文存在时才分割——纯标题便签不该悬空挂一条线 */
@@ -660,7 +666,7 @@ defineExpose({ rootEl: cardRef })
    本来就该短，单行更符合预期，也让编辑/只读两态的几何完全对齐。 */
 .nc-title {
   flex: 1; min-width: 0; cursor: text;
-  font-size: 14px; font-weight: 600; line-height: 1.35; color: var(--text-primary);
+  font-size: var(--font-size-md); font-weight: var(--font-weight-medium); line-height: 1.35; color: var(--text-primary);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 /* .nc-icon 按钮的绘制已上收到 CardAffordances 的统一悬浮按钮契约
@@ -681,20 +687,20 @@ defineExpose({ rootEl: cardRef })
   overflow: hidden;
 }
 .nc-expand {
-  margin-top: 4px; padding: 0; border: none; background: none;
-  font-size: 11px; color: var(--color-primary); cursor: pointer;
+  margin-top: var(--space-xs); padding: 0; border: none; background: none;
+  font-size: var(--font-size-xs); color: var(--color-primary); cursor: pointer;
   font-family: var(--font-sans); position: relative; z-index: 1;
 }
 
-.nc-conflict { font-size: 11px; color: #b07858; white-space: nowrap; }
+.nc-conflict { font-size: var(--font-size-xs); color: #b07858; white-space: nowrap; }
 /* "完成"退出编辑：点卡外面自动保存退出这个出口不够显眼（画布上尤其容易让人以为点哪都还在
    编辑器范围内），常驻在工具栏右端兜底。默认没有描边/底色，跟其它卡片的按钮同一个语言——
    平时融进工具栏，只在悬停时才提示"这是个可点的东西"。 */
 .nc-done-btn {
-  display: inline-flex; align-items: center; gap: 3px;
+  display: inline-flex; align-items: center; gap: var(--space-xs);
   box-sizing: border-box; height: var(--ne-tool-size);
   border: none; background: none; padding: 0 8px; border-radius: 6px;
-  font-size: 11.5px; font-weight: 600; color: var(--color-primary);
+  font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); color: var(--color-primary);
   cursor: pointer; font-family: var(--font-sans); white-space: nowrap;
   transition: background 0.12s;
 }

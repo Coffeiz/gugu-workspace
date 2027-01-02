@@ -1,5 +1,5 @@
 <template>
-  <button
+  <ActionButton icon-only variant="glass" :size="size"
     class="icon-btn"
     :class="{ spinning: loading || spinning }"
     :disabled="disabled || loading"
@@ -9,14 +9,16 @@
     @click="handleClick"
   >
     <Icon name="action.refresh" size="sm" />
-  </button>
+  </ActionButton>
 </template>
 
 <script setup lang="ts">
 import { onBeforeUnmount, ref } from 'vue'
+import ActionButton from './ActionButton.vue'
 import Icon from '@/components/common/icons/Icon.vue'
 
 withDefaults(defineProps<{
+  size?: 'sm' | 'md'
   title: string
   ariaLabel?: string
   loading?: boolean
@@ -38,15 +40,6 @@ onBeforeUnmount(() => { if (timer) clearTimeout(timer) })
 </script>
 
 <style scoped>
-.icon-btn {
-  width: 34px; height: 34px; border-radius: 9px; flex-shrink: 0;
-  display: flex; align-items: center; justify-content: center;
-  border: 1px solid var(--border-subtle); background: var(--surface-glass);
-  color: var(--content-secondary); cursor: pointer;
-  transition: all var(--motion-fast) var(--motion-ease-standard);
-}
-.icon-btn:hover { background: var(--surface-glass-hover); color: var(--content-primary); }
-.icon-btn:disabled { opacity: 0.4; cursor: not-allowed; }
 .icon-btn.spinning :deep(svg) {
   animation: refresh-button-spin 0.5s ease-out;
   transform-box: fill-box; transform-origin: center;

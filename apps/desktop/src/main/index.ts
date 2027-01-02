@@ -1,3 +1,7 @@
+import { watchMemoryPressure } from './platform/memory-pressure.js'
+import {localTools} from './modules/external-agents/local-tools.js'
+import { externalChannel } from '@gugu/external-agents/contracts'
+import { desktopExternalAgents } from './modules/external-agents/index.js'
 import { startProviderList } from '@gugu/model-gateway/providerlist'
 import { createDesktopHostRpcDispatcher, type DesktopHostRpcHandlers } from '@gugu/core/desktop/host-rpc'
 import { desktopMediaTools, desktopMediaToolsDirectory } from './modules/agent/media-tools.js'
@@ -26,11 +30,11 @@ import { createDesktopRecordingTranscriber } from './modules/agent/voice-recordi
 import { createDesktopWechatCursor, createDesktopWechatGateway, createDesktopWechatReach } from './modules/im/gateway/platforms/wechat/index.js'
 import { createRequire } from 'node:module'
 import { randomUUID } from 'node:crypto'
-import { createDesktopQqPairing } from './modules/im/connect/platforms/qq/index.js'
+import { readDesktopQqFormat, createDesktopQqPairing } from './modules/im/connect/platforms/qq/index.js'
 import { createDesktopFeishuPairing } from './modules/im/connect/platforms/feishu/index.js'
 import { createDesktopWechatPairing } from './modules/im/connect/platforms/wechat/index.js'
-import { openStreamedAgentGet } from '@gugu/core/tools'
-import { createDesktopImDispatch } from './modules/im/gateway/delivery/dispatch.js'
+import { openStreamedAgentGet } from '@gugu/agent/tools/web/streamed-http-get'
+import { createDesktopImDispatch, createImFinalDrain } from './modules/im/gateway/delivery/dispatch.js'
 import { createPreviewWorkspaceChanges } from './modules/agent/preview-workspace-changes.js'
 import { startDesktopPreviewAgent } from './preview-agent.js'
 import { bindRemoteSession, createRemoteAuthClient } from '@gugu/auth/client'
@@ -55,17 +59,17 @@ import { resourceHandlers } from './modules/mcp/ipc.js'
 import { createDesktopClawHubInstaller, createDesktopFileSkillCreator } from './modules/mcp/clawhub-install.js'
 import { listUserSkillBundles } from '@gugu/core/skills'
 import { bindDesktopScheduledIm } from './modules/scheduled-tasks/im.js'
-import { scheduleHandlers } from './modules/scheduled-tasks/ipc.js'
+import { runExternalTask, scheduleHandlers } from './modules/scheduled-tasks/ipc.js'
 import { deliverLocalReminder, startLocalReminders } from './modules/scheduled-tasks/reminders.js'
 import { DESKTOP_CHANNELS, DESKTOP_PROJECTS_UNDO_CONTEXT, type DesktopAppearancePreferences, type DesktopProjectDetails } from '@gugu/core/desktop'
-import { allowsDesktopRequest, type ChatEvent } from './chat-runtime.js'
+import { allowsDesktopRequest, createDesktopReplyRouter, type ChatEvent } from './chat-runtime.js'
 import { registerChatFabWindow } from './platform/chat-fab-window.js'
 import { registerPreviewWindows } from './platform/preview-windows.js'
 import { registerProjectWindows } from './platform/project-windows.js'
 import { createWorkspaceWindowOrder } from './platform/workspace-window-order.js'
 import { createDroppedFileReferences } from './modules/files/dropped-references.js'
 import { desktopLogHandlers } from './log/read.js'
-import { createDesktopRuntimeLog, desktopLogSinks } from './log/index.js'
+import { createDesktopRuntimeLog, desktopLogSinks, observeMainRenderer } from './log/index.js'
 import {
   app,
   BrowserWindow,
@@ -95,7 +99,8 @@ import { createWorkspaceScope } from './modules/workspaces/scope.js'
 import { createLocalWorkspaceSync } from './modules/auth/local-seed.js'
 import { workspaceHandlers } from './modules/workspaces/ipc.js'
 import { createDesktopCalendarSync } from './modules/calendar/sync/google-oauth.js'
-import { MAX_DESKTOP_SEARCH_IMAGE_BYTES } from '@gugu/core/agent/search-contracts'
+import { MAX_DESKTOP_SEARCH_IMAGE_BYTES } from '@gugu/agent/search-contracts'
+import { createLocalSearch } from './modules/agent/local-search/index.js'
 import { createDesktopPaidSearchHost } from './modules/agent/paid-search-host.js'
 import { createDesktopMailService } from './modules/mail/index.js'
 import { createDesktopMailAttachmentResolver } from './modules/mail/attachments.js'
@@ -119,6 +124,7 @@ import { getDesktopDeviceId } from './modules/auth/device-id.js'
 import { DesktopLifecycle } from './startup/lifecycle.js'
 import {
   createMainWindowSizeStore,
+  resolveMainWindowBoundsToSave,
   secureWindow,
   setDesktopWindowSession,
   trustedCaller,
@@ -180,6 +186,9 @@ if (!app.requestSingleInstanceLock()) {
 }
 else {
   const report = createDesktopRuntimeLog(dataDirectory)
+  app.on('child-process-gone', (_, { type, reason, exitCode }) => {
+    if (type === 'GPU' && reason !== 'clean-exit') report('host.gpu_exit', { code: reason, exitCode })
+  })
   let quitting = false
   let applicationClosing = false
   let transitioning = false
@@ -195,7 +204,15 @@ else {
   function closeApplication() {
     if (applicationClosing || transitioning) return
     applicationClosing = true
+    // 退出清理包含 Core、网关和窗口资源；单个资源卡住也不能让应用永久驻留。
+    const deadline = setTimeout(() => {
+      report('host.stop_failed', { error: new Error('桌面退出等待超时，已强制结束') })
+      quitting = true
+      app.quit()
+      setTimeout(() => app.exit(0), 1_000)
+    }, 15_000)
     void disposeWorkspace().catch(reportStopError).finally(() => {
+      clearTimeout(deadline)
       quitting = true
       app.quit()
     })
@@ -206,7 +223,7 @@ else {
     closeApplication()
   })
   app.on('window-all-closed', () => {
-    if (!desktopPlatform().mac && !tray && !transitioning && !applicationClosing) app.quit()
+    if ((smoke || !desktopPlatform().mac) && !tray && !transitioning && !applicationClosing) app.quit()
   })
   app.on('second-instance', () => activateWorkspace())
 
@@ -219,6 +236,7 @@ else {
   ) {
     const { reusePreviousWindow, previousShutdown } = options
     const scope = createWorkspaceScope()
+    const imFinals = createImFinalDrain()
     const existingWindows = new Set(BrowserWindow.getAllWindows())
     const previousBounds = previousWindow && !previousWindow.isDestroyed() ? previousWindow.getNormalBounds() : undefined
     const previousMaximized = previousWindow?.isMaximized()
@@ -242,6 +260,7 @@ else {
       tray = undefined
       stopReminders?.()
       shutdown = (async () => {
+        if (!await imFinals.close()) report('gateway.degraded', { code: 'im_final_shutdown_timeout' })
         await scope.close(reportStopError)
         const stoppages = await Promise.allSettled([telegram?.stop(), wechat?.stop(), feishu?.stop(), qq?.stop()])
         for (const result of stoppages) if (result.status === 'rejected') reportStopError(result.reason)
@@ -274,8 +293,8 @@ else {
       const runtime = devNode
         ? {
           node: devNode,
-          entry: createRequire(join(app.getAppPath(), 'package.json')).resolve('@gugu/core/desktop/stdio'),
-          workerEntry: createRequire(join(app.getAppPath(), 'package.json')).resolve('@gugu/core/desktop/worker'),
+          entry: createRequire(join(app.getAppPath(), 'package.json')).resolve('@gugu/agent-host/desktop/stdio'),
+          workerEntry: createRequire(join(app.getAppPath(), 'package.json')).resolve('@gugu/agent-host/desktop/worker'),
           agentRuntimeModule: resolve(app.getAppPath(), '.tools/agent/runtime.mjs'),
           manifest: undefined,
         }
@@ -303,6 +322,7 @@ else {
         const previous = workspaceWindow
         try {
           await workspaces.resolve(next)
+          await external.resetApprovalsForAccountSwitch()
           const previousShutdown = closeDesktop(previous)
           try {
             const ready = await startWorkspace(workspaces, next, previous, async () => {
@@ -418,6 +438,7 @@ else {
         if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(DESKTOP_CHANNELS.scheduleChanged)
       }
       let sendToChatPanel: ((channel: ChatEvent, ...args: unknown[]) => void) | undefined
+      const routeReply = createDesktopReplyRouter()
       function broadcastChatEvent(channel: ChatEvent, ...args: unknown[]) {
         if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, ...args)
         sendToChatPanel?.(channel, ...args)
@@ -458,8 +479,11 @@ else {
       scope.add(() => { stopSyncSession(); stopMemoryChanges() })
       desktopTrack = createDesktopTrack(dataDirectory, localEncryption, remoteSessionStore, remoteFetch, workspaces.usageStatisticsEnabled(networkPreferences.shareUsageStatistics))
       scope.add(desktopTrack.stop)
+      const localSearch = activeAccount === null ? createLocalSearch(dataDirectory, localEncryption, egress.createTransport, bytes => !nativeImage.createFromBuffer(bytes).isEmpty()) : undefined
       const paidSearch = createDesktopPaidSearchHost(remoteSessionStore, remoteFetch, id =>
-        readDesktopAgentAttachment(host, dataDirectory, id, MAX_DESKTOP_SEARCH_IMAGE_BYTES))
+        readDesktopAgentAttachment(host, dataDirectory, id, MAX_DESKTOP_SEARCH_IMAGE_BYTES), localSearch)
+      scope.add(paidSearch.close)
+      paidSearch.warm()
       const cloudImage = createDesktopCloudImage(remoteSessionStore, remoteFetch)
       const cloudVoice = createDesktopCloudVoice(remoteSessionStore, remoteFetch)
       const cloudModels = createDesktopCloudModels(remoteSessionStore, remoteFetch)
@@ -470,7 +494,10 @@ else {
           return invalidHostRequest()
         return agentModel.resolveRunModelSelection(typeof params.modelId === 'string' ? params.modelId : undefined)
       }
-      const admitIm = createDesktopImInbox(host, localEncryption, dataDirectory, agentModel)
+      const admitIm = createDesktopImInbox(host, localEncryption, dataDirectory, agentModel, async (platform,connectionId,text) => {
+        for (const chunk of text.match(/[\s\S]{1,1500}/gu) ?? [])
+          await scheduledIm('agent.schedules.im.deliver',{target:{platform,chatType:'c2c'},connectionId,text:chunk},AbortSignal.timeout(10000))
+      })
       const pendingImAsks = createDesktopImPendingAskStore(dataDirectory, localEncryption)
       const imAttachments = createDesktopImAttachmentSender(dataDirectory, localEncryption, error =>
         report('gateway.qq_upload_failed', { uploadStage: error.stage, httpStatus: error.statusCode, upstreamCode: error.errorCode }),
@@ -482,7 +509,7 @@ else {
           await host.request('agent.sessions.clearWorkspaceBindings', { directoryId })
         },
       }
-      const dispatchIm = createDesktopImDispatch(host, localEncryption, agentModel, () => host.request<DesktopAppearancePreferences>('preferences.desktop.get'), (code, error, rpcMethod) => report('gateway.degraded', { code, error, rpcMethod }), imAttachments.register, workspaceCommands)
+      const dispatchIm = createDesktopImDispatch(host, localEncryption, agentModel, () => host.request<DesktopAppearancePreferences>('preferences.desktop.get'), (code, error, rpcMethod) => report('gateway.degraded', { code, error, rpcMethod }), imAttachments.register, workspaceCommands, imFinals)
       const callbackIm = createDesktopImCallback(host, agentModel)
       let imTranscriber: Promise<ReturnType<typeof createDesktopImVoiceTranscriber>> | undefined
       const transcribeImVoice = async (input: { bytes: Uint8Array; mime: string; ext: string }, signal: AbortSignal,
@@ -518,7 +545,9 @@ else {
       const qqPairing = createDesktopQqPairing(dataDirectory, localEncryption, randomUUID(), newImTransport(), () => qq?.refresh())
       const qqGateway = qq = createDesktopQqGateway(qqPairing, admitIm, dispatchIm, newImTransport,
         undefined, callbackIm,
-        (code, error) => report('gateway.degraded', { code, error }), { host, encryption: localEncryption, dataDirectory, voice: imVoice, observeUpload: uploadMetrics => report('gateway.qq_upload_timing', { uploadMetrics }), references: createDesktopQqReferences(dataDirectory, localEncryption) }, groupDisabledNotice,
+        (code, error) => report('gateway.degraded', { code, error }), { host, encryption: localEncryption, dataDirectory, voice: imVoice,
+          observeTextFailure: failure => report('gateway.degraded', failure),
+          observeUpload: uploadMetrics => report('gateway.qq_upload_timing', { uploadMetrics }), references: createDesktopQqReferences(dataDirectory, localEncryption) }, groupDisabledNotice,
         consumeGroupText, resolveModelProxy)
       const scheduledIm = bindDesktopScheduledIm({ feishuPairing, qqPairing, wechatPairing, wechatReach, telegram: gateway, transport: newImTransport,
         async readScheduledGroup(params, signal) {
@@ -548,6 +577,22 @@ else {
         },
         reveal(path) { shell.showItemInFolder(path) },
         open: path => shell.openPath(path),
+        async openByPreference(path, fileIdentity, isDirectory) {
+          const extension = extname(path)
+          const ext = extension.slice(1)
+          const name = basename(path, extension)
+          // 复用共享打开策略：非文件夹且用户偏好为应用内预览（且格式受支持）时走桌面预览窗口，其余走系统默认应用。
+          if (!isDirectory && previewWindows && !shouldOpenFileInSystem(fileOpenPreference, ext)) {
+            await previewWindows.openExternal({ displayName: name, ext },
+              range => files.hostPresentationContent(path, fileIdentity, range),
+              async () => {
+                await files.resolveHostPresentation(path, fileIdentity)
+                shell.showItemInFolder(path)
+              })
+            return true
+          }
+          return !(await shell.openPath(path))
+        },
         async pickDirectory() {
           const result = await fileDialogs.open({ properties: ['openDirectory', 'createDirectory'] })
           return result.canceled ? undefined : result.filePaths[0]
@@ -639,12 +684,13 @@ else {
         'agent.chat.reply': ({ sessionId, runId }) => {
           if (typeof sessionId !== 'number' || !Number.isSafeInteger(sessionId) || sessionId < 1 ||
             typeof runId !== 'string' || !/^[A-Za-z0-9:_-]{1,128}$/.test(runId)) return invalidHostRequest()
-          // 仅向一个窗口投递提醒，分离面板隐藏后由主窗播放。
-          if (chatFab.isPanelFocused() || !mainWindow || mainWindow.isDestroyed())
-            chatFab.sendToPanel(DESKTOP_CHANNELS.agentRunChanged, sessionId, undefined, runId)
-          else mainWindow.webContents.send(DESKTOP_CHANNELS.agentRunChanged, sessionId, undefined, runId)
+          const main = mainWindow
+          routeReply(sessionId, runId, chatFab.isPanelFocused(),
+            main && !main.isDestroyed() ? () => main.webContents.send(DESKTOP_CHANNELS.agentReplyCommitted, sessionId, runId) : undefined,
+            () => chatFab.sendToPanel(DESKTOP_CHANNELS.agentReplyCommitted, sessionId, runId))
           return null
         },
+        'agent.external.sessions': (params, signal) => external.route(params, signal),
         'agent.clients.changed': params => {
           if (Object.keys(params).length !== 0) return invalidHostRequest()
           projectSyncSchedule.wake('push-local')
@@ -700,8 +746,8 @@ else {
         'network.resolveProxy': async params => await egress.resolveOriginProxy(params.origin) ?? null,
         'agent.search.deep_research': paidSearchRpc,
         'agent.search.deep_research.available': paidSearchRpc,
-        'agent.search.similar_image_search': paidSearchRpc,
-        'agent.search.similar_image_search.available': paidSearchRpc,
+        'agent.search.image_search': paidSearchRpc,
+        'agent.search.image_search.available': paidSearchRpc,
         'agent.files.globalSearch': (params, signal) => {
           const { queries, mode, perType } = params
           if (!Array.isArray(queries) || queries.length > 8
@@ -722,7 +768,7 @@ else {
         'agent.files.saveAttachment': (params, signal) => files.agentSaveAttachment(params, signal ?? AbortSignal.timeout(30_000)),
         'agent.files.workspaceInstructions': params => {
           if (!(Object.keys(params).length === 1
-            && typeof params.directoryId === 'string' && /^[a-f0-9-]{36}$/iu.test(params.directoryId))) return invalidHostRequest()
+            && typeof params.directoryId === 'string' && /^(?:desktop:)?[a-f0-9-]{36}$/iu.test(params.directoryId))) return invalidHostRequest()
           return files.agentWorkspaceInstructions(params.directoryId)
         },
         'agent.files.projectWorkspaceBinding': params => {
@@ -765,6 +811,7 @@ else {
           return files.agentResolveFile(params.path)
         },
         'agent.files.libraryFileReference': (params, signal) => files.agentLibraryFileReference(params, signal),
+        'agent.files.sendIdentity': (params, signal) => files.agentSendIdentity(params, signal),
         'agent.files.present': async (params, signal) => {
           if (params.referenceOnly === true && params.hostIdentity === undefined) {
             return files.agentPresentFileReference(params, signal)
@@ -875,6 +922,10 @@ else {
           return files.openAgentFolder(params.path, signal, params.referenceOnly ? undefined : path => shell.openPath(path))
         },
         'agent.im.sendLinks': (params, signal) => imAttachments.sendLinks(params, signal),
+        'agent.im.replyWake': (params, signal) => imAttachments.replyWake(params, signal),
+        'agent.im.wakeStream': (params, signal) => imAttachments.wakeStream(params, signal),
+        'agent.im.sendPrompt': params => imAttachments.sendPrompt(params.platform, params.connectionId, params.prompt),
+        'agent.im.resolveGroupTarget': params => imAttachments.resolveGroupTarget(params.platform, params.connectionId),
         'agent.im.sendAttachment': async (params, signal) => {
           const isQq = params.platform === 'qq'
           if (isQq) report('gateway.qq_file_delivery_started')
@@ -896,6 +947,7 @@ else {
           const groupGateway = params.platform === 'feishu' ? feishuGateway : params.platform === 'telegram' ? gateway : params.platform === 'qq' ? qqGateway : undefined
           return groupGateway && 'readGroupMemoryContext' in groupGateway ? groupGateway.readGroupMemoryContext(params, signal) : null
         },
+        'agent.im.qqFormat': params => readDesktopQqFormat(qqPairing, params.chatType),
         'agent.im.snapshot': async params => {
           if (Object.keys(params).length !== 0) return invalidHostRequest()
           // 单个 IM 通道凭据损坏或为旧格式时仅将该通道视为未连接，避免阻塞对话 prepare 阶段。
@@ -935,7 +987,10 @@ else {
             const response = previewToken
               ? await previewWindows?.content(previewToken, range) ?? new Response(null, { status: 404 })
               : await fileContent(url, range)
-            if (origin) response.headers.set('Access-Control-Allow-Origin', trustedOrigin)
+            if (origin) {
+              response.headers.set('Access-Control-Allow-Origin', trustedOrigin)
+              response.headers.set('Access-Control-Allow-Credentials', 'true')
+            }
             return response
           }
           return await net.fetch(
@@ -970,7 +1025,7 @@ else {
       })
       sendToChatPanel = chatFab.sendToPanel
       gateway.onConnectionChanged(() => broadcastChatEvent(DESKTOP_CHANNELS.telegramConnectionChanged))
-      host.onAgentRunChanged((sessionId, runId, interactionChanged) => {
+      host.onAgentSessionChanged((sessionId, runId, interactionChanged) => {
         if (runId) void desktopTrack?.uploadAiActivity(
           () => host.request<boolean>('preferences.agentRunUsedAi', { sessionId, runId }),
         )
@@ -983,30 +1038,57 @@ else {
       const workspaceWindowOrder = createWorkspaceWindowOrder()
       scope.add(workspaceWindowOrder.dispose)
       const createWindow = async (staging = false) => {
-        const size = staging ? previousBounds : smoke ? undefined : mainWindowSize.read()
+        const savedSize = staging || smoke ? undefined : mainWindowSize.read()
+        const size = staging ? previousBounds : savedSize
         const display = size?.x !== undefined && size.y !== undefined
           ? screen.getDisplayMatching({ ...size, x: size.x, y: size.y })
           : screen.getPrimaryDisplay()
         const window = new BrowserWindow(
           { ...windowOptions(preload, smoke, size ? { size, workArea: display.workArea } : undefined), ...(staging ? { show: false } : {}) },
         )
+        if (!smoke && !staging && savedSize?.maximized) window.maximize()
         if (process.platform === 'win32') window.setMenuBarVisibility(false)
         mainWindow = window
         workspaceWindow = window
         if (!staging) bindChatFab(window)
+        observeMainRenderer(window.webContents, report)
         workspaceWindowOrder.track(window, true)
         if (!smoke) {
+          let boundsTimer: ReturnType<typeof setTimeout> | undefined
           const saveBounds = () => {
+            if (boundsTimer !== undefined) { clearTimeout(boundsTimer); boundsTimer = undefined }
+            if (window.isDestroyed()) return
             try {
-              mainWindowSize.save(window.getNormalBounds())
+              const next = resolveMainWindowBoundsToSave({
+                bounds: window.getBounds(),
+                normalBounds: window.getNormalBounds(),
+                minimized: window.isMinimized(),
+                maximized: window.isMaximized(),
+                fullScreen: window.isFullScreen(),
+                displayIdFor: rect => screen.getDisplayMatching(rect).id,
+              })
+              if (next) mainWindowSize.save(next)
             } catch {
               console.warn('无法保存主窗口位置和尺寸')
             }
           }
+          const scheduleSaveBounds = () => {
+            if (boundsTimer !== undefined) clearTimeout(boundsTimer)
+            boundsTimer = setTimeout(saveBounds, 250)
+          }
+          window.on('moved', scheduleSaveBounds)
+          window.on('resized', scheduleSaveBounds)
+          window.on('maximize', scheduleSaveBounds)
+          window.on('unmaximize', scheduleSaveBounds)
+          window.on('hide', saveBounds)
           window.on('close', saveBounds)
-          window.on('minimize', saveBounds)
+          // Cmd+Q 等退出路径会直接 window.destroy() 而跳过 close 事件，必须在 scope 释放（窗口销毁前）兜底落盘。
+          scope.add(saveBounds)
+          window.once('closed', () => {
+            if (boundsTimer !== undefined) { clearTimeout(boundsTimer); boundsTimer = undefined }
+          })
         }
-        if (desktopPlatform().mac) {
+        if (!smoke && desktopPlatform().mac) {
           window.on('close', event => {
             if (closing || quitting || transitioning || applicationClosing || window !== mainWindow) return
             event.preventDefault()
@@ -1106,7 +1188,44 @@ else {
           installDialogOpen = false
         }
       }
+      const external = desktopExternalAgents({
+        report,
+        async pickClient(name) {
+          const result = await fileDialogs.open({
+            title: '选择 ' + name + ' 应用或命令行程序',
+            properties: ['openFile', 'showHiddenFiles'],
+            filters: process.platform === 'win32' ? [{ name, extensions: ['exe', 'cmd', 'bat'] }] : undefined,
+          })
+          return result.canceled ? undefined : result.filePaths[0]
+        },
+        tools: {
+          smartView: readFileSync(resolve(dirname(runtime.agentRuntimeModule), '../agent-prompts/smart_view.md'), 'utf8'),
+          ...localTools(host, agentModel, () => files.agentWorkspaceList(), {
+            projectLifecycle: (id, action, valid, version) => files.changeProjectDirectory(id, action, () => {
+              valid()
+              return action === 'delete'
+                ? host.request('projects.board.delete', { id, context_id: DESKTOP_PROJECTS_UNDO_CONTEXT, expected_version: version })
+                : host.request('projects.board.restore', { id })
+            }, readLifecycleProject),
+            runTask: (id, valid) => runExternalTask(host, id, valid, deliverLocalReminder),
+          }, dataDirectory),
+        },
+        calendar: () => host.request('calendar.list'),
+        resolveHistoryFile: files.referenceLibraryPath,
+        resolveDrop: id => id.startsWith('library:')
+          ? files.resolveWorkspaceReference(id.slice('library:'.length))
+          : droppedReferences.resolve(id, true),
+        owner: workspace.uid,
+        directory: dataDirectory,
+        available: () => !switching && !closing,
+        resolve: id => files.agentWorkspaceRoot(id),
+        publish: update => {
+          if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(externalChannel, update)
+        },
+      })
+      scope.add(external.close)
       const handlers: import('./adapters/ipc/types.js').IpcHandlers = {
+        ...external.handlers,
         [desktopUpdateChannels.command]: async command => {
           if (command === 'check') await (updateSchedule?.run() ?? updater.check())
           else if (command === 'download') await updater.download()
@@ -1298,7 +1417,7 @@ else {
               throw new DesktopError('conflict', '请等工作区切换、同步或归档完成后再修改账号安全设置')
             handlingArchive = true
             return () => { handlingArchive = false }
-          }, cloudModels.rememberBalance),
+          }, cloudModels.rememberBalance, localSearch),
       }
       if (devUiUrl && previewSocket && previewSecret) {
         const previewAgent = await startDesktopPreviewAgent(previewSocket, previewSecret, handlers,
@@ -1306,8 +1425,8 @@ else {
             if (closing || suspended) throw new DesktopError('closed', '桌面应用正在暂停或退出')
             ready()
             app.quit()
-          }, signal),
-          listener => host.onAgentRunChanged((sessionId, _runId, interactionChanged) => listener(sessionId, interactionChanged)),
+          }, signal, external.hasActiveWork),
+          listener => host.onAgentSessionChanged((sessionId, _runId, interactionChanged) => listener(sessionId, interactionChanged)),
           devNode ? signal => host.whenIdle(async () => {
             if (closing) throw new DesktopError('closed', '桌面应用正在退出')
             stopReminders?.()
@@ -1320,7 +1439,7 @@ else {
               report('host.start_failed', { error })
               throw error
             }
-          }, signal) : undefined, { ...files, content: fileContent }, (method, params, signal) => {
+          }, signal, external.hasActiveWork) : undefined, { ...files, content: fileContent }, (method, params, signal) => {
             if (method === 'agent.schedules.im.groupCatalog')
               return host.request('schedules.groupCatalog', { platform: params.platform })
             return scheduledIm(method, params, signal)
@@ -1402,6 +1521,7 @@ else {
         const { automatic, port, token } = cliSettings
         try {
           const cli = await startDesktopCli(port, token, new Map<string, DesktopCliCommand>([
+            ['agent:POST', (_id, fields) => external.createFromCli(fields)],
             ['projects:GET', (_id, _input, collection, offset) => host.request('projects.board.list', { collection, offset })],
             ['projects:GET/id', id => host.request('projects.board.get', { id })],
             ['projects:POST', (_id, fields) => host.request('projects.board.create', { fields })],
@@ -1538,6 +1658,8 @@ else {
           await host.request('agent.sessions.recoverStartup')
           if (closing || generation !== sleepGeneration || !suspended) return
           suspended = false
+          external.sweepIdleProcesses()
+          chatFab.releaseHidden()
           updateSchedule?.wake()
           const session = await remoteSessionStore.read().catch(() => null)
           memorySync.setSession(session)
@@ -1556,10 +1678,17 @@ else {
         else openMainWindow()
       }
       powerMonitor.on('suspend', onSuspend)
+      const stopPressure = watchMemoryPressure(level => {
+        if (closing) return
+        external.setMemoryPressure(level)
+        if (level) chatFab.releaseHidden(true)
+        if (level === 2 && !suspended) void host.request('agent.rag.releaseSnapshot').catch(() => {})
+      })
       powerMonitor.on('resume', onResume)
       app.on('activate', onActivate)
       scope.add(() => {
         powerMonitor.off('suspend', onSuspend)
+        stopPressure()
         powerMonitor.off('resume', onResume)
         app.off('activate', onActivate)
       })
@@ -1607,6 +1736,8 @@ else {
         startReminders()
         report('host.started')
         if (!smoke && !closing) {
+          // 切换账号时，等旧工作区释放后再恢复持久化投递。
+          setImmediate(() => void external.startRecovery().catch(error => report('external.recovery_failed', { error })))
           for (const gateway of gateways)
             void Promise.resolve().then(() => gateway.start()).catch(error => report('gateway.degraded', { error }))
         }

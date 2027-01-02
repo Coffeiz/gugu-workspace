@@ -1,3 +1,4 @@
+import { externalChannel, type Command } from '@gugu/external-agents/contracts'
 import { desktopUpdateChannels, type DesktopUpdateBridge, type DesktopUpdateStatus } from '@gugu/desktop-contracts'
 import { chatFabChannels } from '../chat-fab-channels.js'
 import {
@@ -139,6 +140,11 @@ const bridge: DesktopBridge = Object.freeze({
   },
   auxiliaryModel: (command: Parameters<DesktopBridge['auxiliaryModel']>[0]) => ipcRenderer.invoke(DESKTOP_CHANNELS.auxiliaryModel, command),
   agentModel: (command: Parameters<DesktopBridge['agentModel']>[0]) => ipcRenderer.invoke(DESKTOP_CHANNELS.agentModel, command),
+  onAgentReplyCommitted: (callback: Parameters<NonNullable<DesktopBridge['onAgentReplyCommitted']>>[0]) => {
+    const listener = (_event: Electron.IpcRendererEvent, sessionId: number, runId: string) => callback(sessionId, runId)
+    ipcRenderer.on(DESKTOP_CHANNELS.agentReplyCommitted, listener)
+    return () => ipcRenderer.removeListener(DESKTOP_CHANNELS.agentReplyCommitted, listener)
+  },
   onAgentRunChanged: (callback: Parameters<NonNullable<DesktopBridge['onAgentRunChanged']>>[0]) => {
     const listener = (_event: Electron.IpcRendererEvent, sessionId: number, interactionChanged?: true, replyRunId?: string) => callback(sessionId, interactionChanged, replyRunId)
     ipcRenderer.on(DESKTOP_CHANNELS.agentRunChanged, listener)
@@ -237,6 +243,14 @@ const bridge: DesktopBridge = Object.freeze({
   undoRedo: (contextId: string, undoId: string, operationId: string) => ipcRenderer.invoke(DESKTOP_CHANNELS.undoRedo, contextId, undoId, operationId),
 })
 contextBridge.exposeInMainWorld('guguDesktop', bridge)
+contextBridge.exposeInMainWorld('guguExternalAgents', {
+  invoke: (command: Command) => ipcRenderer.invoke(externalChannel, command),
+  subscribe: (notify: (id: string) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, update: { id: string }) => notify(update.id)
+    ipcRenderer.on(externalChannel, listener)
+    return () => ipcRenderer.off(externalChannel, listener)
+  },
+})
 const bootQuery = new URLSearchParams(globalThis.location?.search)
 if (bootQuery.size && typeof MutationObserver !== 'undefined') {
   const shown = new Promise<void>(resolve => ipcRenderer.once(desktopBootShownChannel, () => resolve()))
@@ -347,7 +361,7 @@ contextBridge.exposeInMainWorld('guguChatFabHost', {
   panelReady: () => ipcRenderer.send(chatFabChannels.panelReady),
   panelEntered: () => ipcRenderer.send(chatFabChannels.panelEntered),
   panelClosing: () => ipcRenderer.send(chatFabChannels.panelClosing),
-  panelClose: () => ipcRenderer.send(chatFabChannels.panelClose),
+  panelClose: (state?: string) => ipcRenderer.send(chatFabChannels.panelClose, state),
   dragDockedBall: (action: string, x: number, y: number) => ipcRenderer.send(chatFabChannels.gesture, action, x, y),
   onBallDetached(listener: (detached: boolean) => void) {
     const receive = (_event: unknown, detached: unknown) => listener(detached === true)
@@ -385,8 +399,8 @@ contextBridge.exposeInMainWorld('guguChatFabHost', {
     ipcRenderer.on(chatFabChannels.openNotifications, receive)
     return () => ipcRenderer.removeListener(chatFabChannels.openNotifications, receive)
   },
-  onOpenChat(listener: (id?: number) => void) {
-    const receive = (_event: unknown, id?: number) => listener(id)
+  onOpenChat(listener: (id?: number, restored?: string) => void) {
+    const receive = (_event: unknown, id?: number, restored?: string) => listener(id, restored)
     ipcRenderer.on(chatFabChannels.openChat, receive)
     return () => ipcRenderer.removeListener(chatFabChannels.openChat, receive)
   },

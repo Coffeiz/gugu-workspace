@@ -1,22 +1,28 @@
+import { cancelLeasedDispatch } from '@gugu/agent-store/run/postgres/control'
+import { observeContextLoad } from '@gugu/agent/observation'
 import { projectAgentSessionGoal, readAgentSessionContext } from '@gugu/core/agent-sessions'
-import { createAgentRunToolPorts, contextAccessScopeHash, stableJson, type CanonicalContextPorts, type CanonicalRunContext, type ContextSourcePorts, type RunEvent, type RunIdentity } from '@gugu/core/agent'
-import type { ProviderContextFactoryInput, ProviderFactoryContext } from '@gugu/core/providers'
-import { assembleSubagentCatalog, builtinSubagentCatalog } from '@gugu/core/agent'
+import { createAgentRunToolPorts } from '@gugu/agent/harness/execution/tool-ports'
+import { contextAccessScopeHash } from '@gugu/agent/context/prepare'
+import { stableJson } from '@gugu/agent/context/history/canonical-history'
+import { type CanonicalContextPorts, type ContextSourcePorts } from '@gugu/agent/ports'
+import { type CanonicalRunContext, type RunEvent, type RunIdentity } from '@gugu/agent/models'
+import type { ProviderContextFactoryInput, ProviderFactoryContext } from '@gugu/agent/providers/index'
+import { assembleSubagentCatalog, builtinSubagentCatalog } from '@gugu/agent/context/modules/subagent-catalog'
 import { imActorInputFromPayload, type ImActor, type ImActorInput } from '@gugu/core/im/access'
-import { createImAgentContextBuilder, imCanUseTool, imContextPolicy, imUnavailableTool } from '@gugu/core/agent/scenes/im'
+import { createImAgentContextBuilder, imCanUseTool, imContextPolicy, imUnavailableTool } from '@gugu/agent/scenes/im/index'
 import { createImRunDelivery, ImRunDeliveryBlocked, type ImRunDeliveryPorts } from '@gugu/core/im/run-delivery'
-import type { AgentDispatchLease, ImAgentDispatchInput } from '../../../agent/run/dispatch.js'
-import { agentDispatchSource } from '../../../agent/run/dispatch.js'
-import { createPersistentAgentRuntime, createPersistentAgentRuntimeWithContextFactory, type PersistentAgentRuntimeOptions } from '../../../agent/run/runtime.js'
-import { AgentDispatchDeferredError } from '@gugu/core/agent'
-import { AgentRunReconstructionVersionError as AgentReconstructionVersionError } from '@gugu/core/agent'
+import type { AgentDispatchLease, ImAgentDispatchInput } from '@gugu/agent-store/run/postgres/dispatch'
+import { agentDispatchSource } from '@gugu/agent-store/run/postgres/dispatch'
+import { createPersistentAgentRuntime, createPersistentAgentRuntimeWithContextFactory, type PersistentAgentRuntimeOptions } from '@gugu/agent-host/postgres/runtime'
+import { AgentDispatchDeferredError } from '@gugu/agent/harness/scheduling/dispatch-worker'
+import { AgentRunReconstructionVersionError as AgentReconstructionVersionError } from '@gugu/agent/harness/scheduling/dispatch-worker'
 import { createWebAgentBindingHistory, type WebAgentBinding, type WebAgentReconstructionResources } from '../../../agent/run/reconstruct.js'
-import { createPostgresAgentRunStore } from '../../../agent/run/store.js'
+import { createPostgresAgentRunStore } from '@gugu/agent-host/postgres/store'
 import { createPostgresCurrentTurnReader, createWebAgentSourceLoader } from '../../../agent/context/source.js'
-import type { AgentContextBuilderPorts } from '@gugu/core/agent'
+import type { AgentContextBuilderPorts } from '@gugu/agent/context/builder'
 import { createPostgresImAccess } from '../inbound/access.js'
 import { ImDeliveryStoreError, withPostgresImDeliveryStore, type ImDeliverySession } from '../delivery/store.js'
-import { parseImAttentionRecord } from '@gugu/core/im/attention/directive'
+import { parseImAttentionRecord } from '@gugu/agent/shared/im-attention'
 import { createImGroupReplyGate } from '../attention/gate.js'
 import { createPostgresImAttentionPolicyGuard } from '../attention/policy.js'
 import { ImVoiceUnavailableError } from '../inbound/message.js'
@@ -139,10 +145,7 @@ export function createImAgentReconstructor(options: ImAgentReconstructorOptions)
     const authorizeTool=async(target:ImActorInput,name:string,automatic=false)=>await options.access.authorizeTool(target,name,automatic)&&await policyAllowed()
     const requestCancellation=async()=>{
       try{
-        const changed=await options.pool.query(`UPDATE agent_run_dispatch SET cancel_requested=true
-          WHERE user_id=$1 AND session_id=$2 AND run_id=$3 AND state='selected' AND token=$4 AND fence=$5
-            AND lease_expires_at>clock_timestamp() RETURNING run_id`,[id.ownerId,id.sessionId,id.runId,lease.token,lease.fence])
-        if(changed.rowCount!==1)throw new AgentDispatchDeferredError()
+        if (!await cancelLeasedDispatch(options.pool, id, lease.token, lease.fence)) throw new AgentDispatchDeferredError()
       }catch{throw new AgentDispatchDeferredError()}
     }
     if (route.payload._node_pending_ask_resume_id !== undefined) {
@@ -193,22 +196,24 @@ export function createImAgentReconstructor(options: ImAgentReconstructorOptions)
       }, undefined, resources.source.skillDataRoot)
       const configured = resources.preparation.configuration
       const load: CanonicalContextPorts['load'] = async (identity, signal) => {
-        try {
-          const loaded = await source.load(identity, signal)
-          if (actor.role === 'owner' && actor.verifiedOwner && 'input' in loaded
-            && (await resources.toolRegistry.capabilities(identity)).some(tool => tool.name === 'agent_message')) {
-            loaded.input.systemPrompt = assembleSubagentCatalog(loaded.input.systemPrompt, builtinSubagentCatalog)
+        return observeContextLoad(identity, signal, options.observation, async timed => {
+          try {
+            const loaded = await timed('source_ms', () => source.load(identity, signal, timed))
+            if (actor.role === 'owner' && actor.verifiedOwner && 'input' in loaded
+              && (await timed('tools_ms', () => resources.toolRegistry.capabilities(identity))).some(tool => tool.name === 'agent_message')) {
+              loaded.input.systemPrompt = assembleSubagentCatalog(loaded.input.systemPrompt, builtinSubagentCatalog)
+            }
+            return loaded
           }
-          return loaded
-        }
-        catch (error) {
-          if (!(error instanceof ImVoiceUnavailableError)) throw error
-          signal?.throwIfAborted()
-          if (!await authorizeCurrent()) throw new Error('IM 运行授权已变更')
-          return { kind: 'early_exit', reason: 'voice_unsupported', response: {
-            text: '抱歉，我现在还不能处理语音 / 音视频消息哦，打字告诉我就行～',
-          } }
-        }
+          catch (error) {
+            if (!(error instanceof ImVoiceUnavailableError)) throw error
+            signal?.throwIfAborted()
+            if (!await authorizeCurrent()) throw new Error('IM 运行授权已变更')
+            return { kind: 'early_exit', reason: 'voice_unsupported', response: {
+              text: '抱歉，我现在还不能处理语音 / 音视频消息哦，打字告诉我就行～',
+            } }
+          }
+        })
       }
       const toolPorts = createAgentRunToolPorts({
         identity: id,

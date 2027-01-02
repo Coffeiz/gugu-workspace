@@ -52,7 +52,7 @@ export async function buildCore(consume?: () => Promise<unknown>) {
   })
   try {
     const tsc = require.resolve('typescript/bin/tsc')
-    for (const name of ['log', 'loopscope', 'charts', 'fs', 'scheduler', 'sandbox', 'database', 'search', 'email', 'model-gateway'])
+    for (const name of ['log', 'loopscope', 'charts', 'fs', 'scheduler', 'sandbox', 'database', 'search', 'email', 'model-gateway', 'business-contracts', 'agent', 'agent-store'])
       await compile([tsc, '-p', resolve(coreRoot, `../${name}/tsconfig.json`)])
 
     await compile([resolve(coreRoot, '../charts/scripts/build.ts')])
@@ -64,12 +64,13 @@ export async function buildCore(consume?: () => Promise<unknown>) {
     const staged = mkdtempSync(join(coreRoot, '.dist-build-'))
     try {
       await compile([tsc, '-p', join(coreRoot, 'tsconfig.json'), '--outDir', staged])
-      const skills = join(staged, 'agent/skills')
-      await buildAgentSkills({ outputDirectory: skills, builtinModule: join(skills, 'builtin.js') })
+      const skills = join(staged, 'skills')
+      await buildAgentSkills({ outputDirectory: skills, builtinModule: join(coreRoot, '../agent/dist/skills/builtin.js') })
       publishDirectory(staged, output)
     } finally {
       rmSync(staged, { recursive: true, force: true })
     }
+    await compile([tsc, '-p', resolve(coreRoot, '../agent-host/tsconfig.json')])
     return await consume?.()
   } finally {
     await release()

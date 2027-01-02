@@ -1,22 +1,28 @@
+import { resetRunState } from '@gugu/agent-store/sessions/lifecycle'
+import { createHash } from 'node:crypto'
+import { deriveInteractionActionToken } from '@gugu/agent/interactions/action-token'
+import { consumeSqliteInteraction } from '@gugu/agent-host/sqlite/interaction-consume'
 import { createSqliteInboundStore } from '../../src/im/desktop-inbox-store.js'
 import { assertInboundRecordContract } from './inbox-contract.js'
-import { applyReflectionFileWrite } from '../../src/agent/memory/reflection/window.js'
+import { applyReflectionFileWrite } from '@gugu/agent/memory/reflection/window'
 import { createDesktopGroupContextSearch } from '../../src/im/desktop-group-context.js'
-import { createDesktopChatAttachmentStore } from '../../src/agent/attachments/desktop-store.js'
+import { createDesktopChatAttachmentStore } from '../../src/attachments/desktop-store.js'
 import { createDesktopImProjectionTransfer } from '../../src/runtime/desktop-im-projection-transfer.js'
-import { createSqliteAgentAdmission } from '../../src/agent/run/sqlite-admission.js'
-import { createSqliteInteractionActivator } from '../../src/agent/interactions/sqlite-activate.js'
-import { resetAgentSessionContext } from '../../src/agent/sessions/delete-data.js'
-import { clearDesktopWorkspaceBindings, createDesktopAgentSession, manageDesktopSessionGoal, readDesktopAgentHistoryPage } from '../../src/agent/sessions/desktop.js'
-import { createSqliteAgentSessionSource } from '../../src/agent/context/sqlite-source.js'
-import { selectSessionHistory } from '../../src/agent/context/history/ordering.js'
+import { createSqliteAgentAdmission } from '@gugu/agent-host/sqlite/admission'
+import { createSqliteInteractionActivator } from '@gugu/agent-store/interaction/activate'
+import { resetAgentSessionContext } from '../../src/sessions/delete-data.js'
+import { clearDesktopWorkspaceBindings, createDesktopAgentSession } from '../../src/sessions/desktop.js'
+import { manageDesktopSessionGoal, readDesktopAgentHistoryPage } from '@gugu/agent-host/sessions/desktop'
+import { createSqliteAgentSessionSource } from '@gugu/agent-host/sqlite/source'
+import { selectSessionHistory } from '@gugu/agent/context/history/ordering'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { sql } from 'kysely'
 import { expect, it } from 'vitest'
 import { initializeSqlite, openSqliteRuntime } from '../../src/data/sqlite.js'
-import { readDesktopImAttachmentReference, desktopImAttachmentDelivery, desktopImGroupRunEvent, recordDesktopImGroupMessage, resumeDesktopImPendingAsk, readPendingDesktopImConnection, admitDesktopImEvent, prepareDesktopImEvent, updateDesktopImDelivery, nextDesktopQqSequence, desktopImProjection, desktopImPrompt, rejectDesktopImEvent } from '../../src/im/desktop-inbox.js'
+import { readDesktopImAttachmentReference, desktopImAttachmentDelivery, desktopImGroupRunEvent, recordDesktopImGroupMessage, resumeDesktopImPendingAsk, readPendingDesktopImConnection, updateDesktopImDelivery, nextDesktopQqSequence, desktopImProjection, rejectDesktopImEvent } from '../../src/im/desktop-inbox.js'
+import { admitDesktopImEvent, prepareDesktopImEvent, desktopImPrompt } from '@gugu/agent-host/sessions/im'
 
 it('QQ 群聊保存已确认的 Bot 身份并仅在历史展示映射提及', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-im-bot-mention-'))
@@ -45,14 +51,14 @@ it('QQ 群聊保存已确认的 Bot 身份并仅在历史展示映射提及', as
   } finally { await rm(directory, { recursive: true, force: true }) }
 })
 
-it('重启后为同一收件恢复原会话和消息标识，隔离其他连接', async () => {
+it.each(['telegram','qq'] as const)('%s 重启后恢复原收件并隔离其他连接', async (platform) => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-im-inbox-'))
   const path = join(directory, 'test.db')
   let opened: Awaited<ReturnType<typeof openSqliteRuntime>> | undefined
   try {
     await initializeSqlite(path)
     opened = await openSqliteRuntime(path)
-    const connection = { platform: 'telegram', connectionId: 'a'.repeat(64) }
+    const connection = { platform, connectionId: 'a'.repeat(64) }
     const event = { ...connection, eventKey: 'event-1', sealedEvent: 'AQ==' }
     const scope = { ...connection, ownerId: opened.ownerId.replaceAll('-', '') }
     const store = createSqliteInboundStore(opened.runtime.db)
@@ -96,7 +102,7 @@ it('重启后为同一收件恢复原会话和消息标识，隔离其他连接'
     await sql`INSERT INTO agent_run_checkpoints (user_id,session_id,run_id,version,sequence,status,phase,nonce,payload) VALUES
       (${owner},${first.sessionId},${key.runId},1,0,'waiting','interaction',X'00',X'00')`.execute(db)
     await sql`INSERT INTO interaction_prompts(id,user_id,session_id,kind,title,body,schema_json,status,expires_at,created_at)
-      VALUES (1,${owner},${first.sessionId},'form','','','{}','active','2027-01-01 00:00:00','2026-11-21 00:00:00')`.execute(db)
+      VALUES (1,${owner},${first.sessionId},'form','','','{}','active',datetime('now','+1 day'),datetime('now'))`.execute(db)
     await sql`INSERT INTO agent_interaction_bindings VALUES
       (${owner},${first.sessionId},${key.runId},'interaction','tool',1)`.execute(db)
     // 等待交互期间会话指针可能清空，IM 收件仍持有对原运行的绑定。
@@ -105,7 +111,7 @@ it('重启后为同一收件恢复原会话和消息标识，隔离其他连接'
     expect(await desktopImPrompt(db, opened.ownerId, secretLookup)).toEqual({ pending: false })
     await sql`UPDATE interaction_prompts SET schema_json=${JSON.stringify({
       source: 'agent', secret_fields: [{ name: 'key' }], context: { secret_target: { kind: 'mcp_credentials' } },
-    })}, expires_at=datetime('now','+1 hour') WHERE id=1`.execute(db)
+    })}, expires_at=strftime('%Y-%m-%dT%H:%M:%fZ','now','+1 hour') WHERE id=1`.execute(db)
     expect(await desktopImPrompt(db, opened.ownerId, secretLookup)).toMatchObject({ pending: true, field: 'key', promptId: 1 })
     const token = 'a'.repeat(32)
     const prompt = { ...key, promptId: 1 }
@@ -130,12 +136,38 @@ it('重启后为同一收件恢复原会话和消息标识，隔离其他连接'
     expect(await desktopImPrompt(db, opened.ownerId, { ...prompt, action: 'begin' })).toBe(false)
     const lookup = { ...connection, action: 'lookup', promptId: 1, messageId: 'platform-message' }
     expect(await desktopImPrompt(db, opened.ownerId, lookup)).toBeNull()
+    if (platform === 'qq') {
+      const click = { ...lookup, messageId: null, token: 'k'.repeat(32) }
+      const digest = createHash('sha256').update(click.token).digest('hex')
+      await sql`UPDATE interaction_prompts SET kind='confirm' WHERE id=1`.execute(db)
+      await sql`INSERT INTO interaction_actions(prompt_id,token_hash,action_type,option_id,context_json,status,expires_at,created_at)
+        SELECT id,${digest},'confirm','confirm','{}','pending',expires_at,created_at FROM interaction_prompts WHERE id=1`.execute(db)
+      expect(await desktopImPrompt(db, opened.ownerId, click)).toEqual({sessionId:first.sessionId,runId:key.runId})
+      expect(await desktopImPrompt(db, opened.ownerId, {...click,token:'x'.repeat(32)})).toBeNull()
+      expect(await desktopImPrompt(db, opened.ownerId, {...click,connectionId:'b'.repeat(64)})).toBeNull()
+      await sql`UPDATE interaction_actions SET status='consumed' WHERE prompt_id=1`.execute(db)
+      expect(await desktopImPrompt(db, opened.ownerId, click)).toBeNull()
+      await sql`DELETE FROM interaction_actions WHERE prompt_id=1`.execute(db)
+      await sql`UPDATE interaction_prompts SET kind='form' WHERE id=1`.execute(db)
+    }
     expect(await desktopImPrompt(db, opened.ownerId, { ...prompt, action: 'settle', messageId: lookup.messageId })).toBe(true)
     expect(await desktopImPrompt(db, opened.ownerId, { ...lookup, messageId: 'other' })).toBeNull()
     expect(await desktopImPrompt(db, opened.ownerId, lookup)).toEqual({ sessionId: first.sessionId, runId: key.runId })
     const textKey = 'f'.repeat(64)
     const textLookup = { ...connection, action: 'lookup-text', eventKey: textKey }
     expect(await desktopImPrompt(db, opened.ownerId, textLookup)).toBeNull()
+    const batch = {source:'agent',context:{tool_name:'ask_user'},serial_questions:true,
+      questions:[{id:'q1',title:'格式',options:[{id:'a',label:'文本'}]},{id:'q2',title:'说明'}]}
+    await sql`UPDATE interaction_prompts SET kind='question',schema_json=${JSON.stringify(batch)} WHERE id=1`.execute(db)
+    expect(await desktopImPrompt(db,opened.ownerId,textLookup)).toMatchObject({questionIndex:0})
+    const step = (text:string,questionIndex:number,id:string) =>
+      consumeSqliteInteraction(db,admitted.identity,1,{text,questionIndex},id)
+    expect(await step('1',0,textKey)).toMatchObject({resolution:null,awaitingText:true})
+    expect(await desktopImPrompt(db,opened.ownerId,textLookup)).toMatchObject({replayed:1})
+    expect(await step('合成说明',1,'answer')).toMatchObject({resolution:null,nextQuestion:expect.stringContaining('确认提交')})
+    expect(await step('确认提交',2,'final')).toMatchObject({resolution:{status:'answered',value:{answers:[
+      {question_id:'q1',option_ids:['a']},{question_id:'q2',text:'合成说明'}]}}})
+    await sql`UPDATE interaction_prompts SET status='active',resolved_at=NULL WHERE id=1`.execute(db)
     const choiceSchema = { source: 'agent', context: { tool_name: 'ask_user' }, allow_text_input: true,
       options: [{ id: 'one' }, { id: '__custom_reply__' }], custom_input_active: true }
     await sql`UPDATE interaction_prompts SET kind='choice',
@@ -147,6 +179,13 @@ it('重启后为同一收件恢复原会话和消息标识，隔离其他连接'
     await sql`UPDATE interaction_prompts SET kind='choice', schema_json=${JSON.stringify(choiceSchema)} WHERE id=1`.execute(db)
     expect(await desktopImPrompt(db, opened.ownerId, textLookup)).toEqual({ sessionId: first.sessionId, runId: key.runId, promptId: 1, replayed: 0 })
     expect(await desktopImPrompt(db, opened.ownerId, { ...textLookup, connectionId: 'c'.repeat(64) })).toBeNull()
+    // 同一路由有两个有效问题，不能只按最新编号决定答案归属。
+    await sql`INSERT INTO interaction_prompts(id,user_id,session_id,kind,title,body,schema_json,status,expires_at,created_at)
+      SELECT 2,user_id,session_id,kind,title,body,schema_json,status,expires_at,created_at FROM interaction_prompts WHERE id=1`.execute(db)
+    await sql`INSERT INTO desktop_im_prompts(owner_id,platform,connection_id,event_key,prompt_id,state,message_id)
+      SELECT owner_id,platform,connection_id,event_key,2,state,'synthetic-second' FROM desktop_im_prompts WHERE prompt_id=1`.execute(db)
+    expect(await desktopImPrompt(db,opened.ownerId,textLookup)).toEqual({ambiguous:true})
+    await sql`DELETE FROM interaction_prompts WHERE id=2`.execute(db)
     await sql`UPDATE interaction_prompts SET status='resolved',
       schema_json=${JSON.stringify({ ...choiceSchema, desktop_text_event_id: textKey })} WHERE id=1`.execute(db)
     expect(await desktopImPrompt(db, opened.ownerId, secretLookup)).toEqual({ pending: false })
@@ -223,11 +262,13 @@ it('重启后为同一收件恢复原会话和消息标识，隔离其他连接'
     await activator.activate({ ownerId: opened.ownerId, sessionId: String(child.id), runId: 'child-run' }, {
       id: 'child-interaction', kind: 'credential', toolCall: { id: 'tool', name: 'manage_mcp_servers', input: {} },
     }, new AbortController().signal)
+    const {rows:[childPrompt]} = await sql<{prompt_id:number}>`SELECT prompt_id FROM agent_interaction_bindings
+      WHERE interaction_id='child-interaction' AND run_id='child-run'`.execute(activeDb)
     expect(await desktopImPrompt(activeDb, opened.ownerId, secretLookup)).toMatchObject({
-      pending: true, sessionId: first.sessionId, runId: key.runId, promptId: 2, field: 'key',
+      pending: true, sessionId: first.sessionId, runId: key.runId, promptId: childPrompt!.prompt_id, field: 'key',
     })
     await sql`UPDATE desktop_im_inbox SET state='completed' WHERE event_key=${key.eventKey}`.execute(activeDb)
-    await sql`UPDATE interaction_prompts SET status='resolved',created_at=datetime('now','-1 hour'),resolved_at=datetime('now','+1 second') WHERE id=2`.execute(activeDb)
+    await sql`UPDATE interaction_prompts SET status='resolved',created_at=datetime('now','-1 hour'),resolved_at=datetime('now','+1 second') WHERE id=${childPrompt!.prompt_id}`.execute(activeDb)
     expect(await prepareDesktopImEvent(activeDb, opened.ownerId, connection)).toBeNull()
     const blocked = await sql`SELECT state,hex(sealed_event) AS payload FROM desktop_im_inbox WHERE event_key='next'`.execute(activeDb)
     expect(blocked.rows).toEqual([{ state: 'rejected', payload: '00' }])
@@ -283,21 +324,21 @@ it('桌面收件与附件暂存原子提交，重复收件不创建附件', asyn
         VALUES (${prepared.sessionId},0,'user','测试历史附件',CURRENT_TIMESTAMP) RETURNING id`.execute(runtime.db)
       await sql`UPDATE chat_attachments SET message_id=${previous!.id} WHERE attach_id=${attachment.attachId}`.execute(runtime.db)
       const delivery = (action: Parameters<typeof desktopImAttachmentDelivery>[3]) =>
-        desktopImAttachmentDelivery(runtime.db, identity, attachment.attachId, action)
-      expect(await desktopImAttachmentDelivery(runtime.db, identity, 'b'.repeat(32), 'begin')).toBeNull()
-      expect(await desktopImAttachmentDelivery(runtime.db, { ...identity, runId: 'other' }, attachment.attachId, 'begin')).toBeNull()
+        desktopImAttachmentDelivery(runtime.db, identity, attachment.attachId, action, { roundId: 'round', toolCallId: 'send' })
+      expect(await desktopImAttachmentDelivery(runtime.db, identity, 'b'.repeat(32), 'begin', { roundId: 'round', toolCallId: 'send' })).toBeNull()
+      expect(await desktopImAttachmentDelivery(runtime.db, { ...identity, runId: 'other' }, attachment.attachId, 'begin', { roundId: 'round', toolCallId: 'send' })).toBeNull()
       expect(await delivery('begin')).toMatchObject({ state: 'new', ...connection, eventKey: event.eventKey })
       expect(await delivery('begin')).toEqual({ state: 'unknown' })
       const reopened = await openSqliteRuntime(path)
       try {
-        expect(await desktopImAttachmentDelivery(reopened.runtime.db, identity, attachment.attachId, 'begin')).toEqual({ state: 'unknown' })
+        expect(await desktopImAttachmentDelivery(reopened.runtime.db, identity, attachment.attachId, 'begin', { roundId: 'round', toolCallId: 'send' })).toEqual({ state: 'unknown' })
       } finally { await reopened.runtime.close() }
       expect(await delivery('accepted')).toEqual({ state: 'accepted' })
       expect(await delivery('unknown')).toEqual({ state: 'accepted' })
       expect(await delivery('begin')).toEqual({ state: 'accepted' })
       const filePath = '/personal/示例.txt'
-      expect(await desktopImAttachmentDelivery(runtime.db, identity, filePath, 'begin')).toMatchObject({ state: 'new', filePath, ...connection })
-      expect(await desktopImAttachmentDelivery(runtime.db, identity, filePath, 'begin')).toEqual({ state: 'unknown' })
+      expect(await desktopImAttachmentDelivery(runtime.db, identity, filePath, 'begin', { roundId: 'round', toolCallId: 'send' })).toMatchObject({ state: 'new', filePath, ...connection })
+      expect(await desktopImAttachmentDelivery(runtime.db, identity, filePath, 'begin', { roundId: 'round', toolCallId: 'send' })).toEqual({ state: 'unknown' })
 
     } finally { await runtime.close() }
   } finally { await rm(directory, { recursive: true, force: true }) }
@@ -327,7 +368,7 @@ it('QQ群文字请求可以发送同群历史附件，拒绝其他群的附件',
         session_id: prepared.sessionId, message: '重新发送刚才的图片', client_message_id: prepared.clientId,
       })
       const delivery = (source: string, action: Parameters<typeof desktopImAttachmentDelivery>[3]) =>
-        desktopImAttachmentDelivery(runtime.db, identity, source, action)
+        desktopImAttachmentDelivery(runtime.db, identity, source, action, { roundId: 'round', toolCallId: 'send' })
       expect(await delivery(attachId, 'begin')).toMatchObject({ state: 'new', ...connection, eventKey: event.eventKey })
       expect(await delivery(attachId, 'accepted')).toEqual({ state: 'accepted' })
       expect(await delivery(otherAttachId, 'begin')).toBeNull()
@@ -597,7 +638,7 @@ it('/new 拒绝重置运行中的 IM 会话，空闲时清除旧对话并保留�
         summary='旧摘要',active_run_id='active',execution_state='running' WHERE id=${sessionId}`.execute(runtime.db)
       await sql`INSERT INTO agent_messages (session_id,message_seq,role,content,created_at)
         VALUES (${sessionId},1,'user','旧消息',CURRENT_TIMESTAMP)`.execute(runtime.db)
-      const reset = () => runtime.db.transaction().execute(tx => resetAgentSessionContext(tx, 'sqlite', ownerId, sessionId))
+      const reset = () => runtime.db.transaction().execute(tx => resetAgentSessionContext(resetRunState, tx, 'sqlite', ownerId, sessionId))
       expect(await reset()).toBeNull()
       await sql`UPDATE agent_sessions SET active_run_id=NULL,execution_state='idle' WHERE id=${sessionId}`.execute(runtime.db)
       expect(await reset()).toEqual([])
@@ -626,7 +667,7 @@ it('群聊目标只允许 Bot 所有者创建和管理，控制命令沿用同�
       await expect(manageDesktopSessionGoal(runtime.db, ownerId, sessionId, 'status', { ...scope, groupSenderId: '小南' })).rejects.toThrow('当前会话不存在')
       const run = await createSqliteAgentAdmission(runtime.db).prepare(ownerId, { session_id: sessionId, message: '/goal 整理测试材料',
         client_message_id: event.clientId, groupSender: { id: '小北', name: '小北' } })
-      expect(run.goalMode).toBe(true)
+      expect(run).toMatchObject({ goalMode: true })
       expect((await manageDesktopSessionGoal(runtime.db, ownerId, sessionId, 'status', scope)).text).toContain('整理测试材料')
       expect((await manageDesktopSessionGoal(runtime.db, ownerId, sessionId, 'pause', scope)).text).toContain('已暂停')
       expect((await manageDesktopSessionGoal(runtime.db, ownerId, sessionId, 'resume', scope)).text).toContain('已恢复')
@@ -661,6 +702,156 @@ it('删除工作区登记只解除匹配的会话绑定并使快照失效', asyn
       expect(rows[0]!.snapshot_hash).toBeNull()
       expect(JSON.parse(rows[1]!.session_context).workspace_binding.directory_id).toBe(ids[1])
       expect(rows[1]!.snapshot_hash).toBe('旧快照')
+    } finally { await runtime.close() }
+  } finally { await rm(directory, { recursive: true, force: true }) }
+})
+
+it('系统续跑重启后仍可从首屏恢复提问，不暴露系统消息或向旧页重复投递', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'gugu-system-question-'))
+  const path = join(directory, 'test.db')
+  await initializeSqlite(path)
+  let opened = await openSqliteRuntime(path)
+  try {
+    const { ownerId, runtime: { db } } = opened
+    const owner = ownerId.replaceAll('-', '')
+    const session = await db.transaction().execute(tx => createDesktopAgentSession(tx, ownerId, '合成续跑'))
+    const { identity: { runId } } = await createSqliteAgentAdmission(db).prepare(ownerId, {
+      session_id: session.id, message: '内部唤醒', client_message_id: 'synthetic-system-wakeup',
+    })
+    await sql`UPDATE agent_messages SET role='system' WHERE session_id=${session.id}`.execute(db)
+    await sql`INSERT INTO agent_run_checkpoints (user_id,session_id,run_id,version,sequence,status,phase,nonce,payload)
+      VALUES (${owner},${session.id},${runId},1,0,'waiting','tools',X'00',X'00')`.execute(db)
+    await sql`INSERT INTO interaction_prompts(id,user_id,session_id,kind,title,body,schema_json,status,expires_at,created_at)
+      VALUES (1,${owner},${session.id},'question','','','{}','active',datetime('now','+1 day'),datetime('now'))`.execute(db)
+    await sql`INSERT INTO agent_interaction_bindings VALUES
+      (${owner},${session.id},${runId},'interaction','tool',1)`.execute(db)
+    await opened.runtime.close()
+    opened = await openSqliteRuntime(path)
+    const read = (before?: number) => readDesktopAgentHistoryPage(opened.runtime.db, ownerId, session.id, before,
+      async () => 'a'.repeat(32))
+    expect(await read()).toMatchObject({ messages: [], interactions: [{ id: 1, kind: 'question', resolved: false, run_id: runId }] })
+    expect((await read(42)).interactions).toBeUndefined()
+    expect((await readDesktopAgentHistoryPage(opened.runtime.db, ownerId, session.id)).interactions).toBeUndefined()
+    await sql`UPDATE interaction_prompts SET status='resolved' WHERE id=1`.execute(opened.runtime.db)
+    expect((await read()).interactions).toBeUndefined()
+  } finally {
+    await opened.runtime.close()
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
+it.each(['c2c', 'group'])('%s 重启后只允许原发起人的新消息取消确认，旧卡不能再执行', async chatType => {
+  const directory = await mkdtemp(join(tmpdir(), 'gugu-im-confirm-'))
+  const path = join(directory, 'test.db')
+  await initializeSqlite(path)
+  let opened = await openSqliteRuntime(path)
+  try {
+    const { ownerId } = opened
+    const owner = ownerId.replaceAll('-', '')
+    const scope = { platform: 'qq', connectionId: 'a'.repeat(64), chatType, platformUserId: 'sender',
+      ...(chatType === 'group' && { ownerPlatformUserId: 'owner' }) }
+    const event = { ...scope, eventKey: 'first', sealedEvent: 'AQ==' }
+    const db = opened.runtime.db
+    await admitDesktopImEvent(db, ownerId, event)
+    const first = await prepareDesktopImEvent(db, ownerId, scope)
+    if (!first) throw new Error('收件未准备')
+    const { sessionId } = first
+    const { identity: { runId } } = await createSqliteAgentAdmission(db).prepare(ownerId, {
+      session_id: sessionId, message: '测试', client_message_id: first.clientId,
+      ...(chatType === 'group' && { groupSender: { id: 'sender', name: '小北' } }),
+    })
+    await prepareDesktopImEvent(db, ownerId, scope)
+    await sql`INSERT INTO agent_run_checkpoints (user_id,session_id,run_id,version,sequence,status,phase,nonce,payload)
+      VALUES (${owner},${sessionId},${runId},1,0,'waiting','interaction',X'00',X'00')`.execute(db)
+    await sql`INSERT INTO interaction_prompts(id,user_id,session_id,kind,title,body,schema_json,status,expires_at,created_at)
+      VALUES (1,${owner},${sessionId},'confirm','','','{}','active',datetime('now','+1 day'),datetime('now'))`.execute(db)
+    await sql`INSERT INTO agent_interaction_bindings VALUES (${owner},${sessionId},${runId},'interaction','tool',1)`.execute(db)
+    const secret = 'synthetic-test-key'
+    const click = { ...scope, action: 'lookup', promptId: 1, token: deriveInteractionActionToken(ownerId, 1, 1, secret), messageId: null }
+    const digest = createHash('sha256').update(click.token).digest('hex')
+    await sql`INSERT INTO interaction_actions(prompt_id,token_hash,action_type,option_id,context_json,status,expires_at,created_at)
+      SELECT id,${digest},'confirm','confirm','{}','pending',expires_at,created_at FROM interaction_prompts WHERE id=1`.execute(db)
+    const card = { ...event, promptId: 1, runId }
+    await desktopImPrompt(db, ownerId, { ...card, action: 'begin' })
+    await desktopImPrompt(db, ownerId, { ...card, action: 'settle', messageId: null })
+    await opened.runtime.close()
+    opened = await openSqliteRuntime(path)
+    const live = opened.runtime.db
+    await sql`UPDATE agent_sessions SET active_run_id=NULL WHERE id=${sessionId}`.execute(live)
+    if (chatType === 'c2c') {
+      expect(await desktopImPrompt(live, ownerId, click)).toEqual({ sessionId, runId })
+      expect(await desktopImPrompt(live, ownerId, { ...scope, action: 'numbered', promptId: 1, option: 'confirm' }, secret))
+        .toEqual({ sessionId, runId, token: click.token })
+      expect(await desktopImPrompt(live, ownerId, { ...click, token: 'x'.repeat(32) })).toBeNull()
+    } else {
+      const numbered = { ...scope, action: 'numbered', promptId: 1, option: 'confirm', initiator: 'sender' }
+      const lookup = (input = numbered) => desktopImPrompt(live, ownerId, input, secret)
+      expect(await lookup()).toBeNull()
+      await sql`UPDATE desktop_im_prompts SET state='accepted',message_id='text:receipt' WHERE prompt_id=1`.execute(live)
+      // 普通发起者和非发起主人均不能代替发起主人审批。
+      expect(await lookup()).toBeNull()
+      expect(await lookup({ ...numbered, initiator: 'owner' })).toBeNull()
+      await sql`UPDATE agent_sessions SET platform_user_id='sender' WHERE id=${sessionId}`.execute(live)
+      const numeric = { ...scope, action:'confirmation-options', initiator:'sender', eventKey:'c'.repeat(64) }
+      expect(await desktopImPrompt(live,ownerId,numeric)).toBeNull()
+      await sql`UPDATE interaction_prompts SET schema_json='{"options":[{"id":"confirm"},{"id":"cancel"}]}' WHERE id=1`.execute(live)
+      expect(await desktopImPrompt(live,ownerId,numeric)).toEqual({promptId:1,sessionId,runId,available:['confirm'],options:['confirm','cancel']})
+      expect(await desktopImPrompt(live,ownerId,{...numeric,initiator:'other'})).toBeNull()
+      const previous = 'd'.repeat(64)
+      await sql`INSERT INTO interaction_actions(prompt_id,token_hash,action_type,option_id,context_json,status,consumed_event_id,expires_at,created_at)
+        SELECT id,${'e'.repeat(64)},'confirm','cancel','{}','consumed',${previous},expires_at,created_at FROM interaction_prompts WHERE id=1`.execute(live)
+      expect(await desktopImPrompt(live,ownerId,{...numeric,eventKey:previous})).toEqual({replayed:true})
+      expect(await desktopImPrompt(live,ownerId,numeric)).toEqual({promptId:1,sessionId,runId,available:['confirm'],options:['confirm','cancel']})
+      expect(await lookup()).toEqual({ sessionId, runId, token: click.token })
+      expect(await lookup({ ...numbered, connectionId: 'b'.repeat(64) })).toBeNull()
+      expect(await lookup({ ...numbered, promptId: 2 })).toBeNull()
+      expect(await desktopImPrompt(live, ownerId, { ...click, initiator: 'sender' })).toBeNull()
+      await sql`UPDATE agent_sessions SET platform_user_id='owner' WHERE id=${sessionId}`.execute(live)
+    }
+    const stops: unknown[] = []
+    const notify = async (id: number, run: string) => { stops.push([id, run]) }
+    expect(await admitDesktopImEvent(live, ownerId, event, notify)).toBe(false)
+    await admitDesktopImEvent(live, ownerId, { ...event, eventKey: 'old', platformSentMs: 1 }, notify)
+    if (chatType === 'group') await admitDesktopImEvent(live, ownerId, { ...event, eventKey: 'other', platformUserId: 'other' }, notify)
+    expect(stops).toEqual([])
+    const next = { ...event, eventKey: 'next' }
+    expect(await admitDesktopImEvent(live, ownerId, next, notify)).toBe(true)
+    expect(await admitDesktopImEvent(live, ownerId, next, notify)).toBe(false)
+    expect(stops).toEqual([[sessionId, runId]])
+    expect((await sql`SELECT cancel_requested FROM agent_run_controls WHERE run_id=${runId}`.execute(live)).rows)
+      .toEqual([{ cancel_requested: 1 }])
+    expect(await desktopImPrompt(live, ownerId, click)).toBeNull()
+    expect((await sql`SELECT status FROM interaction_prompts WHERE id=1`.execute(live)).rows).toEqual([{ status: 'cancelled' }])
+    expect((await sql`SELECT state FROM desktop_im_inbox WHERE event_key='next'`.execute(live)).rows).toEqual([{ state: 'pending' }])
+  } finally {
+    await opened.runtime.close()
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
+it('桌面历史先排除内部消息再分页，跨页不重不漏且不越过账号范围', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'gugu-history-page-'))
+  const path = join(directory, 'test.db')
+  try {
+    await initializeSqlite(path)
+    const { ownerId, runtime } = await openSqliteRuntime(path)
+    try {
+      const { db } = runtime
+      const session = await db.transaction().execute(tx => createDesktopAgentSession(tx, ownerId, '合成分页'))
+      const read = (before?: number) => readDesktopAgentHistoryPage(db, ownerId, session.id, before)
+      expect((await read()).messages).toEqual([])
+      await sql`WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<45)
+        INSERT INTO agent_messages(session_id,message_seq,role,content,created_at)
+        SELECT ${session.id},i,CASE WHEN i%2=0 THEN 'system' ELSE 'user' END,cast(i AS TEXT),datetime('now')
+        FROM n ORDER BY i DESC`.execute(db)
+      const first = await read()
+      expect(first.pagination).toMatchObject({ oldestId: 7, hasMore: true })
+      expect(first.messages.map(m => m.text)).toEqual(Array.from({ length: 20 }, (_, i) => String(7 + 2 * i)))
+      const second = await read(first.pagination.oldestId!)
+      expect(second.messages.map(m => m.text)).toEqual(['1', '3', '5'])
+      expect(second.pagination.hasMore).toBe(false)
+      await expect(readDesktopAgentHistoryPage(db, '11111111-1111-4111-8111-111111111111', session.id))
+        .rejects.toMatchObject({ code: 'not_found' })
     } finally { await runtime.close() }
   } finally { await rm(directory, { recursive: true, force: true }) }
 })

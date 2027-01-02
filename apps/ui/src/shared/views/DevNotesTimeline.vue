@@ -103,6 +103,6 @@ async function seedSample() {
 </script>
 
 <style scoped>
-.dev-notes-timeline { display: flex; flex-direction: column; gap: 8px; height: 100%; min-height: 0; }
+.dev-notes-timeline { display: flex; flex-direction: column; gap: var(--space-sm); height: 100%; min-height: 0; }
 .mind-body { position: relative; z-index: 1; flex: 1; min-height: 0; }
 </style>

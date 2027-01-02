@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
-import { enrichToolError, invalidInputResult } from '../../../src/agent/tools/input-errors.js'
-import { createProjectTool } from '../../../src/agent/tools/projects/index.js'
-import type { PreparedToolDefinition, ToolResult } from '../../../src/agent/models.js'
+import { enrichToolError, invalidInputResult } from '@gugu/agent/tools/input-errors'
+import { createProjectTool } from '../../../src/projects/agent-index.js'
+import type { PreparedToolDefinition, ToolResult } from '@gugu/agent/models'
 function payload(result: ToolResult): Record<string, any> { if (result.kind !== 'completed') throw new Error('未完成'); return result.value as Record<string, any> }
 const tool: PreparedToolDefinition = { name: 'sample', schema: { type: 'function', function: { name: 'sample', parameters: { type: 'object', properties: { id: { type: 'integer' }, text: { type: 'string', minLength: 2, maxLength: 3 }, mode: { type: 'string', enum: ['one', 'two'] }, enabled: { type: 'boolean' } }, required: ['id'], additionalProperties: false } } } }
 describe('输入错误的安全投影', () => {
@@ -30,7 +30,7 @@ describe('输入错误的安全投影', () => {
   it('类型和枚举提示仅取可信schema，boolean对string有固定纠错动作', () => {
     const result = payload(invalidInputResult(tool, { id: 'secret-id', mode: 'secret-enum', text: false }))
     expect(result.issues.map((item: any) => [item.path, item.rule])).toEqual([['id', 'type'], ['mode', 'enum'], ['text', 'type']])
-    expect(result.schema_hints).toContain('mode 必须是允许的枚举值：one、two。不要传视觉描述或 CSS 值。')
+    expect(result.schema_hints).toContain('mode 必须是允许的枚举值：one、two。')
     expect(result.next_action).toContain('不要再次传入裸 true/false')
     expect(JSON.stringify(result)).not.toMatch(/secret-id|secret-enum/)
   })
@@ -41,9 +41,18 @@ describe('输入错误的安全投影', () => {
     expect(parsed.success).toBe(false)
     const result = payload(invalidInputResult(project.definition, input, parsed.success ? undefined : parsed))
     expect(result.issues).toContainEqual({ path: 'stages.0.todos.0', rule: 'minLength', message: '字段长度不能小于 1' })
-    expect(result.issues).toContainEqual({ path: 'start_date', rule: 'pattern', message: '字段格式不符合要求' })
+    expect(result.issues).toContainEqual({ path: 'start_date', rule: 'pattern', message: '字段格式不符合要求', expected: '^\\d{4}-\\d{2}-\\d{2}$' })
     expect(result.next_action).toContain('重建报错数组')
     expect(JSON.stringify(result)).not.toContain('wrong-secret-date')
+  })
+  it('pattern 错误给出期望格式，不回显非法输入值', () => {
+    const definition = { name: 'formatted', schema: { function: { parameters: {
+      type: 'object', properties: { code: { type: 'string', pattern: '^[a-z]{2}-[0-9]+$' } }, required: ['code'],
+    } } } } as unknown as PreparedToolDefinition
+    const result = payload(invalidInputResult(definition, { code: 'BAD-SECRET' }))
+    expect(result.issues).toEqual([{ path: 'code', rule: 'pattern', message: '字段格式不符合要求', expected: '^[a-z]{2}-[0-9]+$' }])
+    expect(result.schema_hints).toContain('code 必须匹配格式：^[a-z]{2}-[0-9]+$。')
+    expect(JSON.stringify(result)).not.toContain('BAD-SECRET')
   })
   it('支持可信数组、数值边界与uniqueItems，不转发自定义异常', () => {
     const definition = { name: 'bounded', schema: { function: { parameters: { type: 'object', properties: { count: { type: 'integer', minimum: 1, maximum: 3 }, items: { type: 'array', minItems: 1, maxItems: 2, uniqueItems: true, items: { type: 'string' } } } } } } } as PreparedToolDefinition
@@ -71,8 +80,8 @@ describe('业务错误增强保留返回类型', () => {
 })
 
 it('同一运行中重复行编辑错误提示切换策略，查询工具不打断，成功后重置', async () => {
-  const { repeatedInputHint } = await import('../../../src/agent/tools/input-errors.js')
-  const { createNoteWriteTools } = await import('../../../src/agent/tools/note/index.js')
+  const { repeatedInputHint } = await import('@gugu/agent/tools/input-errors')
+  const { createNoteWriteTools } = await import('../../../src/mind/agent-note-tools.js')
   const note = createNoteWriteTools({ async apply() { throw new Error() }, async reconcile() { throw new Error() } })
     .find(item => item.definition.name === 'note_update')!
   const invalid = payload(invalidInputResult(note.definition, { node_id: 1, line_edits: { content: '私密原文' } }))

@@ -27,7 +27,7 @@ const integer = z.preprocess(value => {
 
 export const createSchema = z.object({
   provider: z.string().min(1).max(64),
-  capability: z.enum(['llm','deep_research','similar_image_search','speech_to_text','embedding','image_generation']),
+  capability: z.enum(['llm','deep_research','image_search','speech_to_text','embedding','image_generation']),
   value: z.string().max(20000).default(''),
   api_format: z.string().max(32).default(''),
   base_url: z.string().max(500).default(''),
@@ -36,7 +36,6 @@ export const createSchema = z.object({
   max_tokens: integer.nullish(),
   context_tokens: integer.nullish(),
   thinking: z.enum(['disabled','adaptive']).nullish(),
-  reasoning_effort: z.enum(['','none','minimal','low','medium','high','xhigh','max']).nullish(),
   reasoning_persistence: z.enum(['off','continuation']).default('off'),
   web_search_enabled: bool.nullish(),
   image: bool.default(false),
@@ -59,7 +58,6 @@ export const patchSchema = z.object({
   max_tokens: nullableInteger,
   context_tokens: nullableInteger,
   thinking: z.enum(['disabled','adaptive']).nullable().optional(),
-  reasoning_effort: z.enum(['','none','minimal','low','medium','high','xhigh','max']).nullable().optional(),
   reasoning_persistence: z.enum(['off','continuation']).nullable().optional(),
   web_search_enabled: nullableBool,
   image: nullableBool,
@@ -71,7 +69,7 @@ export const patchSchema = z.object({
 
 export const testSchema = z.object({
   provider: z.string().min(1).max(64),
-  capability: z.enum(['deep_research', 'similar_image_search', 'embedding', 'llm', 'speech_to_text', 'image_generation']),
+  capability: z.enum(['deep_research', 'image_search', 'embedding', 'llm', 'speech_to_text', 'image_generation']),
   value: z.string().max(20_000).default(''),
   api_format: z.string().max(32).default(''),
   base_url: z.string().max(500).default(''),

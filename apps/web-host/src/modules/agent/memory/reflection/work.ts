@@ -1,4 +1,4 @@
-import type { CompactionReflectionEdits } from '@gugu/core/agent/memory/owner-reflection-edits'
+import type { CompactionReflectionEdits } from '@gugu/agent/memory/owner-reflection-edits'
 import type { createRedisAgentReflectionInbox } from './queue.js'
 import type { createLocalOwnerReflectionWriter } from './write.js'
 

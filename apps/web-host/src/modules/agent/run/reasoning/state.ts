@@ -1,4 +1,4 @@
-import { stableJson } from '@gugu/core/agent'
+import { stableJson } from '@gugu/agent/context/history/canonical-history'
 import type { PoolClient } from 'pg'
 import { decryptReasoningPayload, encryptReasoningPayload } from './crypto.js'
 

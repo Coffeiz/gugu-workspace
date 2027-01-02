@@ -51,7 +51,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type PropType } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { PhCalendarBlank, PhClock, PhEnvelopeSimple, PhFile, PhMapPin, PhNote, PhPhone, PhStack, PhTrash, PhUser } from '@phosphor-icons/vue'
-import { eventsApi } from '@/api/calendar'
+import { useEventReference } from '@/composables/mind/useMindRefActions'
 import type { MindCanvasItem } from '@/services/api'
 import { useMindRuntimeObject } from '@/composables/mind/useMindRuntimeObject'
 import { mindCanvasObjectId } from '@/interaction/runtime/canvas'
@@ -109,7 +109,8 @@ const stickerStyle = computed(() => {
 })
 
 // 首屏快照优先，缺快照时才回退活动详情请求；删除后继续用 refSnapshot 展示日期。
-const event = ref<Awaited<ReturnType<typeof eventsApi.get>> | null>(null)
+const calendar = useEventReference()
+const event = ref<Awaited<ReturnType<typeof calendar.read>>>(null)
 const missingEvent = ref(false)
 const isTombstone = computed(() => !!props.item.node.deletedAt || missingEvent.value)
 const eventRefData = computed(() => {
@@ -130,7 +131,8 @@ async function loadEvent() {
     return
   }
   try {
-    event.value = await eventsApi.get(refId)
+    event.value = await calendar.read(refId)
+    missingEvent.value = !event.value
   } catch (error) {
     event.value = null
     missingEvent.value = (error as { status?: number }).status === 404
@@ -195,8 +197,8 @@ function onCardClick() {
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 14px 16px;
+  gap: var(--space-sm);
+  padding: 14px var(--space-lg);
   cursor: pointer;
   user-select: none;
   touch-action: none;
@@ -211,20 +213,20 @@ function onCardClick() {
   border-color: var(--file-card-border-hover);
 }
 
-.es-head { display: flex; align-items: center; gap: 6px; color: var(--color-primary); }
-.es-kind { font-size: 10px; font-weight: 700; }
+.es-head { display: flex; align-items: center; gap: var(--space-sm); color: var(--color-primary); }
+.es-kind { font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); }
 h3 {
   margin: 0;
-  font-size: 13.5px;
+  font-size: var(--font-size-md);
   line-height: 1.35;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
   overflow-wrap: anywhere;
   color: var(--text-primary);
 }
-.es-deleted { font-size: 10.5px; color: var(--text-secondary); opacity: .7; }
+.es-deleted { font-size: var(--font-size-xs); color: var(--text-secondary); opacity: .7; }
 .es-desc {
   margin: -3px 0 0;
-  font-size: 11.5px;
+  font-size: var(--font-size-sm);
   line-height: 1.5;
   color: var(--text-secondary);
   overflow-wrap: anywhere;
@@ -241,9 +243,8 @@ h3 {
 .es-time {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  font-size: 10.5px;
-  color: var(--text-secondary);
-  opacity: .85;
+  gap: var(--space-xs);
+  font-size: var(--font-size-xs);
+  color: var(--content-tertiary);
 }
 </style>

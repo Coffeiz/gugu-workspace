@@ -4,19 +4,20 @@ import type { FastifyInstance,preHandlerHookHandler } from 'fastify'
 
 import { z } from 'zod'
 
-import { deepResearchProbe,similarImageProbe } from '@gugu/model-gateway/providers'
+import { deepResearchProbe,imageSearchProbe } from '@gugu/model-gateway/providers'
 
 import type { ProviderTransport } from '@gugu/model-gateway/providers'
 
 import { createNodeProviderTransport } from '@gugu/model-gateway/node'
 
-import { redactToolError } from '@gugu/core/agent'
+import { redactToolError } from '@gugu/agent/harness/index'
 
 import { readConfigOverride } from '../../adapters/config/config-override-file.js'
 
 const requestSchema = z.object({
-  target: z.enum(['tavily', 'deep_research', 'baidu_similar_images']),
+  target: z.enum(['tavily', 'deep_research', 'baidu_similar_images', 'deepseek_images']),
   tavily_api_key: z.string().max(4096).optional().default(''),
+  image_search_deepseek_api_key: z.string().max(4096).optional().default(''),
   baidu_qianfan_api_key: z.string().max(4096).optional().default(''),
   deep_research_provider: z.string().max(32).optional().default(''),
   deep_research_baidu_api_key: z.string().max(4096).optional().default(''),
@@ -32,7 +33,6 @@ export interface AdminSearchProbeOptions {
   readonly createTransport?: () => ProviderTransport & { close?(): Promise<void> }
 }
 
-const similarImageProbePng = 'iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAAlklEQVR4nO3QMQ0AMAzAsPLHWC4rDB/L4T/K7O772egArQE6QGuADtAaoAO0BugArQE6QGuADtAaoAO0BugArQE6QGuADtAaoAO0BugArQE6QGuADtAaoAO0BugArQE6QGuADtAaoAO0BugArQE6QGuADtAaoAO0BugArQE6QGuADtAaoAO0BugArQE6QGuADtAaoAO0BugArQE6QGuADtAaoAO0BugArQE6QGuADtAaoAO0A6OSM1jeqEVYAAAAAElFTkSuQmCC'
 
 export function createAdminSearchProbe(environment: NodeJS.ProcessEnv, options: AdminSearchProbeOptions = {}) {
   return async (input: { target: AdminSearchTestInput['target']; provider: string; api_key: string }): Promise<AdminSearchTestProbeResult> => {
@@ -42,8 +42,8 @@ export function createAdminSearchProbe(environment: NodeJS.ProcessEnv, options: 
       digest: (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex'),
     }
     try {
-      if (input.target === 'baidu_similar_images') {
-        const result = await similarImageProbe(input.api_key, Buffer.from(similarImageProbePng, 'base64'), 1, dependencies, AbortSignal.timeout(30_000))
+      if (input.target === 'baidu_similar_images' || input.target === 'deepseek_images') {
+        const result = await imageSearchProbe(input.target === 'deepseek_images' ? 'deepseek' : 'qianfan', input.api_key, dependencies, AbortSignal.timeout(30_000))
         return { ok: !result.error_code }
       }
       const result = await deepResearchProbe(input.provider, input.api_key,
@@ -78,11 +78,12 @@ export function registerAdminSearchTestRoute(app: FastifyInstance, options: Admi
   })
 }
 
-export type AdminSearchTestTarget = 'tavily' | 'deep_research' | 'baidu_similar_images'
+export type AdminSearchTestTarget = 'tavily' | 'deep_research' | 'baidu_similar_images' | 'deepseek_images'
 
 export interface AdminSearchTestInput {
   readonly target: AdminSearchTestTarget
   readonly tavily_api_key?: string
+  readonly image_search_deepseek_api_key?: string
   readonly baidu_qianfan_api_key?: string
   readonly deep_research_provider?: string
   readonly deep_research_baidu_api_key?: string
@@ -91,6 +92,7 @@ export interface AdminSearchTestInput {
 
 export interface AdminSearchTestSettings {
   readonly tavily_api_key?: string
+  readonly image_search_deepseek_api_key?: string
   readonly baidu_qianfan_api_key?: string
   readonly deep_research_provider?: string
   readonly deep_research_baidu_api_key?: string
@@ -118,24 +120,26 @@ export function createAdminSearchTest(dependencies: {
     const settings = dependencies.readSettings()
     const provider = input.target === 'deep_research'
       ? input.deep_research_provider || settings.deep_research_provider || ''
-      : input.target === 'tavily' ? 'tavily' : 'baidu'
+      : input.target === 'tavily' ? 'tavily' : input.target === 'deepseek_images' ? 'deepseek' : 'baidu'
     const api_key = input.target === 'deep_research'
       ? provider === 'tavily' ? input.tavily_api_key || settings.tavily_api_key || ''
         : provider === 'baidu' ? input.deep_research_baidu_api_key || settings.deep_research_baidu_api_key || ''
           : provider === 'you' ? input.deep_research_you_api_key || settings.deep_research_you_api_key || '' : ''
       : input.target === 'tavily' ? input.tavily_api_key || settings.tavily_api_key || ''
+        : input.target === 'deepseek_images' ? input.image_search_deepseek_api_key || settings.image_search_deepseek_api_key || ''
         : input.baidu_qianfan_api_key || settings.baidu_qianfan_api_key || ''
 
+    const brand = input.target === 'deepseek_images' ? 'DeepSeek' : '百度千帆'
     if (!api_key) {
       if (input.target === 'deep_research') return { ok: false, message: `未配置 ${provider} 深度研究 API Key` }
-      return { ok: false, message: input.target === 'tavily' ? '未配 Tavily API Key' : '未配置百度千帆 API Key' }
+      return { ok: false, message: input.target === 'tavily' ? '未配 Tavily API Key' : `未配置 ${brand} API Key` }
     }
     try {
       const result = await dependencies.probe({ target: input.target, provider, api_key })
       if (!result.ok) {
         if (input.target === 'deep_research') return { ok: false, message: `${provider} Key 无效或请求失败：${result.error || '请求失败'}` }
         if (input.target === 'tavily') return { ok: false, message: `Key 无效或请求失败：${result.error || '请求失败'}` }
-        return { ok: false, message: '百度相似图搜索测试失败，请查看受限诊断日志' }
+        return { ok: false, message: '图片搜索测试失败，请查看受限诊断日志' }
       }
       if (input.target === 'deep_research' && !result.has_results)
         return { ok: false, message: `${provider} 已连通但没有返回研究结果` }
@@ -143,11 +147,11 @@ export function createAdminSearchTest(dependencies: {
       const detail = error instanceof Error ? error.message.slice(0, 90) : '请求失败'
       if (input.target === 'deep_research') return { ok: false, message: `${provider} Key 无效或请求失败：${detail}` }
       if (input.target === 'tavily') return { ok: false, message: `Key 无效或请求失败：${detail}` }
-      return { ok: false, message: '百度相似图搜索测试失败，请查看受限诊断日志' }
+      return { ok: false, message: '图片搜索测试失败，请查看受限诊断日志' }
     }
     if (input.target === 'deep_research') return { ok: true, message: `OK — ${provider} 深度研究连接正常（本次测试可能消耗 1 次调用）` }
     if (input.target === 'tavily') return { ok: true, message: 'OK — Tavily Key 有效（本次测试消耗 1 次调用）' }
-    return { ok: true, message: '百度千帆相似图搜索连接正常（本次测试可能消耗 1 次调用）' }
+    return { ok: true, message: `${brand}图片搜索连接正常（本次测试可能消耗 1 次调用）` }
   }
 }
 
@@ -158,6 +162,7 @@ export function adminSearchTestSettings(document: unknown, environment: Readonly
     string(search && Object.hasOwn(search, key) ? search[key] : environment[envName])
   return {
     tavily_api_key: value('tavily_api_key', 'SEARCH__TAVILY_API_KEY'),
+    image_search_deepseek_api_key: value('image_search_deepseek_api_key', 'SEARCH__IMAGE_SEARCH_DEEPSEEK_API_KEY'),
     baidu_qianfan_api_key: value('baidu_qianfan_api_key', 'SEARCH__BAIDU_QIANFAN_API_KEY'),
     deep_research_provider: value('deep_research_provider', 'SEARCH__DEEP_RESEARCH_PROVIDER'),
     deep_research_baidu_api_key: value('deep_research_baidu_api_key', 'SEARCH__DEEP_RESEARCH_BAIDU_API_KEY'),

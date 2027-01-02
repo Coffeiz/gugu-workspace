@@ -1,7 +1,7 @@
 import { createServer } from 'node:http'
 import { once } from 'node:events'
-import { desktopReadPorts, desktopReadAddress } from '../../../src/agent/tools/web/desktop-read.js'
-import { createViewMediaTool } from '../../../src/agent/tools/files/view-media.js'
+import { desktopReadPorts, desktopReadAddress } from '@gugu/agent/tools/web/desktop-read'
+import { createViewMediaTool } from '@gugu/agent/tools/files/view-media'
 import { createNodeProviderTransport } from '@gugu/model-gateway/providers/transport/node'
 import { completedValue } from '../../fixtures/tool-result.js'
 import { mkdir, mkdtemp, readFile, readdir, rm, symlink, utimes } from 'node:fs/promises'
@@ -9,16 +9,16 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { cleanupDesktopDownloadStaging, createDesktopWebDownload } from '../../../src/runtime/desktop-web-download.js'
 import { expect, it, vi } from 'vitest'
-import { createHttpGetTool, createWebDownloadTool, type HttpGetPort } from '../../../src/agent/tools/web/index.js'
-import { saveAgentDownloadTo } from '../../../src/agent/tools/web/download-to-disk.js'
-import { createAgentWebEgress, openStreamedAgentGet } from '../../../src/agent/tools/web/streamed-http-get.js'
-import { createDeepResearchTool, createSimilarImageSearchTool, createWebSearchTool } from '../../../src/agent/tools/search/index.js'
+import { createHttpGetTool, createWebDownloadTool, type HttpGetPort } from '@gugu/agent/tools/web/index'
+import { saveAgentDownloadTo } from '@gugu/agent/tools/web/download-to-disk'
+import { createAgentWebEgress, openStreamedAgentGet } from '@gugu/agent/tools/web/streamed-http-get'
+import { createDeepResearchTool, createImageSearchTool, createWebSearchTool } from '../../../src/search/agent-tools.js'
 import { fakeDependencies, fakeResponse } from '../providers/fixtures.js'
 import { ProviderError } from '@gugu/model-gateway/providers/errors'
 import { desktopTransportOptions } from '@gugu/model-gateway/providers/transport/desktop'
 import { retryClock } from '@gugu/model-gateway/providers/retry'
-import { createToolRegistry } from '../../../src/agent/tools/registry.js'
-import { similarImageProbe } from '@gugu/model-gateway/providers/similar-image'
+import { createToolRegistry } from '@gugu/agent/tools/registry'
+import { qianfanImageSearch } from '@gugu/model-gateway/providers/image-search/qianfan'
 
 function mount(port: HttpGetPort, authorize: (name: string) => Promise<boolean> = async () => true) {
   const registry = createToolRegistry({ tools: [createHttpGetTool(port)], authorize: (_identity, name) => authorize(name) })
@@ -136,13 +136,22 @@ it('http_get 补全默认 HTTPS，并在 Host 网络端口前拒绝 URL 凭据',
   expect(calls).toEqual(['https://example.test', 'https://ftp://example.test'])
 })
 
+it('http_get 接受 10 个 URL 并按原顺序返回每项结果', async () => {
+  const urls = Array.from({ length: 10 }, (_, index) => `https://example.test/page-${index}`)
+  const get = vi.fn(async ({ url }: { url: string }) => ({ ...httpResponse('正文'), url }))
+  const { registry, scope } = mount({ get })
+  const result = await registry.tools.dispatch({ id: 'batch', name: 'http_get', input: { urls } }, scope())
+  expect(result).toMatchObject({ successful: true, value: { results: urls.map(url => ({ url, status: 200 })) } })
+  expect(get).toHaveBeenCalledTimes(10)
+})
+
 it('http_get 拒绝混用 URL 形式、重复或超量批量输入，并在撤权时不请求', async () => {
   const get = vi.fn(async ({ url }: { url: string }) => ({ ...httpResponse(''), url }))
   const { registry, scope } = mount({ get })
   for (const input of [
     { url: 'https://one.test', urls: ['https://two.test'] },
     { urls: ['https://one.test', 'https://one.test'] },
-    { urls: Array.from({ length: 6 }, (_, index) => `https://${index}.test`) },
+    { urls: Array.from({ length: 11 }, (_, index) => `https://${index}.test`) },
   ]) {
     expect(await registry.tools.dispatch({ id: 'invalid', name: 'http_get', input }, scope())).toMatchObject({ successful: false, executed: false })
   }
@@ -262,17 +271,17 @@ it('deep_research 使用可信运行身份、默认深度并保留完成和失�
   expect(research).toHaveBeenCalledTimes(1)
 })
 
-it('相似图搜索先归一旧版数字字符串结果数，再按整数范围校验', async () => {
+it('图片搜索先归一旧版数字字符串结果数，再按整数范围校验', async () => {
   const { scope } = mount({ async get() { return httpResponse('') } })
   const search = vi.fn(async (input: { attachmentId: string; url: string; maxResults?: number }) => ({
     kind: 'completed' as const, successful: true, mutated: false,
     value: { count: input.maxResults ?? 15, results: [] },
   }))
   const registry = createToolRegistry({
-    tools: [createSimilarImageSearchTool({ search })],
+    tools: [createImageSearchTool({ search })],
     authorize: async () => true,
   })
-  const dispatch = (input: unknown) => registry.tools.dispatch({ id: 'similar', name: 'similar_image_search', input }, scope())
+  const dispatch = (input: unknown) => registry.tools.dispatch({ id: 'similar', name: 'image_search', input }, scope())
 
   await expect(dispatch({ attach_id: 'attach-1', max_results: '5' }))
     .resolves.toMatchObject({ successful: true, value: { count: 5 } })
@@ -288,9 +297,9 @@ it('相似图 URL 模式拒绝本地附件 ID，并转发有效 URL', async () =
     kind: 'completed' as const, successful: true, mutated: false,
     value: { image: input.url, count: input.maxResults ?? 15 },
   }))
-  const tool = createSimilarImageSearchTool({ search }, { allowAttachments: false })
+  const tool = createImageSearchTool({ search }, { allowAttachments: false })
   const registry = createToolRegistry({ tools: [tool], authorize: async () => true })
-  const dispatch = (input: unknown) => registry.tools.dispatch({ id: 'similar-url', name: 'similar_image_search', input }, scope())
+  const dispatch = (input: unknown) => registry.tools.dispatch({ id: 'similar-url', name: 'image_search', input }, scope())
 
   await expect(dispatch({ attach_id: 'local-attachment' })).resolves.toMatchObject({
     successful: false, executed: false,
@@ -309,7 +318,7 @@ it('相似图结果超出预算时省略长链接，保留完整候选链接和�
       { title: '完整地址', objurl: 'https://example.invalid/image.png' },
     ] },
   })])
-  const report = await similarImageProbe('synthetic-key', Uint8Array.of(1), 2, dependencies, new AbortController().signal)
+  const report = await qianfanImageSearch('synthetic-key', Uint8Array.of(1), 2, dependencies, new AbortController().signal)
   expect(report).toMatchObject({
     request_id: 'synthetic-request', count: 2,
     results: [{ image_url: null }, { image_url: 'https://example.invalid/image.png' }],
@@ -594,4 +603,63 @@ it('显式局域网地址与回环可以直连，特殊地址和域名不可借�
     expect(desktopReadAddress(new URL('http://' + host))).toBeDefined()
   for (const host of ['169.254.169.254', '100.100.100.200', '0.0.0.0', '[fd00:ec2::254]', 'example.org', 'localhost.example.org'])
     expect(desktopReadAddress(new URL('http://' + host))).toBeUndefined()
+})
+
+it('图片搜索按服务开放文字与区域，严格拒绝歧义输入，旧名只用于识别历史', async () => {
+  const search = vi.fn(async (_input: unknown) => ({ kind: "completed" as const, successful: true, mutated: false, value: { count: 0 } }))
+  const basic = createImageSearchTool({ search })
+  const rich = createImageSearchTool({ search }, { text: true, allowPath: true })
+  const path = '/personal/example.png'
+  expect(basic.validate({ path }).success).toBe(false)
+  for (const input of [{ path, attach_id: 'a' }, { path, image_url: 'https://example.org/a' }, { image_base64: 'abc' }])
+    expect(rich.validate(input).success).toBe(false)
+  const region = { x_min: 0, y_min: 0, x_max: 1, y_max: 0.5 }
+  expect(basic.validate({ query: '海报' }).success).toBe(false)
+  expect(basic.validate({ attach_id: 'a', query: '海报' }).success).toBe(false)
+  for (const input of [{}, { query: ' ' }, { query: '海报', region }, { image_url: 'x', attach_id: 'a' },
+    { attach_id: 'a', region: { ...region, x_min: 1 } }, { query: '海报', provider: 'qianfan' }])
+    expect(rich.validate(input).success).toBe(false)
+  const { scope } = mount({ async get() { return httpResponse('') } })
+  const registry = createToolRegistry({ tools: [rich], authorize: async () => true })
+  for (const input of [{ query: '海报' }, { attach_id: 'a', query: '海报', region }, { path, query: '构图', region }])
+    await expect(registry.tools.dispatch({ name: 'image_search', id: 'image', input }, scope())).resolves.toMatchObject({ successful: true })
+  expect(search.mock.calls[2]?.[0]).toMatchObject({ path, query: '构图', region })
+  expect(search.mock.calls[1]?.[0]).toMatchObject({ attachmentId: 'a', query: '海报', region })
+  const stringRegion = { x_min: '0.1', y_min: '0.2', x_max: '0.6', y_max: '0.9' }
+  await expect(registry.tools.dispatch({ name: 'image_search', id: 'image-str',
+    input: { attach_id: 'a', query: '猫', max_results: '3', region: stringRegion } }, scope())).resolves.toMatchObject({ successful: true })
+  expect(search.mock.calls[3]?.[0]).toMatchObject({ attachmentId: 'a', query: '猫', maxResults: 3,
+    region: { x_min: 0.1, y_min: 0.2, x_max: 0.6, y_max: 0.9 } })
+  await expect(registry.tools.dispatch({ name: 'image_search', id: 'image-bad-str',
+    input: { attach_id: 'a', region: { ...stringRegion, x_min: 'abc' } } }, scope())).resolves.toMatchObject({ successful: false, executed: false })
+  await expect(registry.tools.dispatch({ name: 'image_search', id: 'image-query-region',
+    input: { query: '猫', max_results: '3', region: stringRegion } }, scope())).resolves.toMatchObject({ successful: false, executed: false })
+})
+
+it('批量读取远程 Markdown 按各自原文地址展开图片，普通链接、示例和非文档保持原样', async () => {
+  const markdown = [
+    '![图](../img/a.png "说明") ![图](<./图 片.png>) ![根](/cover.png)',
+    '![引用][id] [链接][id] `![代码](x)`',
+    '', '[id]: ./ref.png', '', '~~~md', '![代码](example.png)', '~~~',
+  ].join('\n')
+  const get = vi.fn(async () => httpResponse(markdown))
+  const { registry, scope } = mount({ get })
+  const urls = ['https://a.example/repo/docs/README.md?rev=1', 'https://b.example/index.md', 'https://a.example/data.txt']
+  const result = await registry.tools.dispatch({ id: 'markdown', name: 'http_get', input: { urls } }, scope())
+  const { results } = completedValue(result) as { results: { body: string }[] }
+  expect(results[0]?.body).toBe(markdown.replace('../img/', 'https://a.example/repo/img/')
+    .replace('<./图 片.png>', 'https://a.example/repo/docs/%E5%9B%BE%20%E7%89%87.png')
+    .replace('/cover.png', 'https://a.example/cover.png')
+    .replace('![引用][id]', '![引用](https://a.example/repo/docs/ref.png)'))
+  expect(results[1]?.body).toContain('https://b.example/img/a.png')
+  expect(results[2]?.body).toBe(markdown)
+  expect(get).toHaveBeenCalledTimes(3)
+})
+
+it('无扩展名按 Markdown MIME 展开，私网、签名和非安全基址不派生图片请求', async () => {
+  const { registry, scope } = mount({ async get() { return httpResponse('![图](a.png)', 'text/markdown') } })
+  for (const url of ['https://example.test/doc', 'https://127.0.0.1/doc', 'https://example.test/doc?token=test', 'http://example.test/doc']) {
+    const result = await registry.tools.dispatch({ id: url, name: 'http_get', input: { url } }, scope())
+    expect(completedValue(result)).toMatchObject({ body: url === 'https://example.test/doc' ? '![图](https://example.test/a.png)' : '![图](a.png)' })
+  }
 })

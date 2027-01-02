@@ -1,18 +1,23 @@
 import { checkpointContextSql } from '../../helpers/checkpoint-schema.js'
+import { compileLogicalMigrations } from '../../../../../packages/database/src/migrations/plan.js'
+import { agentActivity } from '../../../../../packages/database/src/migrations/0100_agent_activity.js'
+import { agentRunRounds } from '../../../../../packages/database/src/migrations/0103_agent_run_rounds.js'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
 import { Pool } from 'pg'
-import { createAgentDispatchRuntime, createAgentRunner, type AgentRunnerPorts } from '@gugu/core/agent'
+import { createAgentDispatchRuntime } from '@gugu/agent-host/worker'
+import { createAgentRunner } from '@gugu/agent/harness/index'
+import { type AgentRunnerPorts } from '@gugu/agent/ports'
 import { createRedisAgentCancellationCommands } from '../../../src/adapters/cache/redis-events.js'
 import { createRedisLiveSubscription } from '../../../src/adapters/cache/redis-live-subscription.js'
 import { withPostgresTransaction } from '../../../src/adapters/database/postgres-transaction.js'
-import { createAgentRunEventStream } from '../../../src/modules/agent/run/stream.js'
-import { createPostgresAgentDispatch, enqueueAgentRunLocked, type AgentDispatchLease } from '../../../src/modules/agent/run/dispatch.js'
-import { lockAgentRunSession } from '../../../src/modules/agent/run/start.js'
-import { createPostgresAgentRunLeasePort } from '../../../src/modules/agent/run/lease.js'
-import { createPostgresAgentRunStore } from '../../../src/modules/agent/run/store.js'
-import { createRedisAgentRunCancellationPort } from '../../../src/modules/agent/run/cancel.js'
+import { createAgentRunEventStream } from '@gugu/agent-host/postgres/stream'
+import { createPostgresAgentDispatch, enqueueAgentRunLocked, type AgentDispatchLease } from '@gugu/agent-store/run/postgres/dispatch'
+import { lockAgentRunSession } from '@gugu/agent-store/run/postgres/lock'
+import { createPostgresAgentRunLeasePort } from '@gugu/agent-store/run/postgres/lease'
+import { createPostgresAgentRunStore } from '@gugu/agent-host/postgres/store'
+import { createRedisAgentRunCancellationPort } from '@gugu/agent-host/postgres/cancel'
 const url = process.env.GUGU_WEBUI_TEST_DATABASE_URL, redis = process.env.GUGU_WEBUI_TEST_REDIS_URL
 
 test('持久调度经真实 PG、Redis 与 Harness 按顺序取消首轮并执行后续运行', { skip: !(url && redis) && '需要隔离 PG 和 Redis', timeout: 30000 }, async () => {
@@ -33,6 +38,9 @@ test('持久调度经真实 PG、Redis 与 Harness 按顺序取消首轮并执�
       CREATE TABLE agent_interaction_resumes(user_id uuid,session_id integer,run_id text,prompt_id integer,receipt text,completed_at timestamptz,created_at timestamptz,claim_expires_at timestamptz);
       CREATE TABLE agent_run_dispatch(sequence bigserial PRIMARY KEY,user_id uuid,session_id integer,run_id text,state text,message_id integer,nonce bytea,payload bytea,request_expires_at timestamptz,token text,fence bigint NOT NULL DEFAULT 0,lease_expires_at timestamptz,cancel_requested boolean NOT NULL DEFAULT false,blocked_reason text,UNIQUE(user_id,session_id,run_id));
       CREATE UNIQUE INDEX selected ON agent_run_dispatch(user_id,session_id) WHERE state='selected';`)
+    for (const step of compileLogicalMigrations('postgres', [agentActivity, agentRunRounds]).flatMap(m => m.statements)) {
+      await pool.query(step.sql)
+    }
     await pool.query('INSERT INTO agent_sessions(id,user_id) VALUES (1,$1)', [owner])
     await pool.query("INSERT INTO agent_messages(id,session_id,role) VALUES (1,1,'user'),(2,1,'user')")
     for (const [runId, message] of [['first', 1], ['second', 2]] as const) {

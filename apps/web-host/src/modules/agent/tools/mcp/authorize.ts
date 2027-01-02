@@ -1,6 +1,6 @@
 import type { Pool } from 'pg'
-import type { RunIdentity } from '@gugu/core/agent'
-import type { AgentDispatchLease } from '../../run/dispatch.js'
+import type { RunIdentity } from '@gugu/agent/models'
+import type { AgentDispatchLease } from '@gugu/agent-store/run/postgres/dispatch'
 
 /** MCP 是 Web Run 的副作用边界；每次外呼前确认同一 owner/run 的 fencing lease 仍有效。 */
 export function createWebAgentMcpRunAuthorization(pool: Pick<Pool, 'query'>, lease: AgentDispatchLease) {

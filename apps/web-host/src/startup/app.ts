@@ -1,6 +1,9 @@
+import { sessionRecipient } from '@gugu/core/im/postgres-recipient'
+import {sessionSettings} from '@gugu/core/host/sessions'
+import {sessionCatalog} from '../modules/byok/service.js'
 import { createAccountRoutes } from './accounts.js'
 import { createWebCalendarSync, registerCalendarSchedulers } from './calendar.js'
-import { filterConfiguredAgentTools } from '@gugu/core/agent'
+import { filterConfiguredAgentTools } from '@gugu/agent/tools/configuration'
 import { createUserAuth, noRedisEvents } from './user-auth.js'
 import { imMaintenanceProviderConfig } from './im-maintenance.js'
 import { modelNetwork, modelTransport } from '@gugu/model-gateway'
@@ -11,11 +14,11 @@ import { enterpriseSessionIsRevoked } from '../modules/sync/projects.js'
 import { installEnterpriseProjectSync } from '@gugu/sync/postgres'
 import { createWebHostMemoryCompaction } from '../modules/sync/memory-compaction.js'
 import { createWebHostMemoryReplica } from '../modules/sync/memory-replica.js'
-import { createSessionPins } from '@gugu/core/agent-sessions'
+import { createSessionApprovalCommand, createTrackingCommand, startSessionTracking, createSessionPins } from '@gugu/core/agent-sessions'
 import { startScheduledTaskRefresh, notifyScheduledTaskWorker } from './scheduled-worker.js'
 import { createWebProjectWorkspaceSelection } from '../modules/workspaces/project-links.js'
 import { hasProjectExpiryJournalSchema, purgeDeletedProject } from '../modules/projects/lifecycle/expiry.js'
-import { createSerialWorker } from '../workers/admission.js'
+import { createSessionWorker } from '../workers/admission.js'
 import { shutdownStep } from '../shared/shutdown.js'
 import { createWebRuntimeLog } from '../shared/log-files.js'
 import { createGatewayConfigChangePublisher } from '../modules/im/gateway/bot-config.js'
@@ -32,20 +35,15 @@ import { createSmtpFileProbe, readSmtpFileSettings } from '../modules/admin/smtp
 import { createAdminEmailFileTest } from '../modules/admin/email.js'
 import { createAdminEmailPublishOperations } from '../modules/admin/email.js'
 import { createAdminEmailTranslator } from '../modules/admin/email.js'
-import { invalidateAllProviderReasoningStates } from '@gugu/core/agent/config/llm-strategy'
-import { createLlmPresetSelection } from '@gugu/core/agent/config/llm-preset-selection'
-import { createLlmCapabilityOverrideSetter } from '@gugu/core/agent/config/llm-capability-overrides'
-import { createLlmPresetMutations } from '@gugu/core/agent/config/llm-preset-mutations'
-import { createLlmModelDirectory } from '@gugu/core/agent/config/llm-model-directory'
-import { createAdminModelDirectory } from '@gugu/core/agent/config/admin-model-directory'
+import { invalidateAllProviderReasoningStates } from '@gugu/database/shared/provider-reasoning-state'
+import { createLlmPresetSelection } from '@gugu/agent/config/llm-preset-selection'
+import { createLlmCapabilityOverrideSetter } from '@gugu/agent/config/llm-capability-overrides'
+import { createLlmPresetMutations } from '@gugu/agent/config/llm-preset-mutations'
+import { createLlmModelDirectory } from '@gugu/agent/config/llm-model-directory'
+import { createAdminModelDirectory } from '@gugu/agent/config/admin-model-directory'
 import { createNodeProviderTransport, createNodeProviderTransportFactory } from '@gugu/model-gateway/providers/transport/node'
 import { createLlmStrategyFileMutator } from '../modules/admin/llm-strategy.js'
-import { createAdminMisreadReader } from '@gugu/core/perception-recent-misread'
-import { createPerceptionEventExporter } from '@gugu/core/perception-export'
-import { createMisreadMarkdownExporter } from '@gugu/core/perception-misread-export'
-import { createLocalMisreadTextReader } from '../modules/admin/perception.js'
-import { createPerceptionStatsReader } from '@gugu/core/perception-stats'
-import { createSecretPromptCancellation } from '@gugu/core/agent-secret-cancel'
+import { createSecretPromptCancellation } from '@gugu/agent-store/interaction/secret-cancel'
 import { createRedisHashReader } from '../adapters/cache/redis-events.js'
 import { createRedisListReader } from '../adapters/cache/redis-events.js'
 import { createAdminEmbeddingRebuildStatusReader } from '../modules/admin/embedding.js'
@@ -91,8 +89,8 @@ import { createVoicePresetsFileReader } from '../modules/admin/voice.js'
 import { createAdminLlmPresetReader } from '../modules/admin/llm.js'
 import { createPostgresVoiceAvailabilityReader } from '../modules/agent/voice.js'
 import { clearWebReflectionIntervals } from '../modules/agent/memory/reflection/intervals.js'
-import { createMemoryClearer } from '@gugu/core/agent/memory-clear'
-import { embedRagQuery, enqueueAgentRagRebuild, invalidateAgentMemoryRag, readAgentRagRebuildProgress, createSqlRagPersistentIndexReader } from '@gugu/core/agent/rag'
+import { createMemoryClearer } from '@gugu/agent/memory-clear'
+import { embedRagQuery, enqueueAgentRagRebuild, invalidateAgentMemoryRag, readAgentRagRebuildProgress, createSqlRagPersistentIndexReader } from '@gugu/core/rag'
 import { createUserMemoryVectorRebuilder } from '@gugu/core/byok/vector-rebuild'
 import { createAdminVoicePresetTestOperations, createAdminVoiceTestOperations } from '../modules/admin/voice.js'
 import { createAdminSearchTestOperations } from '../modules/admin/search.js'
@@ -104,9 +102,10 @@ import { createServiceStatusReader } from '../modules/admin/runtime.js'
 import { resolveAdminUpdateMode } from '../modules/admin/runtime.js'
 import { createServiceRestarter } from '../modules/admin/runtime.js'
 import { createRedisServiceStatusCommands } from '../adapters/cache/redis-events.js'
-import { createAttachmentDownloader } from '@gugu/core/agent/attachments/download'
-import { createChatAttachmentDraftDeleter } from '@gugu/core/agent/attachments/delete-draft'
-import { createChatAttachmentDraftClearer } from '@gugu/core/agent/attachments/clear-drafts'
+import { startViewedImageMaintenance } from '@gugu/core/host/tools'
+import { createAttachmentDownloader } from '@gugu/core/attachments/download'
+import { createChatAttachmentDraftDeleter } from '@gugu/agent/attachments/delete-draft'
+import { createChatAttachmentDraftClearer } from '@gugu/agent/attachments/clear-drafts'
 import { createImAudioProcessor, type ImVoiceInput } from '@gugu/gateway/media'
 import { createImVoiceSelection, resolveImVoiceSettings } from '../modules/im/gateway/media/config.js'
 import { createImVoiceTranscriber } from '../modules/im/gateway/media/voice.js'
@@ -169,7 +168,7 @@ import { readConfiguredByokMasterKeys } from '../modules/byok/crypto.js'
 import { createDesktopPlatformModel } from '../modules/byok/desktop-platform-model.js'
 import { resolvePlatformModelSettings } from '../modules/agent/llm/platform.js'
 import { createByokService } from '../modules/byok/service.js'
-import { createDesktopRemoteDeepResearchExecutor, createDesktopRemoteSearchAvailability, createDesktopRemoteSimilarImageExecutor } from '../modules/agent/tools/search.js'
+import { createDesktopImageDiscovery, createDesktopRemoteDeepResearchExecutor, createDesktopRemoteSearchAvailability, createDesktopRemoteImageSearchExecutor } from '../modules/agent/tools/search.js'
 import { createByokGateReader } from '../modules/byok/policy.js'
 import { createPostgresAgentEmbeddingSettingsResolver } from '../modules/byok/store.js'
 import { createAgentRagEmbeddingTransportFactory } from '../modules/agent/rag/transport.js'
@@ -184,7 +183,7 @@ import { createRedisAdminIndexRebuildState } from '../modules/admin/index-rebuil
 import { createStorageLiveTotals } from '../modules/admin/storage.js'
 import { migrateWebSkillOwners } from '../modules/skills/migrate.js'
 import { createAgentToolRegistry } from '../modules/agent/tools/registry.js'
-import { createCapabilityCatalog } from '@gugu/core/agent/capabilities'
+import { createCapabilityCatalog } from '@gugu/agent/capabilities/catalog'
 import { createBuiltinSkillDefinitions, createClawHubDownload, createClawHubPreview, createClawHubSearchWithTransport, createClawHubTrendingWithTransport, listUserSkillBundles, mergeSkillToolCatalog } from '@gugu/core/skills'
 import { createBundledSkillDocuments } from '@gugu/core/skills/bundled'
 import { createSkillToolCatalog, createRegisteredUserSkillToolNameReader } from '../modules/skills/tools.js'
@@ -258,8 +257,8 @@ import { createPostgresProjectDeleteJournal, createLocalProjectUndoJournalStorag
 import { createWebLoopScopeTrace } from '../modules/loopscope/trace.js'
 import { readWebAgentImPrompt } from '../modules/agent/context/prompts.js'
 import { createAgentShellSnapshotReader } from '../modules/agent/sandbox/snapshot.js'
-import { createPostgresAgentRunStore } from '../modules/agent/run/store.js'
-import { createPostgresAgentExecutionPhaseReader, createPostgresAgentActiveStatusReader, createPostgresAgentDispatch } from '../modules/agent/run/dispatch.js'
+import { createPostgresAgentRunStore } from '@gugu/agent-host/postgres/store'
+import { createPostgresAgentExecutionPhaseReader, createPostgresAgentActiveStatusReader, createPostgresAgentDispatch } from '@gugu/agent-store/run/postgres/dispatch'
 import { createTrackOperations } from '../modules/site/track.js'
 import { createFeedbackNotifier, createFeedbackService, createFeedbackSubmission, createKyselyFeedbackOperations } from '@gugu/core/feedback'
 import { runBestEffort } from '../shared/best-effort.js'
@@ -299,17 +298,18 @@ import { createPostgresAgentSessionRefresher } from '../modules/agent/sessions/u
 import { createPostgresAgentSessionRenamer } from '../modules/agent/sessions/update.js'
 import { createPostgresAgentSessionDeleteOperations } from '../modules/agent/sessions/delete.js'
 import { createAgentMessageHistory } from '../modules/agent/chat/read.js'
-import { createPostgresAgentOrphanRecovery } from '../modules/agent/run/recovery.js'
+import { createPostgresAgentOrphanRecovery } from '@gugu/agent-store/run/postgres/recovery'
 import { createAgentImMemoryRagMutationPorts } from '../modules/agent/memory/invalidate.js'
 import { createPostgresAgentSessionStateReader } from '../modules/agent/sessions/read.js'
-import { createPostgresAgentInteractionHistory, type AgentSessionDeletePorts } from '@gugu/core/agent-sessions'
+import { createPostgresAgentInteractionHistory } from '@gugu/agent-store/sessions/interaction-history'
+import { type AgentSessionDeletePorts } from '@gugu/core/agent-sessions'
 import { createInteractionSessionLookup } from '../modules/agent/interactions/session.js'
 import { createPostgresAgentMessageLocator } from '../modules/agent/chat/history.js'
 import { createPostgresAgentImportedDraftQueueReader, createPostgresAgentPendingQueueReader } from '../modules/agent/chat/queue.js'
 import { createPostgresAgentPendingQueuePatch, createPostgresAgentPendingQueueReplace } from '../modules/agent/chat/patch.js'
 import { createPostgresAgentPendingQueueClaims } from '../modules/agent/chat/claims.js'
 import { createPostgresAgentToolEventDetails } from '../modules/agent/chat/tools.js'
-import { agentCommandMenu } from '@gugu/core/agent/commands/menu'
+import { agentCommandMenu } from '@gugu/agent/commands/menu'
 import { BUILTIN_AGENT_TOOL_STATE_LABELS, DEFAULT_AGENT_STATE_LABELS } from '@gugu/core/agent-sessions'
 import { createAgentStateLabelOverrides } from '../modules/agent/sessions/labels.js'
 import { createAgentStateLabelOperations } from '../modules/admin/llm-strategy.js'
@@ -318,7 +318,7 @@ createPostgresFileReadOperations,
 } from '../modules/files/browse.js'
 import { createPostgresXlsxPreviewOperations, createPostgresFileContentOperations } from '../modules/files/content.js'
 import { createPublicAgentEgress } from '../adapters/network/safe-egress-proxy.js'
-import { createCitationSiteLookup } from '@gugu/core/agent/citation-site'
+import { createCitationSiteLookup } from '@gugu/agent/tools/citation-site'
 import {
 createPostgresFileDeleteOperations,
 createPostgresFileRestoreOperations,
@@ -352,7 +352,7 @@ export async function createWebUiApp(
     removeSession(ownerId: string, sessionId: number, ports: AgentSessionDeletePorts, legacy: () => Promise<boolean>): Promise<boolean>
   },
 ): Promise<{ app: ReturnType<typeof createApp>; startWorkers(): Promise<void>; startScheduledWorkers(): Promise<void>
-  runAgent: ReturnType<typeof createSerialWorker>; loopScopeTrace: ReturnType<typeof createWebLoopScopeTrace>; agentRunLog: import('@gugu/core/agent').AgentRunLogPort; imOwnerTools: Awaited<ReturnType<typeof createAgentServices>>['imOwnerTools']; registerImSubagentParentBinder: Awaited<ReturnType<typeof createAgentServices>>['registerImSubagentParentBinder']; imMcpDirectory: ReturnType<typeof createMcpSkillToolDirectory>; imHarnessSandbox?: import('../modules/im/gateway/agent/execute.js').ImHarnessSandbox; imFilesystemAuthorization: ReturnType<typeof createAgentSessionFilesystemAuthorization> }> {
+  runAgent: ReturnType<typeof createSessionWorker>; loopScopeTrace: ReturnType<typeof createWebLoopScopeTrace>; agentRunLog: import('@gugu/agent/logging').AgentRunLogPort; imOwnerTools: Awaited<ReturnType<typeof createAgentServices>>['imOwnerTools']; registerImSubagentParentBinder: Awaited<ReturnType<typeof createAgentServices>>['registerImSubagentParentBinder']; imMcpDirectory: ReturnType<typeof createMcpSkillToolDirectory>; imHarnessSandbox?: import('../modules/im/gateway/agent/execute.js').ImHarnessSandbox; imFilesystemAuthorization: ReturnType<typeof createAgentSessionFilesystemAuthorization> }> {
   await migrateWebSkillOwners(core, config.storageLocalPath)
   const publisher = redisEvents ?? noRedisEvents
   const byokMasterKeys: Readonly<Record<string, string>> = await readConfiguredByokMasterKeys(env).catch(() => Object.freeze({}))
@@ -402,7 +402,8 @@ export async function createWebUiApp(
   const readBubblewrapReadiness = createIsolatedShellReadiness(bubblewrapRootfs)
   const readTerminalSettings = createTerminalRuntimeSettingsReader(runtimeConfigPath, env, readBubblewrapReadiness, 'none')
   const readMcpSettings = createMcpSettingsReader(resolveConfigOverridePath(env), env)
-  const skillToolRegistry = createAgentToolRegistry({ core, authorize: async () => false })
+  const registeredSkillTools = createAgentToolRegistry({ core, authorize: async () => false })
+  const skillToolRegistry = { catalog: () => registeredSkillTools.catalog('public') }
   const capabilitySkills = createBuiltinSkillDefinitions(createBundledSkillDocuments(), new AbortController().signal)
   const builtinSkillTools = createSkillToolCatalog(skillToolRegistry)
   const mcpSkillTools = createMcpSkillToolDirectory(core.db, {
@@ -813,9 +814,21 @@ export async function createWebUiApp(
     wait: waitForMemoryIndexRebuild,
     now: Date.now,
   })
-  const runAgent = createSerialWorker()
-  const { scheduledAttempt, agentRunLifecycle, background, readSubagentSnapshot, ownerReflectionWork, agentInteractionRespond, agentSecretInteraction, agentRunLog, imOwnerTools, registerImSubagentParentBinder } = await createAgentServices({
+  const runAgent = createSessionWorker()
+  async function notifySessionOwner(source:number,text:string,ownerId:string,sourceRun:string) {
+    const binding = await sessionRecipient(pool, source, ownerId, sourceRun)
+    if (!binding) return false
+    const platform = binding.platform as string
+    if (platform !== 'qq' && platform !== 'feishu' && platform !== 'telegram' && platform !== 'wechat') return false
+    const send = await scheduledDeliveryOptions[platform]({ownerId,channels:[platform],title:'会话任务',text,plainText:true,
+      fixedTargets:{[platform]:{channel_id:Number(binding.bot_id),chat_type:'c2c',puid:binding.platform_user_id}}})
+    if (send.recipient?.chat_type !== 'c2c' || send.recipient.channel_id !== Number(binding.bot_id)
+      || send.recipient.puid !== binding.platform_user_id) return false
+    return await send() === '已发送'
+  }
+  const { sharedTransportPool, scheduledAttempt, agentRunLifecycle, background, readSubagentSnapshot, ownerReflectionWork, agentInteractionRespond, agentSecretInteraction, agentRunLog, imOwnerTools, registerImSubagentParentBinder } = await createAgentServices({
     config, pool, core, env, runAgent,
+    notifySessionOwner,
     publishPersonalMemoryChanged,
     publishPersonalHistoryChanged: owner => {
       if (memorySyncReady) void memoryCompaction?.synchronize(owner).catch(() => {})
@@ -1262,17 +1275,15 @@ export async function createWebUiApp(
       ? im.removeSession(ownerId, sessionId, sessionDeletePorts, () => legacySessionDelete.remove(ownerId, sessionId))
       : legacySessionDelete.remove(ownerId, sessionId) },
     lookupAgentInteractionSession: createInteractionSessionLookup(pool).get,
-    async agentSessionModel(ownerId, sessionId, modelId) {
-      const preset = modelId?.startsWith('preset:') && createModelCatalog(pool,runtimeConfigPath,env).entries('llm').some(item => item.id === modelId)
-      const result = modelId === undefined
-        ? await pool.query<{ model_id: string | null }>(
-          'SELECT model_id FROM agent_sessions WHERE user_id=$1 AND id=$2', [ownerId, sessionId])
-        : await pool.query<{ model_id: string }>(`UPDATE agent_sessions SET model_id=$3
-          WHERE user_id=$1 AND id=$2 AND ($4 OR $3='platform' OR EXISTS (
-            SELECT 1 FROM user_provider_credentials WHERE user_id=$1 AND capability='llm' AND id::text=$3
-          )) RETURNING model_id`, [ownerId, sessionId, modelId,Boolean(preset)])
-      return result.rows[0] ? { modelId: result.rows[0].model_id } : null
+    async agentSessionModel(ownerId,sessionId,modelId,options){
+      if(modelId!==undefined&&modelId!=='platform'){
+        const model=(await sessionCatalog(core.db,pool,env,ownerId)).items.find(item=>item.id===modelId)
+        if(!model||options?.effort&&options.effort!=='default'&&!model.reasoningEfforts?.includes(options.effort))return null
+      }else if(options?.effort)return null
+      return sessionSettings(core.db,'postgres',ownerId,sessionId,{modelId,...options})
     },
+    agentApproval: createSessionApprovalCommand(core.db,'postgres',config.workspaceRuntimeSettings.automaticModeEnabled),
+    agentTracking: createTrackingCommand(core.db,'postgres'),
     agentPins: createSessionPins(core.db, 'postgres'),
     listAgentMessages,
     locateAgentMessage: createPostgresAgentMessageLocator(pool),
@@ -1445,10 +1456,6 @@ export async function createWebUiApp(
     llmCapabilityOverrides: { set: createLlmCapabilityOverrideSetter(createLlmStrategyFileMutator(resolveConfigOverridePath(env)), () => invalidateAllProviderReasoningStates(core.db)) },
     llmPresetMutations: { operations: createLlmPresetMutations(createLlmStrategyFileMutator(resolveConfigOverridePath(env)), () => invalidateAllProviderReasoningStates(core.db), () => `p_${randomUUID().replaceAll('-', '').slice(0, 8)}`) },
     modelDirectory: { operations: createAdminModelDirectory(() => readConfigOverride(resolveConfigOverridePath(env)), createLlmModelDirectory(() => modelTransport(modelNetwork(env), true))) },
-    adminRecentMisread: { available: () => Boolean(config.redisUrl), read: createAdminMisreadReader(core.db, createRedisListReader(config.redisUrl ?? '')) },
-    adminPerceptionExport: { available: () => Boolean(config.redisUrl), read: createPerceptionEventExporter(createRedisListReader(config.redisUrl ?? '')) },
-    adminMisreadExport: { read: createMisreadMarkdownExporter(createLocalMisreadTextReader(config.storageLocalPath)) },
-    adminPerceptionStats: { available: () => Boolean(config.redisUrl), read: createPerceptionStatsReader(core.db, createRedisListReader(config.redisUrl ?? '')) },
     adminOpsSummary: { hgetall: createRedisHashReader(config.redisUrl ?? '') },
     secretPromptCancel: { cancel: createSecretPromptCancellation(core.db) },
     adminEmbeddingProbe: { probe: createEmbeddingFileProbe(env, resolveConfigOverridePath(env)) },
@@ -1754,9 +1761,9 @@ export async function createWebUiApp(
       run: createDesktopRemoteDeepResearchExecutor(desktopRemoteSearch),
       available: createDesktopRemoteSearchAvailability(desktopRemoteSearch, 'deepResearch'),
     },
-    desktopAgentSimilarImageSearch: {
-      run: createDesktopRemoteSimilarImageExecutor(desktopRemoteSearch),
-      available: createDesktopRemoteSearchAvailability(desktopRemoteSearch, 'similarImageSearch'),
+    desktopAgentImageSearch: {
+      run: createDesktopRemoteImageSearchExecutor(desktopRemoteSearch),
+      discover: createDesktopImageDiscovery(desktopRemoteSearch),
     },
     userSkillList: {
       async list(ownerId) {
@@ -1799,10 +1806,16 @@ export async function createWebUiApp(
     },
     track: createTrackOperations(pool),
   })
+  if (agentRunLifecycle) {
+    const stopTracking = startSessionTracking(core.db,'postgres',{}, () => app.log.warn('会话跟踪检查失败'))
+    app.addHook('preClose', stopTracking)
+  }
   if (agentRunLifecycle)
     app.addHook('preClose', async () => { await background?.close(); await shutdownStep(runtimeLog, 'agent_runs', () => agentRunLifecycle.close()) })
   if (!schedulerOnly) registerCalendarSchedulers(app, calendarSync, pool, runtimeLog)
+  let stopImageMaintenance: (() => Promise<void>) | undefined
   app.addHook('onClose', async () => {
+    await stopImageMaintenance?.()
     if (webPush) await shutdownStep(runtimeLog, 'web_push', () => webPush.close())
     if (accountMemoryCleanup) await shutdownStep(runtimeLog, 'account_memory', () => accountMemoryCleanup.close())
     try {
@@ -1815,6 +1828,7 @@ export async function createWebUiApp(
       await shutdownStep(runtimeLog, 'scheduled_runs', () => scheduledRunNow.drain())
       await shutdownStep(runtimeLog, 'mcp', () => mcpRuntime.close())
       await shutdownStep(runtimeLog, 'embedding_rebuild', () => embeddingRebuildRuntime.close())
+      await shutdownStep(runtimeLog, 'model_transports', () => sharedTransportPool.close())
       await shutdownStep(runtimeLog, 'embedding_transport', () => embeddingTransport.close?.())
       if (loopScopeTrace) await shutdownStep(runtimeLog, 'loopscope', () => loopScopeTrace.close())
       await shutdownStep(runtimeLog, 'loopscope_transport', () => loopScopeTransport.close?.())
@@ -1835,6 +1849,7 @@ export async function createWebUiApp(
     },
     async startWorkers() {
     await agentRunLifecycle?.start()
+    stopImageMaintenance ??= startViewedImageMaintenance(core.db, config.storageLocalPath, 'postgres')
     await backgroundWorkers.start()
     webPush?.start()
   } }

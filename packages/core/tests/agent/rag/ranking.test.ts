@@ -1,10 +1,10 @@
 import { createHash } from 'node:crypto'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { configureRagJieba } from '../../../src/agent/rag/tokenizer.js'
-import { rankCandidates } from '../../../src/agent/rag/ranking/rank-candidates.js'
-import { queryMatch, SCORING_THRESHOLDS, sourceQualityV4, V4_LOW_SCORE_THRESHOLD, V4_PREFERRED_THRESHOLD } from '../../../src/agent/rag/ranking/confidence.js'
-import { CONTRIBUTION_EXPONENT } from '../../../src/agent/rag/ranking/idf-rescore.js'
-import type { RagDocument, RagRankCandidate } from '../../../src/agent/rag/contracts.js'
+import { configureRagJieba } from '@gugu/agent/rag/tokenizer'
+import { rankCandidates } from '@gugu/agent/rag/ranking/rank-candidates'
+import { queryMatch, SCORING_THRESHOLDS, sourceQualityV4, V4_LOW_SCORE_THRESHOLD, V4_PREFERRED_THRESHOLD } from '@gugu/agent/rag/ranking/confidence'
+import { CONTRIBUTION_EXPONENT } from '@gugu/agent/rag/ranking/idf-rescore'
+import type { RagDocument, RagRankCandidate } from '@gugu/agent/rag/contracts'
 
 function candidate(id: string, sourceType: string, rawScore: number, text: string, document: Partial<RagDocument> = {}, fields: Partial<RagRankCandidate> = {}): RagRankCandidate {
   return {

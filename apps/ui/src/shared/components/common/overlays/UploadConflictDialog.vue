@@ -119,24 +119,24 @@ defineExpose({ show })
 
 .ucd-header {
   display: flex; align-items: center; justify-content: space-between;
-  padding: 20px 24px 14px;
+  padding: 20px var(--space-xl) 14px;
   border-bottom: 1px solid var(--panel-divider);
   flex-shrink: 0;
 }
-.ucd-header h2 { font-size: 15px; font-weight: 700; }
+.ucd-header h2 { font-size: var(--font-size-lg); font-weight: var(--font-weight-semibold); }
 
 
 .ucd-bulk {
-  display: flex; align-items: center; gap: 6px;
-  padding: 12px 24px; flex-shrink: 0;
+  display: flex; align-items: center; gap: var(--space-sm);
+  padding: var(--space-md) var(--space-xl); flex-shrink: 0;
   border-bottom: 1px solid var(--panel-divider);
 }
-.ucd-bulk-label { font-size: 11px; color: var(--text-secondary); margin-right: 2px; }
+.ucd-bulk-label { font-size: var(--font-size-xs); color: var(--text-secondary); margin-right: 2px; }
 .ucd-bulk-btn {
   padding: 4px 10px; border-radius: 20px;
   border: 1px solid var(--control-border);
   background: var(--control-bg);
-  font-size: 11px; color: var(--text-secondary);
+  font-size: var(--font-size-xs); color: var(--text-secondary);
   cursor: pointer; font-family: var(--font-sans);
   transition: all 0.15s;
 }
@@ -144,23 +144,23 @@ defineExpose({ show })
 
 .ucd-list {
   flex: 1; overflow-y: auto;
-  padding: 10px 24px; display: flex; flex-direction: column; gap: 6px;
+  padding: 10px var(--space-xl); display: flex; flex-direction: column; gap: var(--space-sm);
 }
 .ucd-item {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  padding: 8px 10px; border-radius: 10px;
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-md);
+  padding: var(--space-sm) 10px; border-radius: 10px;
   background: var(--surface-raised);
   border: 1px solid var(--border-strong);
 }
 .ucd-name {
-  flex: 1; min-width: 0; font-size: 12px; font-weight: 500; color: var(--text-primary);
+  flex: 1; min-width: 0; font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); color: var(--text-primary);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.ucd-choices { display: flex; gap: 4px; flex-shrink: 0; }
+.ucd-choices { display: flex; gap: var(--space-xs); flex-shrink: 0; }
 .ucd-radio {
-  display: flex; align-items: center; gap: 4px;
-  padding: 4px 8px; border-radius: 8px;
-  font-size: 11px; color: var(--text-secondary);
+  display: flex; align-items: center; gap: var(--space-xs);
+  padding: var(--space-xs) var(--space-sm); border-radius: 8px;
+  font-size: var(--font-size-xs); color: var(--text-secondary);
   cursor: pointer; user-select: none;
   border: 1px solid transparent;
   transition: all 0.12s;
@@ -169,7 +169,7 @@ defineExpose({ show })
 .ucd-radio.active { background: var(--action-soft); color: var(--action-primary); border-color: var(--action-outline); }
 
 .ucd-footer {
-  display: flex; justify-content: flex-end; gap: 10px;
+  display: flex; justify-content: flex-end; gap: var(--space-sm);
 
 
 
@@ -178,7 +178,7 @@ defineExpose({ show })
   padding: 8px 18px; border-radius: var(--radius-xs);
   border: 1px solid var(--control-border);
   background: var(--control-bg);
-  font-size: 13px; color: var(--text-secondary);
+  font-size: var(--font-size-ui); color: var(--text-secondary);
   cursor: pointer; font-family: var(--font-sans);
   transition: all 0.15s;
 }
@@ -187,7 +187,7 @@ defineExpose({ show })
   padding: 8px 22px; border-radius: var(--radius-xs);
   background: var(--action-primary-bg);
   border: none; color: var(--content-on-accent);
-  font-size: 13px; font-weight: 600;
+  font-size: var(--font-size-ui); font-weight: var(--font-weight-medium);
   cursor: pointer; font-family: var(--font-sans);
   box-shadow: none;
   transition: background-color 0.15s;

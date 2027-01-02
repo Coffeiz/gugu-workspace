@@ -78,3 +78,25 @@ describe('API 并发 GET 合并', () => {
     await Promise.all([userA, userB, archived])
   })
 })
+
+it('会话写入前和写入期间的旧请求都不能覆盖写入后的在途读取', async () => {
+  const { request } = await import('@/api/client')
+  document.cookie = 'gugu_user_csrf_token=synthetic-epoch; path=/'
+  const path = '/agent/sessions/7/state'
+  const replies = Array.from({ length: 4 }, () => deferred<Response>())
+  let index = 0
+  vi.stubGlobal('fetch', () => replies[index++]!.promise)
+  const old = request('GET', path)
+  const write = request('POST', '/agent/sessions/7')
+  const during = request('GET', path)
+  replies[1]!.resolve(jsonResponse({ ok: true }))
+  await write
+  const current = request('GET', path)
+  replies[0]!.resolve(jsonResponse({ version: 0 }))
+  replies[2]!.resolve(jsonResponse({ version: 1 }))
+  await Promise.all([old, during])
+  const duplicate = request('GET', path)
+  expect(index).toBe(4)
+  replies[3]!.resolve(jsonResponse({ version: 2 }))
+  expect(await Promise.all([current, duplicate])).toEqual([{ version: 2 }, { version: 2 }])
+})

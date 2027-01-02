@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { PROFILE_TYPES, type MemoryRow } from '../agent/memory/remember.js'
+import { PROFILE_TYPES, type MemoryRow } from '@gugu/agent/memory/remember'
 import { CoreError } from '../contracts/index.js'
 import { strip } from '../shared/values.js'
 import { MAX_BATCH_CHARS, resolveMaintenanceBudget, splitMaintenanceBatches, type MaintenanceBatch } from './maintenance-batches.js'

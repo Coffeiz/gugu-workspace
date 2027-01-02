@@ -2,7 +2,7 @@
 
 [Index](00-INDEX.md) · [简体中文](../07-MEMORY-AND-REFLECTION.md)
 
-Session history and summaries support conversation continuity. [Memory](../../../packages/core/src/agent/memory/) stores scoped long-term information. [Knowledge](../../../packages/core/src/agent/knowledge/) holds source documents. [Retrieval](06-RAG-AND-KNOWLEDGE.md) selects evidence for a request.
+Session history and summaries support conversation continuity. [Memory](../../../packages/agent/src/memory) stores scoped long-term information. [Knowledge](../../../packages/agent/src/knowledge) holds source documents. [Retrieval](06-RAG-AND-KNOWLEDGE.md) selects evidence for a request.
 
 ## Explicit writes and reflection
 
@@ -13,19 +13,19 @@ flowchart TD
   D["Memory records"] --> H["Later retrieval"]
 ```
 
-[Memory tools](../../../packages/core/src/agent/tools/memory/index.ts) expose arguments by identity. A verified owner saving group rules defaults to the current group’s `profile`. Use `private_memory` for explicit personal requests. Only personal memory supports `pattern`. Omit `scope` in main sessions and owner DMs.
+[Memory tools](../../../packages/agent/src/tools/memory/index.ts) expose arguments by identity. A verified owner saving group rules defaults to the current group’s `profile`. Use `private_memory` for explicit personal requests. Only personal memory supports `pattern`. Omit `scope` in main sessions and owner DMs.
 
-[Edit rules](../../../packages/core/src/agent/memory/remember.ts) match, add or remove records. Check the destination and change counts before inspecting subsequent queries. The search scope `all_my_groups` cannot be used for bulk writes.
+[Edit rules](../../../packages/agent/src/memory/remember.ts) match, add or remove records. Check the destination and change counts before inspecting subsequent queries. The search scope `all_my_groups` cannot be used for bulk writes.
 
 ## Reflection and scope
 
-The host selects records by scope and progress. The [reflection scene](../../../packages/core/src/agent/scenes/reflection/) and `memory/reflection.ts` assemble model input and process responses. Hosts coordinate persistence, progress and retries. Inspect [Web memory](../../../apps/web-host/src/modules/agent/memory/) and [IM jobs](../../../apps/web-host/src/modules/im/gateway/memory/) or the active Desktop account and SQLite store.
+The host selects records by scope and progress. The [reflection scene](../../../packages/agent/src/scenes/reflection) and `memory/reflection.ts` assemble model input and process responses. Hosts coordinate persistence, progress and retries. Inspect [Web memory](../../../apps/web-host/src/modules/agent/memory/) and [IM jobs](../../../apps/web-host/src/modules/im/gateway/memory/) or the active Desktop account and SQLite store.
 
 Keep owner conversations, group context and member information separate. Distinguish prepared output, committed changes, cursor updates and later retrieval. Verify revocation, deletion, concurrent tasks and uncertain commits. Clearing history and forgetting a memory are separate actions. See [commands](COMMANDS.md).
 
 ## Local storage and optional sync
 
-Desktop stores profiles, patterns, daily notes and summaries in [memory files](../../../packages/core/src/agent/memory/desktop-files.ts). The account’s SQLite database holds sessions and retrieval data. Changing the model leaves these records in place. Switching accounts changes the storage scope.
+Desktop stores profiles, patterns, daily notes and summaries in [memory files](../../../packages/core/src/memory/agent-desktop-files.ts). The account’s SQLite database holds sessions and retrieval data. Changing the model leaves these records in place. Switching accounts changes the storage scope.
 
 [Memory sync](../../../apps/desktop/src/main/modules/auth/memory-sync.ts) is separate from project sync and off by default. It covers personal memory, conversation history and summaries. Turning it off stops future exchanges. Remote models can still receive selected excerpts as part of inference. See the [privacy policy](../../legal/en/privacy.md).
 
@@ -35,10 +35,10 @@ Desktop stores profiles, patterns, daily notes and summaries in [memory files](.
 
 | Object | Default | At the boundary |
 | --- | --- | --- |
-| [Session context](../../../packages/core/src/agent/context/prepare.ts) | Sliding 30 minutes | Rebuild on the next preparation. A hit extends the deadline. Equality with the deadline already counts as expired. |
-| [Private reflection](../../../packages/core/src/agent/memory/reflection/window.ts) | 180 seconds idle | Pending turns become eligible. Claiming, extraction and commit still take time. |
+| [Session context](../../../packages/agent/src/context/prepare.ts) | Sliding 30 minutes | Rebuild on the next preparation. A hit extends the deadline. Equality with the deadline already counts as expired. |
+| [Private reflection](../../../packages/agent/src/memory/reflection/window.ts) | 180 seconds idle | Pending turns become eligible. Claiming, extraction and commit still take time. |
 | [Web Host group reflection](../../../apps/web-host/src/modules/im/gateway/memory/triggers.ts) | 180 seconds idle after participation, plus a passive counter | 50 eligible passive group messages can trigger a window. This count does not apply to ordinary private chats. |
-| [Retrieval memory cache](../../../packages/core/src/agent/rag/memory-loader.ts) | Sliding 30 minutes in process, up to 256 entries | Hits renew entries. Expired entries reload on access. Scope revisions and tombstones change the key before expiry. |
+| [Retrieval memory cache](../../../packages/agent/src/rag/memory-loader.ts) | Sliding 30 minutes in process, up to 256 entries | Hits renew entries. Expired entries reload on access. Scope revisions and tombstones change the key before expiry. |
 
 ### Reusing session context
 
@@ -75,7 +75,7 @@ Assume eligible private turns finish at 10:00 and 10:02. The second also hits th
 
 ## When memory entries merge
 
-[Explicit memory edits](../../../packages/core/src/agent/memory/remember.ts) apply removals in the selected scope before looking for the first similar entry.
+[Explicit memory edits](../../../packages/agent/src/memory/remember.ts) apply removals in the selected scope before looking for the first similar entry.
 
 1. Lowercase and retain only letters and digits. Empty strings never match. Equal normalized strings match immediately.
 2. A shorter string of at least six characters matches if it occurs inside the longer one.
@@ -89,4 +89,4 @@ For example, “send weekly report” matches “send weekly report on Friday”
 
 Distinguish explicit edits, reflection and local file persistence.
 
-[`memory/remember.ts`](../../../packages/core/src/agent/memory/remember.ts) → [`memory/reflection.ts`](../../../packages/core/src/agent/memory/reflection.ts) → [`memory/desktop-files.ts`](../../../packages/core/src/agent/memory/desktop-files.ts)
+[`memory/remember.ts`](../../../packages/agent/src/memory/remember.ts) → [`memory/reflection.ts`](../../../packages/agent/src/memory/reflection.ts) → [`memory/agent-desktop-files.ts`](../../../packages/core/src/memory/agent-desktop-files.ts)

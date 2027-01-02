@@ -1,6 +1,6 @@
-import { readAgentPrompt } from '../../../src/agent/context/prompts.js'
+import { readAgentPrompt } from '@gugu/agent/context/prompts'
 import { describe, expect, it } from 'vitest'
-import { agentCurrentDate, agentCurrentTimeReminder, asAgentContextRecord, buildAgentDynamicSnapshot, buildAgentStaticPrompt, formatAgentMemory, formatAgentProjects, formatAgentSource } from '../../../src/agent/index.js'
+import { agentCurrentDate, agentCurrentTimeReminder, asAgentContextRecord, buildAgentDynamicSnapshot, buildAgentStaticPrompt, formatAgentMemory, formatAgentProjects, formatAgentSource } from '@gugu/agent/context/prompt-format'
 
 describe('共享 Agent 提示词和上下文格式', () => {
   it('按时区、语言和可信偏好组装静态提示，不把分钟时间写入稳定前缀', () => {
@@ -28,12 +28,13 @@ describe('共享 Agent 提示词和上下文格式', () => {
     const input = { base: '基础', persona: '', skills: readAgentPrompt('skills.md'), policy: '规则',
       skillIndex: '', timezone: 'UTC', now: new Date() }
     const app = buildAgentStaticPrompt(input)
-    expect(app).toContain('**文件夹卡片**')
-    expect(app).toContain('gugu://open-object')
+    expect(app).toContain('静态 SVG')
+    expect(app).not.toContain('gugu://')
     expect(app).not.toContain('<!-- scene:')
     for (const groupChat of [false, true]) {
       const im = buildAgentStaticPrompt({ ...input, scene: 'im', groupChat })
       expect(im).not.toMatch(/\*\*(卡片展示|文件夹卡片|链接取值|文件引用)\*\*|gugu:\/\/open-object/u)
+      expect(im).not.toContain('静态 SVG')
       expect(im).toContain('location.value')
       expect(im).toContain('原生附件')
     }

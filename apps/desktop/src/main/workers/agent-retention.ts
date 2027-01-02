@@ -1,7 +1,7 @@
-import { createSessionHistoryMaintenance } from '@gugu/core/agent-sessions'
+import { createSessionHistoryMaintenance } from '@gugu/agent-host/sessions/retention'
 import type { SqlDataRuntime } from '@gugu/core/data'
-import { cleanupSubagentSessions } from '@gugu/core/host/sessions'
-import { cleanupSqliteAgentRunRetention, compactSqliteAgentRunStorage } from '@gugu/core/host/run'
+import { cleanupSubagentSessions } from '@gugu/agent-store/subagent/ports'
+import { cleanupSqliteAgentRunRetention, compactSqliteAgentRunStorage } from '@gugu/agent-store/run/sqlite/retention'
 
 /** Agent Run 保留期维护：启动后先跑一次，之后每 6 小时再回收一次。 */
 const AGENT_RUN_RETENTION_FIRST_DELAY_MS = 30_000

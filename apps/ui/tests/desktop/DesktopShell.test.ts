@@ -22,14 +22,19 @@ import { desktopProjectAccess } from '@desktop/projects/access'
 import ProjectWindow from '@desktop/projects/ProjectWindow.vue'
 import { useProjectStore } from '@/stores/projects'
 import { localPtyAccessKey } from '@/views/Terminals/localPtyAccess'
+import { openShellCommand } from '@/views/Terminals/shellCommand'
 import DesktopShell from '@desktop/shell/index.vue'
 
 vi.mock('@desktop/shell/components/DesktopGuguChat.vue', () => ({ default: { render: () => null } }))
 vi.mock('@/views/Terminals/components/InteractivePtyTerminal.vue', async () => {
   const { defineComponent, h } = await import('vue')
   return { default: defineComponent({
-    props: { terminalId: String },
-    setup: props => () => h('div', { 'data-test-pty': props.terminalId }),
+    props: { terminalId: String, paused: Boolean, takeCommand: Function, directoryId: String },
+    setup(props) {
+      const sent = props.takeCommand?.(props.terminalId)
+      return () => h('div', { 'data-test-pty': props.terminalId, 'data-paused': String(props.paused),
+        'data-command': sent?.command, 'data-execute': String(sent?.execute), 'data-directory': props.directoryId })
+    },
   }) }
 })
 
@@ -108,7 +113,7 @@ it('启动时偏好读取失败仍进入项目页，同时显示错误', async (
 
 it('离开终端页再返回时，保留所有终端、当前选择和终端视图实例', async () => {
   const { host, router, cleanup } = await mountShell('terminals', { clients: async () => ok([]) })
-  const rows = () => [...host.querySelectorAll<HTMLButtonElement>('.terminal-item')]
+  const rows = () => [...host.querySelectorAll<HTMLButtonElement>('.terminal-item-icon')]
   const ptys = () => [...host.querySelectorAll('[data-test-pty]')]
   try {
     const add = await vi.waitFor(() => {
@@ -125,6 +130,23 @@ it('离开终端页再返回时，保留所有终端、当前选择和终端视�
     const previousRows = rows()
     const previousPtys = ptys()
     expect(previousPtys).toHaveLength(3)
+    const toggle = host.querySelectorAll<HTMLButtonElement>('.terminal-toggle')[2]!
+    for (const paused of ['true', 'false']) {
+      toggle.click()
+      await nextTick()
+      await nextTick()
+      expect(ptys()[2]?.getAttribute('data-paused')).toBe(paused)
+      expect(ptys()[1]).toBe(previousPtys[1])
+      expect(rows()[1]?.getAttribute('aria-pressed')).toBe('true')
+    }
+    const title = host.querySelector<HTMLElement>('.terminal-heading .is-header')!
+    title.click()
+    await nextTick()
+    title.textContent = '开发服务'
+    title.dispatchEvent(new Event('blur'))
+    await nextTick()
+    expect(rows()[1]?.getAttribute('aria-label')).toBe('开发服务')
+    expect(ptys()[1]).toBe(previousPtys[1])
     expect(previousRows[1]?.getAttribute('aria-pressed')).toBe('true')
 
     await router.push({ name: 'contacts' })
@@ -606,5 +628,34 @@ it('桌面项目看板用 Cmd+Z 撤销删除并可重做', async () => {
     await vi.waitFor(() => expect(undoApply).toHaveBeenCalledExactlyOnceWith('desktop-projects', '撤销项', expect.any(String)))
     expect(host.dispatchEvent(shortcut('y'))).toBe(false)
     await vi.waitFor(() => expect(undoRedo).toHaveBeenCalledExactlyOnceWith('desktop-projects', '重做项', expect.any(String)))
+  } finally { cleanup() }
+})
+
+it('聊天命令选新终端或停用终端只投递一次，运行中的终端保持原样', async () => {
+  const { host, router, cleanup } = await mountShell('terminals', { clients: async () => ok([]) })
+  try {
+    await vi.waitFor(() => expect(host.querySelector('.terminal-add')).toBeTruthy())
+    host.querySelector<HTMLButtonElement>('.terminal-add')!.click()
+    await nextTick()
+    const stoppedId = host.querySelector('[data-test-pty]')!.getAttribute('data-test-pty')!
+    const original = host.querySelectorAll('[data-test-pty]')[1]!
+    expect(original.getAttribute('data-paused')).toBe('false')
+    await router.push('/projects')
+    await openShellCommand(router, 'echo sample', { directory: 'personal' })
+    await vi.waitFor(() => expect(host.querySelectorAll('[data-command]')).toHaveLength(1))
+    expect(host.querySelector('[data-command]')?.getAttribute('data-directory')).toBe('personal')
+    const path = router.currentRoute.value.fullPath
+    await router.push('/projects')
+    await router.push(path)
+    await nextTick()
+    expect(host.querySelectorAll('[data-command]')).toHaveLength(1)
+    await router.push('/projects')
+    await openShellCommand(router, 'echo again', { directory: 'personal', id: stoppedId })
+    await vi.waitFor(() => expect(host.querySelector('[data-command="echo again"]')?.getAttribute('data-test-pty')).toBe(stoppedId))
+    expect(host.querySelector('[data-command="echo again"]')?.getAttribute('data-execute')).toBe('false')
+    expect(host.querySelector('[data-command="echo sample"]')?.getAttribute('data-execute')).toBe('true')
+    expect(host.querySelectorAll('[data-test-pty]')).toHaveLength(3)
+    expect(host.contains(original)).toBe(true)
+    expect(original.getAttribute('data-paused')).toBe('false')
   } finally { cleanup() }
 })

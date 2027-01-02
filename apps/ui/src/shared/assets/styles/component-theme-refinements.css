@@ -10,9 +10,6 @@
 html[data-theme][data-family] .hover-card-fx:not(.fc-card):not(.folder-card):not(.note-card):not(.proj-card) {
   transition: var(--card-motion), box-shadow var(--motion-hover-card) ease;
 }
-html[data-theme][data-family] .sample-project-card {
-  transition: var(--project-card-motion);
-}
 html[data-theme][data-family] .cal-chip::after {
   background: var(--calendar-chip-hover-overlay) !important;
   transition: var(--card-overlay-motion) !important;
@@ -29,12 +26,8 @@ html[data-theme][data-family] .task-card:hover { box-shadow: var(--card-shadow-h
    仍由各自组件负责。此处的旧暗色压制规则已整体移除，不要在主题层恢复玻璃宿主 hover。 */
 /* .proj-card:hover::after 不再在此强灭：项目卡 sheen 已改为消费各主题令牌，
    暗色取主题自身定义的克制白（7.5~8%），明暗手感一致（2026-09-08）。 */
-html[data-theme='dark'][data-family] .sample-project-card:hover::after {
-  opacity: 0 !important;
-}
 
 /* ── Primary action fill ────────────────────────────────────────────────────────────── */
-html[data-theme][data-family] .sample-topbar .sample-primary,
 html[data-theme][data-family] .cal-sidebar .add-proj-btn,
 html[data-theme][data-family] .event-form-body .popup-save,
 html[data-theme][data-family] .sched-page .btn-primary {
@@ -44,8 +37,6 @@ html[data-theme][data-family] .sched-page .btn-primary {
   box-shadow: none !important;
   transition: filter var(--motion-hover-control) var(--motion-ease-standard) !important;
 }
-html[data-theme][data-family] .sample-topbar .sample-primary:hover,
-html[data-theme][data-family] .sample-topbar .sample-primary:hover,
 html[data-theme][data-family] .cal-sidebar .add-proj-btn:hover,
 html[data-theme][data-family] .event-form-body .popup-save:not(:disabled):hover,
 html[data-theme][data-family] .sched-page .btn-primary:not(:disabled):hover {

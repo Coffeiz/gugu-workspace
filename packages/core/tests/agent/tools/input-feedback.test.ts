@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
-import { createToolRegistry } from '../../../src/agent/tools/registry.js'
-import { createProjectTool } from '../../../src/agent/tools/projects/index.js'
+import { createToolRegistry } from '@gugu/agent/tools/registry'
+import { createProjectTool } from '../../../src/projects/agent-index.js'
 import { PROJECT_COLOR_PRESETS } from '../../../src/projects/colors.js'
-import type { ToolDefinition, ToolScope } from '../../../src/agent/tools/contracts.js'
-import type { ToolResult } from '../../../src/agent/models.js'
+import type { ToolDefinition, ToolScope } from '@gugu/agent/tools/contracts'
+import type { ToolResult } from '@gugu/agent/models'
 
 const identity = { ownerId: 'owner-a', sessionId: '1', runId: 'run-a' }
 const scope: ToolScope = { identity, roundId: 'round', resolution: null, signal: new AbortController().signal, execute: vi.fn() }
@@ -105,4 +105,16 @@ describe('修复回执经过实际注册器调用', () => {
       expect(completed).toBe(true)
     }
   })
+})
+
+it('适配统计仅上报工具名，统计异常不改变数组回执或触发额外派发', async () => {
+  const original = { kind: 'completed', successful: true, mutated: false, value: [{ id: 7 }] } as const
+  const f = fixture(original)
+  const onInputAdapted = vi.fn(() => { throw new Error('统计不可用') })
+  const current = { ...scope, onInputAdapted }
+  expect(await f.dispatch({ project_id: '7' }, current)).toEqual(original)
+  expect(await f.dispatch({ project_id: 7 }, current)).toEqual(original)
+  expect(await f.dispatch({ project_id: '不合法' }, current)).toMatchObject({ executed: false })
+  expect(onInputAdapted.mock.calls).toEqual([['feedback']])
+  expect(f.execute).toHaveBeenCalledTimes(2)
 })

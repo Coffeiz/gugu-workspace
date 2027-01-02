@@ -7,18 +7,18 @@
 
       <form @submit.prevent="handleRegister" novalidate>
         <div class="field">
-          <label>{{ t('auth.username') }}</label>
+          <label class="form-field-title">{{ t('auth.username') }}</label>
           <input v-model="form.username" type="text" :placeholder="t('auth.usernameRule')"
             autocomplete="username" :disabled="loading" />
         </div>
 
         <div class="field">
-          <label>{{ t('auth.email') }}</label>
+          <label class="form-field-title">{{ t('auth.email') }}</label>
           <input v-model="form.email" type="email" placeholder="your@email.com"
             autocomplete="email" :disabled="loading" />
         </div>
         <div v-if="registrationVerificationEnabled" class="field">
-          <label>{{ t('auth.registrationCode') }}</label>
+          <label class="form-field-title">{{ t('auth.registrationCode') }}</label>
           <div class="code-field-row">
             <input v-model="form.verificationCode" type="text" inputmode="numeric" maxlength="6"
               autocomplete="one-time-code" :placeholder="t('auth.registrationCodePlaceholder')"
@@ -32,12 +32,12 @@
           <p class="field-hint">{{ t('auth.registrationCodeHint') }}</p>
         </div>
         <div class="field">
-          <label>{{ t('auth.password') }}</label>
+          <label class="form-field-title">{{ t('auth.password') }}</label>
           <input v-model="form.password" type="password" :placeholder="t('auth.passwordRule')"
             autocomplete="new-password" :disabled="loading" />
         </div>
         <div class="field">
-          <label>{{ t('auth.confirmPassword') }}</label>
+          <label class="form-field-title">{{ t('auth.confirmPassword') }}</label>
           <input v-model="form.confirmPassword" type="password" :placeholder="t('auth.confirmPassword')"
             autocomplete="new-password" :disabled="loading" />
         </div>
@@ -162,15 +162,15 @@ onBeforeUnmount(() => { if (countdownTimer) clearInterval(countdownTimer) })
 
 <style scoped src="./auth-form.css"></style>
 <style scoped>
-.code-field-row { display: flex; align-items: center; gap: 8px; }
+.code-field-row { display: flex; align-items: center; gap: var(--space-sm); }
 .code-field-row input { min-width: 0; flex: 1; }
-.field-hint { margin: 6px 0 0; color: var(--content-tertiary); font-size: 11px; line-height: 1.5; }
+.field-hint { margin: 6px 0 0; color: var(--content-tertiary); font-size: var(--font-size-xs); line-height: 1.5; }
 .success-msg {
-  font-size: 12px; color: var(--status-success); margin-bottom: 12px;
-  padding: 8px 12px; border-radius: 9px; background: var(--status-success-bg);
+  font-size: var(--font-size-sm); color: var(--status-success); margin-bottom: var(--space-md);
+  padding: var(--space-sm) var(--space-md); border-radius: 9px; background: var(--status-success-bg);
   border: 1px solid color-mix(in srgb, var(--status-success) 18%, transparent);
 }
 
-.register-options { display: grid; gap: var(--space-sm, 8px); margin-block: 12px; color: var(--text-secondary); font-size: 13px; }
+.register-options { display: grid; gap: var(--space-sm, 8px); margin-block: var(--space-md); color: var(--text-secondary); font-size: var(--font-size-ui); }
 .register-options :deep(.app-checkbox__label) { display: block; line-height: 1.5; }
 </style>

@@ -1,15 +1,10 @@
-.chat-model-group-title { font-weight: 600; }
+.chat-model-group-title { font-weight: var(--font-weight-semibold); }
 .chat-model-group-title--divided {
   margin-top: 6px;
   border-top: 1px solid var(--panel-divider);
 }
-.chat-model-section { padding: 6px 10px; color: var(--content-tertiary); font-size: 11px; }
+.chat-model-section { padding: 6px 10px; color: var(--content-tertiary); font-size: var(--font-size-xs); }
 .chat-model-section.chat-model-group-title--divided { padding-top: 10px; }
-.chat-model-history-hint {
-  max-inline-size: 26em;
-  white-space: normal;
-  line-height: 1.5;
-  color: var(--content-secondary);
-}
-.chat-composer-option { display: flex; align-items: center; gap: 8px; }
+.chat-composer-option { display: flex; align-items: center; gap: var(--space-sm); }
+.chat-composer-option > svg { flex: none; }
 .chat-composer-option > span { white-space: normal; overflow-wrap: anywhere; }

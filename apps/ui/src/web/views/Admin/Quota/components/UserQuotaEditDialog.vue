@@ -10,9 +10,9 @@
         <p class="modal-title">{{ t('adminQuota.editQuota') }}</p>
         <p class="modal-subtitle">{{ user.display_name || user.username }}</p>
 
-        <div class="quota-fields quota-fields--single" style="margin-top:18px">
+        <div class="quota-fields quota-fields--single" style="margin-top:var(--space-lg)">
           <div class="quota-field">
-            <label class="qf-label">{{ t('adminQuota.searchDaily') }}
+            <label class="qf-label form-field-title">{{ t('adminQuota.searchDaily') }}
               <span class="qf-hint">{{ t('adminQuota.dayReset') }}</span>
             </label>
             <div class="qf-input-row">
@@ -80,30 +80,27 @@ function save() {
   border-radius: 16px; padding: 28px 28px var(--space-xl); width: 420px;
   box-shadow: 0 8px 40px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.06);
 }
-.modal-title { font-size: 16px; font-weight: 700; color: rgba(255,255,255,0.92); margin-bottom: 6px; }
-.modal-subtitle { font-size: 13px; color: rgba(255,255,255,0.35); }
+.modal-title { font-size: var(--font-size-lg); font-weight: var(--font-weight-semibold); color: var(--content-heading); margin-bottom: 6px; }
+.modal-subtitle { font-size: var(--font-size-ui); color: var(--content-secondary); }
 .quota-fields { display: grid; }
 .quota-fields--single { grid-template-columns: 1fr; gap: var(--space-lg); }
-.quota-field { display: flex; flex-direction: column; gap: var(--space-sm); }
-.qf-label {
-  display: flex; align-items: center; gap: var(--space-sm); font-size: 12px; font-weight: 600;
-  color: rgba(255,255,255,0.4); letter-spacing: 0.04em;
-}
+.quota-field { display: flex; flex-direction: column; gap: var(--space-xs); }
+.qf-label { display: flex; align-items: center; gap: var(--space-sm); }
 .qf-input-row { display: flex; align-items: center; gap: var(--space-sm); }
-.qf-input { flex: 1; height: 34px; padding: 0 var(--space-md); border-radius: 9px; font-size: 13px; outline: none; }
-.qf-unit { font-size: 12px; color: rgba(255,255,255,0.3); white-space: nowrap; }
-.qf-presets { display: flex; gap: 6px; flex-wrap: wrap; }
+.qf-input { flex: 1; height: var(--control-height-md); padding: 0 var(--space-md); border-radius: 9px; font-size: var(--font-size-ui); outline: none; }
+.qf-unit { font-size: var(--font-size-sm); color: var(--content-tertiary); white-space: nowrap; }
+.qf-presets { display: flex; gap: var(--space-sm); flex-wrap: wrap; }
 .preset-chip {
-  padding: 3px 10px; border-radius: 7px; font-size: 11px; cursor: pointer;
+  padding: 3px 10px; border-radius: 7px; font-size: var(--font-size-xs); cursor: pointer;
   border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.04);
-  color: rgba(255,255,255,0.4); transition: all 0.12s;
+  color: var(--content-secondary); transition: all 0.12s;
 }
-.preset-chip:hover { background: rgba(255,255,255,0.09); color: rgba(255,255,255,0.7); }
-.modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 22px; }
+.preset-chip:hover { background: rgba(255,255,255,0.09); color: var(--content-primary); }
+.modal-actions { display: flex; justify-content: flex-end; gap: var(--space-xs); margin-top: 22px; }
 .btn-cancel, .btn-confirm {
-  padding: 7px 18px; border-radius: 9px; font-size: 13px; cursor: pointer;
+  padding: 7px 18px; border-radius: 9px; font-size: var(--font-size-ui); cursor: pointer;
 }
-.btn-cancel { border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.06); color: rgba(255,255,255,0.55); }
-.btn-confirm { border: none; background: var(--action-primary-bg); color: var(--content-on-accent); font-weight: 600; box-shadow: none; }
+.btn-cancel { border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.06); color: var(--content-body); }
+.btn-confirm { border: none; background: var(--action-primary-bg); color: var(--content-on-accent); font-weight: var(--font-weight-medium); box-shadow: none; }
 .btn-confirm:disabled { opacity: 0.5; cursor: default; }
 </style>

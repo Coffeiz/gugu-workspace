@@ -1,16 +1,17 @@
 import { imPrivateSessionSql, freezePrivateReflectionWindow, hasPrivateReflectionLedger, observePrivateReflectionTurn, recordPrivateReflectionCompletion, settlePrivateReflectionWindow } from '../../../agent/memory/reflection/intervals.js'
-import { coveredReflectionPrefix, PRIVATE_REFLECTION_IDLE_SECONDS } from '@gugu/core/agent/memory/reflection/window'
-import { parseCompactionReflectionEdits, type CompactionReflectionEdits } from '@gugu/core/agent/memory/owner-reflection-edits'
+import { coveredReflectionPrefix, PRIVATE_REFLECTION_IDLE_SECONDS } from '@gugu/agent/memory/reflection/window'
+import { parseCompactionReflectionEdits, type CompactionReflectionEdits } from '@gugu/agent/memory/owner-reflection-edits'
 import { createHash,randomUUID } from 'node:crypto'
 import type { PoolClient } from 'pg'
-import { MessageArea,buildOwnerReflectionInput,isRunQuestionAnswer,runReflection,stableJson,
-  type CanonicalRunContext,type RunIdentity } from '@gugu/core/agent'
-import { imContextPolicy } from '@gugu/core/agent/scenes/im'
+import { MessageArea, isRunQuestionAnswer, stableJson } from '@gugu/agent/context/history/canonical-history'
+import { buildOwnerReflectionInput, runReflection } from '@gugu/agent/memory/reflection'
+import { type CanonicalRunContext, type RunIdentity } from '@gugu/agent/models'
+import { imContextPolicy } from '@gugu/agent/scenes/im/index'
 import { ownerMemoryLockKey } from '../../../../shared/owner-memory-lock.js'
 import { normalizeOwnerId } from '../../../../shared/owner-context.js'
-import { decryptAgentDispatchInput } from '../../../agent/run/dispatch.js'
-import { createPostgresAgentRunStore } from '../../../agent/run/store.js'
-import { recordAgentUsage } from '../../../agent/run/usage.js'
+import { decryptAgentDispatchInput } from '@gugu/agent-store/run/postgres/dispatch'
+import { createPostgresAgentRunStore } from '@gugu/agent-host/postgres/store'
+import { recordAgentUsage } from '@gugu/agent-store/run/postgres/usage'
 import { imActorInputForDispatch } from '../agent/reconstruct.js'
 import { createPostgresImAccess } from '../inbound/access.js'
 import { createImRunScope } from '../agent/scope.js'
@@ -417,11 +418,14 @@ export function createImReflectionService(options:ImReflectionServiceOptions):Im
         // 连续成功对话重置同scope窗口，不修改已准备的正向文件计划。
         const privateOwner = src.actor.chatType === 'c2c' && scope.type === 'owner'
         const idleDue = privateOwner ? await observePrivateReflectionTurn(client, identity, throughMessageSeq) : null
-        await client.query(`UPDATE gugu_im_reflection_jobs SET next_attempt_at=coalesce($5::timestamptz,clock_timestamp()+$4*interval '1 second')
+        // 本轮任务和历史一起变为可领取。其他运行只重置闲置计时，不改变租约和退避状态。
+        await client.query(`UPDATE gugu_im_reflection_jobs SET
+          state=CASE WHEN id=$6 AND state='pending' THEN 'ready' ELSE state END,
+          next_attempt_at=coalesce($5::timestamptz,clock_timestamp()+$4*interval '1 second')
           WHERE user_id=$1 AND scope_hash=$2 AND window_key='run'
             AND (state='pending' OR (state='ready' AND (NOT $3 OR next_attempt_at>statement_timestamp()))
               OR (state='deferred' AND NOT $3))`,
-          [identity.ownerId,scopeHash,privateOwner,PRIVATE_REFLECTION_IDLE_SECONDS,idleDue])
+          [identity.ownerId,scopeHash,privateOwner,PRIVATE_REFLECTION_IDLE_SECONDS,idleDue,job.id])
       }
     },
     async createFinalizer(input){
@@ -440,14 +444,12 @@ export function createImReflectionService(options:ImReflectionServiceOptions):Im
         }catch(error){await client.query('ROLLBACK');throw error}finally{client.release()}
       }
       return {
+        requestMode: 'summary',
         async complete(value){
           if(!value.text.trim())return
           if(!same(input.identity,value.identity))throw invalid()
-          if(await options.memoryEnabled(value.identity)!==true)return
-          const ready=await options.pool.query(`UPDATE gugu_im_reflection_jobs SET state='ready',next_attempt_at=CASE WHEN state='deferred' THEN LEAST(next_attempt_at,clock_timestamp()) ELSE next_attempt_at END
-            WHERE user_id=$1 AND session_id=$2 AND run_id=$3 AND state IN('pending','deferred')`,[value.identity.ownerId,value.identity.sessionId,value.identity.runId])
-          if(!ready.rowCount)return
-          try{await options.pool.query("SELECT pg_notify('gugu_im_reflection_ready','')");notify()}catch{options.diagnose('reflection_notification_pending')}
+          // 仅唤醒本地消费者。跨进程及重启由已有轮询接管，领取时仍须复核权限。
+          notify()
         },
       }
     },
@@ -574,7 +576,7 @@ export function createImReflectionService(options:ImReflectionServiceOptions):Im
             if(!targets.length)throw new Stale()
             const{current}=await files.read(currentJob)
             const instruction=currentJob.scope.type==='owner'
-              ?'只维护owner自己的记忆。增量JSON字段profile_add/profile_remove/pattern_add/pattern_remove/daily/summary/lens_hint/perception；稳定画像和阶段事件分开。群聊只学习owner原话及其私人工具结果，不学习群助手回复。'
+              ?'只维护owner自己的记忆。增量JSON字段profile_add/profile_remove/pattern_add/pattern_remove/daily/summary/lens_hint；稳定画像和阶段事件分开。群聊只学习owner原话及其私人工具结果，不学习群助手回复。'
               :currentJob.scope.type==='group'?'只维护本群公开记忆，禁止提取成员个人画像。JSON字段profile_add/profile_remove/daily/summary。'
                 :'只维护此平台用户在此群或私聊scope的个人记忆，不能跨群或学习其他发言人。JSON字段profile/pattern/daily/summary。'
             const delta=stableJson({current, target_scope:currentJob.scope, messages:targets})

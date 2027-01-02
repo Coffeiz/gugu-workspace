@@ -1,12 +1,12 @@
 import { withChatReasoning } from '@gugu/model-gateway/providers'
 import { immediateImCommandReply, normalizeImWorkspaceArgument } from '@gugu/core/im/shortcut'
 import { runDesktopWorkspaceExtra, type DesktopWorkspaceCommands } from './workspace-command.js'
-import { cleanGreeting } from '@gugu/core/agent'
-import { parseAgentCommand, parseDesktopWorkspaceCommand, desktopWorkspaceReply } from '@gugu/core/agent/commands/menu'
-import { isAgentCommandHelpArgument } from '@gugu/core/agent/commands/help'
+import { cleanGreeting } from '@gugu/agent/scenes/greeting/index'
+import { parseAgentCommand, parseDesktopWorkspaceCommand, desktopWorkspaceReply } from '@gugu/agent/commands/menu'
+import { isAgentCommandHelpArgument } from '@gugu/agent/commands/help'
 import { setTimeout as delay } from 'node:timers/promises'
 import { DESKTOP_CHANNELS, type DesktopAgentChatEvent, type DesktopAgentEventPage, type DesktopAgentMessage } from '@gugu/core/desktop'
-import type { RagQueryEmbeddingSettings } from '@gugu/core/agent/rag'
+import type { RagQueryEmbeddingSettings } from '@gugu/core/rag'
 import { DesktopError } from '../../core-host.js'
 import type { createDesktopAgentModelService } from './model.js'
 import type { IpcHandlers, IpcHost } from '../../adapters/ipc/types.js'
@@ -22,7 +22,7 @@ export function agentSessionHandlers(host: IpcHost, model: ReturnType<typeof cre
   const observers = new Map<string, AbortController>()
   async function observeRun(id: number, runId: string, operationId: string,
     streaming: ((event: DesktopAgentChatEvent) => void) | undefined, connection: unknown,
-    replaying = false, releaseSend?: () => void) {
+    replaying = false, releaseSend?: () => void, eventsOnly = false) {
     const observed = connection instanceof AbortSignal ? connection : undefined
     // 和 Web SSE 一样，持续观察直到 Run 终态或 Renderer 断开，不用固定时限截断长任务。
     if (observers.has(operationId)) throw new DesktopError('conflict', '聊天事件连接已存在')
@@ -33,6 +33,7 @@ export function agentSessionHandlers(host: IpcHost, model: ReturnType<typeof cre
     let cursor = 0
     let error: string | undefined
     let awaitingUserInteraction = false
+    let forwardedDone = false
     let changed = new AbortController()
     const unsubscribe = host.onAgentRunChanged?.((sessionId, changedRunId) => {
       if (sessionId === id && changedRunId === runId) changed.abort()
@@ -68,6 +69,8 @@ export function agentSessionHandlers(host: IpcHost, model: ReturnType<typeof cre
             'interaction_resolved', '_context_compaction', 'retry', 'notice', 'error', 'done', 'session_title', 'session_goal']
             .includes(event.type)) streaming({ type: 'projected', operationId,
               event: replaying && event.type === 'display_event' ? { ...event, replayed: true } : event })
+          if (streaming && !signal.aborted && event.type === 'done' && !event.interrupted)
+            forwardedDone = true
           if (event.type !== 'display_event' || !event.item || typeof event.item !== 'object') continue
           const item = event.item as { kind?: string; eventId?: string; text?: string }
           if (item.kind !== 'assistant' || typeof item.eventId !== 'string' || typeof item.text !== 'string') continue
@@ -81,6 +84,8 @@ export function agentSessionHandlers(host: IpcHost, model: ReturnType<typeof cre
         if (page.status === 'cancelled') throw new DesktopError('cancelled', '操作已取消')
         if (['failed', 'startup_failed', 'unknown'].includes(page.status))
           throw new DesktopError('model_unavailable', error ?? '生成失败，请稍后重试')
+        // 仅明确消费事件的调用方可省略历史。等待交互、缺少终态和旧客户端仍返回完整结果。
+        if (eventsOnly && forwardedDone && page.status === 'completed') return []
         if (page.status === 'completed' || (page.status === 'waiting' && awaitingUserInteraction)
           || page.events.some(event => event.type === 'done' && event.interrupted === true))
           return host.request('agent.sessions.messages', { id })
@@ -107,14 +112,20 @@ export function agentSessionHandlers(host: IpcHost, model: ReturnType<typeof cre
         if (command.action === 'model' && 'id' in command && typeof command.id === 'number'
           && Number.isSafeInteger(command.id) && command.id > 0) {
           const modelId = 'modelId' in command ? command.modelId : undefined
+          const {full,version,effort,importOnly}=command as Record<string,unknown>
+          if(version!==undefined&&!Number.isSafeInteger(version)||effort!==undefined&&typeof effort!=='string')throw new DesktopError('invalid_request','会话模型参数无效')
           if (modelId !== undefined) {
             const catalog = await model.listForChat()
-            if (!catalog.items.some(item => item.id === modelId))
+            if (!catalog.items.some(item => item.id === modelId&&(!effort||effort==='default'||item.reasoningEfforts?.includes(effort))))
               throw new DesktopError('invalid_request', '会话模型不可用')
           }
           return host.request('agent.sessions.model', { id: command.id,
-            ...(modelId === undefined ? {} : { modelId }) })
+            ...(full===true?{full}:{}),...(modelId === undefined ? {} : { modelId,version,effort,importOnly:importOnly===true }) })
         }
+        if (command.action === 'approval' && 'id' in command && 'command' in command)
+          return host.request('agent.sessions.approval', { id: command.id, command: command.command })
+        if (command.action === 'tracking' && 'id' in command && 'command' in command)
+          return host.request('agent.sessions.tracking', { id: command.id, command: command.command })
         if (command.action === 'pins' && 'id' in command && typeof command.id === 'number' && 'command' in command)
           return host.request('agent.sessions.pins', { id: command.id, command: command.command })
         if (command.action === 'disconnect' && 'operationId' in command && typeof command.operationId === 'string') {
@@ -205,8 +216,10 @@ export function agentSessionHandlers(host: IpcHost, model: ReturnType<typeof cre
               if (controller.signal.aborted) await host.request('agent.sessions.cancelRun', { id, runId: operation })
               return await observeRun(id, operation, operationId, streaming || undefined, deliverySignal, false, releaseSend)
             }
-            const selection = await model.resolveRunModelSelection(modelId ?? await host.request<string | null>('agent.sessions.model', { id }) ?? undefined)
-            const embedding = await resolveEmbedding?.()
+            const [selection, embedding] = await Promise.all([
+              (async () => model.resolveRunModelSelection(modelId ?? await host.request<string | null>('agent.sessions.model', { id }) ?? undefined))(),
+              resolveEmbedding?.(),
+            ])
             if (controller.signal.aborted) throw new DesktopError('cancelled', '操作已取消')
             const started = await host.request<{ run_id: string; session_id?: number; user_message_id?: number; client_message_id?: string }>('agent.sessions.startRun', {
               id, text: text.trim(), clientId: clientMessageId ?? operationId, model: withChatReasoning(selection.config, 'reasoningEffort' in command ? command.reasoningEffort : undefined), modelId: selection.id,
@@ -222,7 +235,8 @@ export function agentSessionHandlers(host: IpcHost, model: ReturnType<typeof cre
               ...(clientMessageId ? { client_message_id: clientMessageId } : {}),
             })
             if (controller.signal.aborted) await host.request('agent.sessions.cancelRun', { id, runId })
-            return await observeRun(id, runId, operationId, streaming || undefined, deliverySignal, false, releaseSend)
+            return await observeRun(id, runId, operationId, streaming || undefined, deliverySignal, false, releaseSend,
+              'eventsOnly' in command && command.eventsOnly === true && started.session_id === id)
           } finally {
             opening.delete(operationId)
             releaseSend()
@@ -232,7 +246,8 @@ export function agentSessionHandlers(host: IpcHost, model: ReturnType<typeof cre
           && 'runId' in command && typeof command.runId === 'string' && /^[A-Za-z0-9:_-]{1,128}$/.test(command.runId)
           && 'operationId' in command && typeof command.operationId === 'string' && /^[0-9a-f-]{36}$/i.test(command.operationId)) {
           const sink = typeof responseSink === 'function' ? responseSink as (event: DesktopAgentChatEvent) => void : publish
-          return observeRun(command.id, command.runId, command.operationId, sink, connection, true)
+          return observeRun(command.id, command.runId, command.operationId, sink, connection, true, undefined,
+            'eventsOnly' in command && command.eventsOnly === true)
         }
         if ((command.action === 'rename' || command.action === 'delete') && 'id' in command
           && 'operationId' in command && typeof command.operationId === 'string') {
@@ -297,8 +312,10 @@ export function agentSessionHandlers(host: IpcHost, model: ReturnType<typeof cre
           const eventId = 'operationId' in command && typeof command.operationId === 'string' ? command.operationId : undefined
           if (!recovering && (!reply || !eventId)) throw new DesktopError('invalid_request', '交互回复无效')
           const modelId = await host.request<string | null>('agent.sessions.runModel', { id, runId })
-          const config = await model.resolveRunModel(modelId ?? undefined)
-          const embedding = await resolveEmbedding?.()
+          const [config, embedding] = await Promise.all([
+            model.resolveRunModel(modelId ?? undefined),
+            resolveEmbedding?.(),
+          ])
           return host.request('agent.sessions.respond', { id, runId, promptId,
             ...(recovering ? {} : { ...reply, eventId }), model: config, ...(embedding ? { embedding } : {}) })
         }
@@ -324,6 +341,7 @@ export function agentSessionHandlers(host: IpcHost, model: ReturnType<typeof cre
           return host.request('agent.sessions.messages', { id: command.id })
         if (command.action === 'create' && 'title' in command && 'operationId' in command && typeof command.operationId === 'string')
           return host.request('agent.sessions.create', {
+            ...('approvalMode' in command ? { approvalMode: command.approvalMode } : {}),
             title: command.title, ...('greeting' in command ? { greeting: command.greeting } : {}),
           }, command.operationId)
       }

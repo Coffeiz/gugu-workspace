@@ -1,10 +1,13 @@
+import { readTrustedQqMessageFormat } from '../reply-settings.js'
 import { projectSkillDirectoryEntry } from '@gugu/core/skills'
-import { readAgentPrompt, readAgentPromptSet } from '@gugu/core/agent/context/prompts'
+import { readAgentPrompt, readAgentPromptSet, readImGroupRules } from '@gugu/agent/context/prompts'
 import type { Pool } from 'pg'
-import { agentCurrentTimeReminder, asAgentContextRecord, type AgentStaticPromptInput, type CanonicalContextPorts,
-  type ContextDataPorts, type ContextSourcePorts, type ContextSourceSelection, type HistoryIdentity, type Json, type RunIdentity } from '@gugu/core/agent'
+import { agentCurrentTimeReminder, asAgentContextRecord, type AgentStaticPromptInput } from '@gugu/agent/context/prompt-format'
+import { resolveSessionTurnScene } from '@gugu/agent/scenes/policy'
+import { type CanonicalContextPorts, type ContextDataPorts, type ContextSourcePorts } from '@gugu/agent/ports'
+import { type ContextSourceSelection, type HistoryIdentity, type Json, type RunIdentity } from '@gugu/agent/models'
 import { type ImActor } from '@gugu/core/im/access'
-import { imActorContextPolicy, imCanUseTool } from '@gugu/core/agent/scenes/im'
+import { imActorContextPolicy, imCanUseTool, projectImPromptFacts } from '@gugu/agent/scenes/im/index'
 import { formatPlatformUserMemory } from '@gugu/core/im/memory-context'
 import type { SkillMetadata } from '@gugu/core/skills'
 import { normalizeOwnerId } from '../../../../shared/owner-context.js'
@@ -12,15 +15,15 @@ import { createLocalPreferenceTextFiles } from '../../../preferences/persistence
 import { createAgentPreferenceContextSources } from '../../../agent/context/preferences.js'
 import { createAgentOverviewSources } from '../../../agent/context/overview.js'
 import { createAgentImChannelLoader, type AgentImPlatform } from '../../../agent/context/channels.js'
-import type { AgentContextBuilderPorts } from '@gugu/core/agent'
+import type { AgentContextBuilderPorts } from '@gugu/agent/context/builder'
 import { createAgentMemoryContextLoader, type AgentMemoryVectorSearchFactory } from '../../../agent/memory/context.js'
 import { createAgentKnowledgeOverviewLoader } from '../../../agent/tools/knowledge/list.js'
 import { createLocalAgentKnowledgeReadStore } from '../../../agent/rag/knowledge.js'
-import { agentContextSnapshotPrefix } from '@gugu/core/agent'
+import { agentContextSnapshotPrefix } from '@gugu/agent/context/builder'
 
 /** Provider恢复正式固定前缀；优先本Run冻结效果，已提交后按相同访问版本读取权威快照。 */
 export async function readImFrozenRequestPrefix(pool: Pick<Pool, 'query'>, identity: RunIdentity,
-  context: import('@gugu/core/agent').CanonicalRunContext) {
+  context: import('@gugu/agent/models').CanonicalRunContext) {
   if (context.identity.ownerId !== identity.ownerId || context.identity.sessionId !== identity.sessionId || context.identity.runId !== identity.runId)
     throw new ImContextServicesError('invalid_scope')
   let snapshot = context.sourceEffects?.sessionSnapshot.state.context
@@ -111,10 +114,13 @@ export async function createImAgentContextServices(options: {
   try {
     const defaults = readAgentPromptSet(options.promptRoot)
     const compact = readAgentPrompt('compress_conv.md', options.promptRoot)
-    const group = selection.groupChat ? readAgentPrompt('im/group_chat.md', options.promptRoot) : ''
+    const group = readImGroupRules(selection.groupChat, options.promptRoot) ?? ''
     if (!defaults.base.trim() || !compact.trim()) throw new Error()
     prompts = { ...defaults, compact, group }
   } catch { throw new ImContextServicesError('unavailable') }
+  const imFacts = projectImPromptFacts(actor, actor.platform === 'qq'
+    ? await read(identity, options.signal, false, () => readTrustedQqMessageFormat(options.pool, actor, actor.chatType))
+    : undefined)
   async function readSkillIndex() {
     const catalog = imCanUseTool(actor, 'use_skill')
       ? await read(identity, options.signal, false, () => options.skillCatalog(identity, options.signal)) : []
@@ -179,7 +185,8 @@ export async function createImAgentContextServices(options: {
       assertSelection(candidate, target)
       const preferences = asAgentContextRecord(restrictedGroupStyle ?? (selection.contextPolicy.loadOwnerContext ? styles ?? {} : {}), 'IM 样式偏好')
       return { base: prompts.base, persona: prompts.persona, skills: prompts.skills, policy: prompts.policy,
-        afterBasePrompt: prompts.group, skillIndex, timezone, now: new Date(options.now()), groupChat: selection.groupChat, scene: 'im',
+        imFacts, imGroupRules: prompts.group, skillIndex, timezone, now: new Date(options.now()), groupChat: selection.groupChat,
+        scene: resolveSessionTurnScene({ imBound: true, localReply: false }),
         locale: typeof preferences.locale === 'string' ? preferences.locale : selection.locale,
         personalityPreferenceEnabled: truthy(preferences.personality_preference_enabled),
         personalityPreference: typeof preferences.personality_preference === 'string' ? preferences.personality_preference : undefined,

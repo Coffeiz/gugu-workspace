@@ -1,15 +1,15 @@
 import { responsesDriver } from '@gugu/model-gateway/providers/openai/responses'
 import { describe, expect, it } from 'vitest'
-import type { CanonicalMessage } from '../../../src/agent/models.js'
+import type { CanonicalMessage } from '@gugu/agent/models'
 import type { JsonObject } from '@gugu/model-gateway/providers/contracts'
 import type { ProviderConfig, ProviderWire } from '@gugu/model-gateway/providers/contracts'
-import { ProviderRuntime } from '../../../src/agent/providers/runtime.js'
-import { runContextBranch } from '../../../src/agent/memory/reflection.js'
+import { ProviderRuntime } from '@gugu/agent/providers/runtime'
+import { runContextBranch } from '@gugu/agent/memory/reflection'
 import { outputBudget, parseStructuredJson } from '@gugu/model-gateway/providers/standalone'
 import { providerSelection } from '@gugu/model-gateway/providers/registry'
 import { streamWithRetry } from '@gugu/model-gateway/providers/retry'
 import { ProviderError } from '@gugu/model-gateway/providers/errors'
-import { MessageArea, canonicalToolRound } from '../../../src/agent/context/history/canonical-history.js'
+import { MessageArea, canonicalToolRound } from '@gugu/agent/context/history/canonical-history'
 import { anthropicDriver, anthropicPolicy } from '@gugu/model-gateway/providers/anthropic/driver'
 import { mergeOpenaiSystemMessages, prepareOpenAiCache, projectOpenai, renderOpenaiHistory, sanitizeOpenaiToolHistory, transformOpenaiWireHistory } from '@gugu/model-gateway/providers/openai/history'
 import { normalizedToolCall, normalizeOpenaiUsage, openaiDriver, openaiPolicy } from '@gugu/model-gateway/providers/openai/driver'
@@ -293,7 +293,7 @@ describe('OpenAI缓存、分片与真实请求边界', () => {
     expect(output.at(-1)).toMatchObject({ type: 'complete', text: '最终成功' })
   })
   it('真实Chat的maxRetries=2只发送三次429请求，耗尽安全失败而不泄漏上游正文', async () => {
-    const f = transport({ error: { message: 'synthetic-secret 上游私有正文' } }, { status: 429 }), input = invocation(), pauses: number[] = [], output: import('../../../src/agent/models.js').ProviderEvent[] = []
+    const f = transport({ error: { message: 'synthetic-secret 上游私有正文' } }, { status: 429 }), input = invocation(), pauses: number[] = [], output: import('@gugu/agent/models').ProviderEvent[] = []
     const failure = await (async () => {
       for await (const event of streamWithRetry(() => openaiDriver.stream(input, f.deps), input.signal, { maxRetries: 2, clock: { now: () => 0, sleep: async ms => { pauses.push(ms) } } })) output.push(event)
     })().catch(error => error as unknown)
@@ -392,6 +392,24 @@ describe('OpenAI缓存、分片与真实请求边界', () => {
       expect(result.text).toBe('{"ok":true}')
       expect((f.requests[0]!.body as Record<string, unknown>).response_format).toEqual(hasHistory ? undefined : { type: 'json_object' })
     }
+  })
+  it('稳定历史与动态消息合并后，出站缓存标签和嵌套正文始终与原投影隔离', async () => {
+    const f = transport({ choices: [{ message: { content: '{}' }, finish_reason: 'stop' }] })
+    const history: JsonObject[] = [
+      { role: 'system', content: '固定规则' },
+      { role: 'user', content: [{ type: 'text', text: '历史' }] },
+      { role: 'user', content: [{ type: 'text', text: '动态', cache_control: { type: 'ephemeral' } }] },
+    ]
+    const before = structuredClone(history)
+    await openaiDriver.complete(invocation({ purpose: 'branch', history, stableHistoryCount: 2 }), f.deps)
+    const rows = (f.requests[0]!.body as JsonObject).messages as JsonObject[]
+    expect(rows).toHaveLength(3)
+    expect(rows[2]!.content).toEqual([{ type: 'text', text: '动态' }])
+    for (const row of rows.slice(1)) {
+      const part = (row.content as JsonObject[])[0]!
+      part.text = '传输端修改'
+    }
+    expect(history).toEqual(before)
   })
   it('无历史追加分支仍标记新增基础system，动态任务不进入缓存锚点且无空tools', async () => {
     const f = transport({ choices: [{ message: { content: '{}' }, finish_reason: 'stop' }] })

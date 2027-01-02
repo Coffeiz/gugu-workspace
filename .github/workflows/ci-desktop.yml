@@ -6,17 +6,20 @@ on:
         description: 快检 none，完整验收 directory，安装包验收 installers
         required: true
         type: string
+      skip_macos:
+        type: boolean
+        default: false
 permissions:
   contents: read
 
 jobs:
   desktop:
-    name: 桌面验收 / ${{ matrix.os }}
+    name: App tests / ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        os: ${{ fromJSON(inputs.skip_macos && '["windows-latest"]' || '["windows-latest","macos-latest"]') }}
     env:
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
     steps:
@@ -24,9 +27,9 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-desktop
-      - name: 单次构建共享包与桌面运行时
+      - name: Build shared packages and desktop runtime
         run: pnpm --filter @gugu/desktop run pretest
-      - name: Core 平台相关与 IPC
+      - name: Test platform-specific Core and IPC
         shell: bash
         run: |
           # 全量 unit 已在 Linux core 任务覆盖；desktop-host-shell 属 process 套件，Win/Mac 仅保留平台相关 unit 与 ipc。
@@ -36,12 +39,12 @@ jobs:
             tests/unit/domain/executor.test.ts \
             tests/agent/core/portable-boundary.test.ts
           GUGU_CORE_TEST_SUITE=ipc pnpm --filter @gugu/core exec vitest run
-      - name: 桌面类型检查
+      - name: Typecheck desktop
         run: pnpm --filter @gugu/desktop typecheck
-      - name: 桌面宿主回归
+      - name: Run desktop host regression tests
         run: pnpm --filter @gugu/desktop exec vitest run
       # 正常打包会重建应用到独立暂存目录，冒烟使用临时用户目录。
-      - name: 复用同平台同编译参数的媒体工具
+      - name: Restore media tools for this platform and build configuration
         if: inputs.artifact != 'none'
         uses: actions/cache@v4
         id: media
@@ -49,14 +52,14 @@ jobs:
           path: apps/desktop/resources/media-tools
           key: desktop-media-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/desktop/scripts/build/prepare-media-tools.ts') }}
       # 保持平台默认 Shell，Git Bash 的 tar 会把 Windows 盘符当成远程主机。
-      - name: 准备 Windows 媒体工具编译环境
+      - name: Set up the Windows media toolchain
         if: inputs.artifact != 'none' && runner.os == 'Windows' && steps.media.outputs.cache-hit != 'true'
         uses: msys2/setup-msys2@v2
         id: msys
         with:
           msystem: UCRT64
           install: make diffutils mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-pkgconf mingw-w64-ucrt-x86_64-zlib
-      - name: 构建真实应用与独立 Core
+      - name: Build the app and standalone Core
         if: inputs.artifact != 'none'
         env:
           GUGU_MSYS2_ROOT: ${{ steps.msys.outputs.msys2-location }}
@@ -64,7 +67,7 @@ jobs:
           # 未设置时回落到 apps/desktop/config/origins.json 的 official 段。
           GUGU_CLOUD_ORIGIN: ${{ vars.GUGU_CLOUD_ORIGIN }}
         run: pnpm --dir apps/desktop build ${{ inputs.artifact == 'directory' && '--dir' || '' }}
-      - name: 检查 Windows 安装器直接解压应用文件
+      - name: Verify direct app extraction from the Windows installer
         if: inputs.artifact == 'installers' && runner.os == 'Windows'
         shell: pwsh
         run: |
@@ -76,8 +79,17 @@ jobs:
               ($entries -match '^Path = .*app-(x64|arm64|ia32)\.(7z|zip)$')) {
             throw '安装器必须直接包含应用文件，禁止固实压缩或嵌套应用归档'
           }
-      - name: 真实应用创建、重启、收据与 Renderer 隔离
+      - name: Test packaged macOS Core sidecar
+        if: inputs.artifact != 'none' && runner.os == 'macOS'
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          application=$(find apps/desktop/release -maxdepth 2 -name '*.app' -type d -print -quit)
+          test -n "$application"
+          node apps/desktop/scripts/verify/smoke-sidecar.ts --root "$application/Contents/Resources/core-sidecar"
+      - name: Test app creation, restart, receipts and renderer isolation
         if: inputs.artifact != 'none'
+        timeout-minutes: 5
         shell: bash
         run: |
           if [ "$RUNNER_OS" = "Windows" ]; then
@@ -86,11 +98,10 @@ jobs:
             application=$(find apps/desktop/release -maxdepth 2 -name '*.app' -type d -print -quit)
             test -n "$application"
             executable="$application/Contents/MacOS/咕咕"
-            node apps/desktop/scripts/verify/smoke-sidecar.ts --root "$application/Contents/Resources/core-sidecar"
           fi
           test -n "$executable"
           node apps/desktop/scripts/verify/smoke.ts --app "$executable"
-      - name: 保留平台安装制品
+      - name: Upload platform installers
         if: inputs.artifact == 'installers'
         shell: bash
         run: |

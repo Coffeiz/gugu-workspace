@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { parseChatRuntimeReference, parseChatRuntimePathFile, parseMindCanvasChatReference } from '@/components/common/gugu-chat/composer/chatRuntimeReference'
-import { CHAT_REF_ACCEPTS } from '@/components/common/gugu-chat/chatTypes'
+import { parseChatRuntimeReference, parseChatRuntimePathFile, parseMindCanvasChatReference } from '@/components/common/chat/composer/chatRuntimeReference'
+import { CHAT_REF_ACCEPTS } from '@/components/common/chat/chatTypes'
 
 describe('GuguChat Runtime 对象引用解析', () => {
   it('把项目卡片拖入聊天时解析成项目引用', () => {

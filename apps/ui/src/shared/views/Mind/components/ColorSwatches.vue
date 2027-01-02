@@ -35,7 +35,7 @@ const options = computed(() => props.allowNone === false ? palette : [noColor, .
 </script>
 
 <style scoped>
-.color-swatches { display: inline-flex; align-items: center; gap: 4px; margin-right: 3px; }
+.color-swatches { display: inline-flex; align-items: center; gap: var(--space-xs); margin-right: 3px; }
 .cs-dot {
   width: 12px; height: 12px; flex-shrink: 0; border-radius: 50%; padding: 0; cursor: pointer;
   border: 1px solid rgba(255,255,255,0.85); box-shadow: 0 1px 2px rgba(80,90,110,0.18);

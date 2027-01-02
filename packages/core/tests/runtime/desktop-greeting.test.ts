@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { sql } from 'kysely'
 import { expect, it, vi } from 'vitest'
-import { createDesktopMemoryFiles } from '../../src/agent/memory/desktop-files.js'
+import { createDesktopMemoryFiles } from '../../src/memory/agent-desktop-files.js'
 import { initializeSqlite, openSqliteRuntime } from '../../src/data/sqlite.js'
 import { buildDesktopGreetingPrompt } from '../../src/runtime/desktop-greeting.js'
 

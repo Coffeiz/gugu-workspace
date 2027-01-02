@@ -1,16 +1,7 @@
 import { z } from 'zod'
 
-export interface ImConnectionIdentity {
-  readonly ownerId: string
-  readonly botId: string
-  readonly platform: 'feishu' | 'qq' | 'wechat' | 'telegram'
-}
-
-export type ImConversationScope = ImConnectionIdentity & {
-  readonly chatType: 'c2c' | 'group'
-  readonly chatId: string | null
-  readonly platformUserId: string
-}
+import type { ImConnectionIdentity, ImConversationScope } from '@gugu/agent/shared/im'
+export type { ImConnectionIdentity, ImConversationScope } from '@gugu/agent/shared/im'
 
 export interface ImReceivedMessage {
   readonly version: 1

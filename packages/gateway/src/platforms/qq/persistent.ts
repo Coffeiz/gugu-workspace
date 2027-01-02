@@ -1,7 +1,8 @@
 import { gatewayLatency, observeQqFirstFrame } from '../../runtime/latency.js'
 import {createHash} from 'node:crypto'
 import {z} from 'zod'
-import {stableJson,type RunIdentity,type RunEvent} from '@gugu/core/agent'
+import { stableJson } from '@gugu/agent/context/history/canonical-history'
+import { type RunIdentity, type RunEvent } from '@gugu/agent/models'
 import type {ImRunDeliveryPorts,ImDeliveryAcknowledgement} from '@gugu/core/im/run-delivery'
 import {parseQqStreamSnapshot,qqStreamPrefix,type createQqSender,type QqTarget,type QqReceipt} from './sender.js'
 import type { ImConversationScope } from '../../ir/inbound.js'
@@ -25,7 +26,7 @@ export interface QqProjectionOptions {
   legacyMessageId?: string
   policyVersion: string
   receipts: Pick<ImRunDeliveryPorts<unknown>['receipts'], 'begin' | 'settle'> & { projection?: ImPlatformProjectionStore }
-  sender: Pick<ReturnType<typeof createQqSender>, 'privateStream' | 'text' | 'prepareText'>
+  sender: Pick<ReturnType<typeof createQqSender>, 'privateStream' | 'text' | 'prepareText' | 'flushToolSummary'>
   authorize(): Promise<boolean>
   acceptedEvidence?: {
     scope: ImConversationScope
@@ -293,6 +294,7 @@ export function createPersistentQqProjection(options:QqProjectionOptions):NonNul
     commitEvent()
     version=await store!.checkpoint(version,snapshot())
    }
+   if(event.type==='final')await options.sender.flushToolSummary(target,options.authorize)
    const frame=pendingFrame()
    if(!timed&&!stopped&&state.stage==='open'&&frame)scheduleFlush(input,Math.max(0,frame.flushInterval-(now()-state.lastFlushAt)))
    return acknowledged()

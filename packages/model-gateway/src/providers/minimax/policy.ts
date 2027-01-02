@@ -30,6 +30,13 @@ export const minimaxPolicy = createPolicy('minimax', {
   },
   supportedApiFormats: () => ['anthropic', 'openai', 'responses'], protocol: config => shared.protocol(config, 'anthropic'),
   baseUrl: config => shared.baseUrl(config, shared.protocol(config, 'anthropic') === 'anthropic' ? 'https://api.minimax.cn/anthropic' : 'https://api.minimax.cn/v1'),
+  allowCustomBaseUrl: () => false,
+  endpointPresets: () => [
+    { id: 'cn-anthropic', label: '国内站（Anthropic）', url: 'https://api.minimax.cn/anthropic', protocols: ['anthropic'] },
+    { id: 'cn-openai', label: '国内站（OpenAI）', url: 'https://api.minimax.cn/v1', protocols: ['openai', 'responses'] },
+    { id: 'io-anthropic', label: '国际站（Anthropic）', url: 'https://api.minimax.io/anthropic', protocols: ['anthropic'] },
+    { id: 'io-openai', label: '国际站（OpenAI）', url: 'https://api.minimax.io/v1', protocols: ['openai', 'responses'] },
+  ],
   responsesPromptCacheKey: config => shared.protocol(config, 'anthropic') === 'responses', reasoningCapabilities: minimaxReasoning,
   sanitizerMarkers: () => [']<]minimax', '[e~['], mediaLimits: config => minimaxMediaLimits(config.model),
   responsesInputCapabilities: config => configuredResponsesInput(config),

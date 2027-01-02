@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
-import { createToolRegistry } from '../../../src/agent/tools/registry.js'
-import type { ToolDefinition, ToolScope } from '../../../src/agent/tools/contracts.js'
-import type { ToolCall, ToolResult } from '../../../src/agent/models.js'
+import { createToolRegistry } from '@gugu/agent/tools/registry'
+import type { ToolDefinition, ToolScope } from '@gugu/agent/tools/contracts'
+import type { ToolCall, ToolResult } from '@gugu/agent/models'
 import { collect, deferred, fixture, identity } from '../run/fixtures.js'
 
 const inputSchema = z.object({ value: z.number().int() })

@@ -8,6 +8,8 @@
         :class="{ active: mode.active }"
         type="button"
         :aria-pressed="mode.active"
+        :aria-label="mode.label"
+        :title="mode.icon ? mode.label : undefined"
         @click="$emit('mode', mode.value)"
       >
         <Icon v-if="mode.icon" :name="mode.icon" :size="12" />
@@ -55,13 +57,16 @@
         <Icon :name="fitIcon" :size="12" />
       </button>
     </template>
-    <template v-if="showDownload || showClose">
+    <template v-if="showRevealFolder">
       <span class="iv-toolbar-separator" aria-hidden="true"></span>
-      <button v-if="showDownload" class="iv-tb-btn" type="button" :title="downloadLabel" @click="$emit('download')">
-        <Icon name="action.download" :size="12" />
+      <button class="iv-tb-btn" type="button" :title="revealLabel" :aria-label="revealLabel" @click="$emit('reveal')">
+        <Icon name="file.folder-open" :size="12" />
       </button>
-      <button v-if="showClose" class="iv-tb-btn iv-tb-close" type="button" :title="closeLabel" @click="$emit('close')">
-        <Icon name="action.close" :size="12" />
+    </template>
+    <template v-if="showDownload">
+      <span class="iv-toolbar-separator" aria-hidden="true"></span>
+      <button class="iv-tb-btn" type="button" :title="downloadLabel" @click="$emit('download')">
+        <Icon :name="downloadIcon" :size="12" />
       </button>
     </template>
   </div>
@@ -83,8 +88,8 @@ const emit = defineEmits<{
   (e: 'zoom-in'): void
   (e: 'fit'): void
   (e: 'mode', value: string): void
+  (e: 'reveal'): void
   (e: 'download'): void
-  (e: 'close'): void
 }>()
 
 const props = defineProps({
@@ -103,10 +108,11 @@ const props = defineProps({
   pageJumpLabel: { type: String, default: '' },
   fitLabel: { type: String, default: '' },
   fitIcon: { type: String, default: 'action.expand' },
+  showRevealFolder: { type: Boolean, default: false },
+  revealLabel: { type: String, default: '' },
   showDownload: { type: Boolean, default: false },
+  downloadIcon: { type: String, default: 'action.download' },
   downloadLabel: { type: String, default: '' },
-  showClose: { type: Boolean, default: false },
-  closeLabel: { type: String, default: '' },
 })
 
 const pageInputRef = ref<HTMLInputElement | null>(null)
@@ -183,11 +189,11 @@ function submitPageEdit() {
   --iv-toolbar-hover-fg: var(--iv-toolbar-pct-hover-fg);
   width: auto;
   min-width: 34px;
-  padding: 0 8px;
+  padding: 0 var(--space-sm);
   border-radius: var(--radius-pill);
   font-family: inherit;
-  font-size: 11px;
-  font-weight: 600;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
   letter-spacing: .02em;
   white-space: nowrap;
 }
@@ -202,8 +208,8 @@ function submitPageEdit() {
   min-width: 38px;
   padding: 0 2px;
   color: var(--iv-toolbar-fg);
-  font-size: 11px;
-  font-weight: 600;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
   text-align: center;
   cursor: pointer;
   letter-spacing: .02em;
@@ -220,13 +226,13 @@ function submitPageEdit() {
   background: var(--iv-toolbar-hover-bg);
   color: var(--iv-toolbar-fg);
   font: inherit;
-  font-weight: 600;
+  font-weight: var(--font-weight-medium);
   text-align: center;
   outline: none;
 }
 .iv-tb-page-input::-webkit-inner-spin-button,
 .iv-tb-page-input::-webkit-outer-spin-button { margin: 0; }
-.iv-toolbar-separator { width: 1px; height: 18px; margin: 0 4px; background: var(--popup-divider); }
+.iv-toolbar-separator { width: 1px; height: 18px; margin: 0 var(--space-xs); background: var(--popup-divider); }
 </style>
 
 <style>

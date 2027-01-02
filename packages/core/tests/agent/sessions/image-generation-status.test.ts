@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { projectAgentTimelineEvents } from '../../../src/agent/sessions/message-projection.js'
+import { projectAgentTimelineEvents } from '@gugu/agent/sessions/message-projection'
 
 it.each(['completed', 'partial', 'failed', 'unknown'])('历史生图事件保留 %s 状态，详细输入和结果仍按需读取', status => {
   const [event] = projectAgentTimelineEvents([{ id: 1, displayTimeline: [
@@ -40,4 +40,15 @@ it('历史查看图片保留尺寸，只有授权路径和附件具备预览标�
     expect(event).not.toHaveProperty('toolInput')
     expect(event).not.toHaveProperty('toolResult')
   }
+})
+
+it('历史公网图片只投影有效的缓存附件标识，隐藏原始地址', () => {
+  const id = 'ab'.repeat(8)
+  const events = projectAgentTimelineEvents([{ id: 4, displayTimeline: [id, '../image'].map(previewAttachId => ({
+    kind: 'tool', toolName: 'view_media', toolStatus: 'success', toolInput: { url: 'https://example.test/image' },
+    toolResult: JSON.stringify({ mime: 'image/jpeg', width: 1400, height: 394, previewAttachId }),
+  })) }])
+  expect(events[0]).toMatchObject({ viewedImage: { attach_id: id, ext: 'jpg' } })
+  expect(events[1]).not.toHaveProperty('viewedImage.attach_id')
+  expect(JSON.stringify(events)).not.toContain('example.test')
 })

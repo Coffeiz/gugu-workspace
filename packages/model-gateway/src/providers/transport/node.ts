@@ -1,3 +1,5 @@
+import { performance } from 'node:perf_hooks'
+import { finished } from 'node:stream/promises'
 import { throwIfCancelled } from '../errors.js'
 import { Agent as HttpAgent, request as httpRequest } from 'node:http'
 import { Agent as HttpsAgent, request as httpsRequest } from 'node:https'
@@ -90,8 +92,8 @@ export function createNodeProviderTransportFactory(options: NodeProviderTranspor
 type TunnelOptions = { openTunnel?: () => Promise<import('node:net').Socket> }
 
 // 交给 Node Agent 管理空闲连接。仅缺少匹配的空闲连接时才建立 CONNECT。
-function pooledTunnelAgent(secure: boolean) {
-  const limits = { keepAlive: true, maxFreeSockets: 2, timeout: 30_000 }
+function pooledTunnelAgent(secure: boolean, timeout = 30_000) {
+  const limits = { keepAlive: true, maxFreeSockets: 2, timeout }
   const agent = secure ? new HttpsAgent(limits) : new HttpAgent(limits)
   agent.createConnection = (options, callback) => {
     const open = (options as TunnelOptions).openTunnel
@@ -106,8 +108,8 @@ function pooledTunnelAgent(secure: boolean) {
 export class NodeProviderTransport implements ProviderTransport {
   readonly #http: HttpAgent
   readonly #https: HttpsAgent
-  readonly #proxyHttp = pooledTunnelAgent(false)
-  readonly #proxyHttps = pooledTunnelAgent(true)
+  readonly #proxyHttp: HttpAgent | HttpsAgent
+  readonly #proxyHttps: HttpAgent | HttpsAgent
   readonly #closing = new AbortController()
   readonly #limits = new Map<string, { active: number; queue: Set<() => void> }>()
   #closed = false
@@ -118,6 +120,8 @@ export class NodeProviderTransport implements ProviderTransport {
     for (const value of [options.maxSockets, options.connectTimeoutMs, options.poolTimeoutMs, options.writeTimeoutMs, options.idleTimeoutMs])
       if (value !== undefined && (!Number.isSafeInteger(value) || value <= 0)) throw new ProviderError('input_rejected')
     const limits = { keepAlive: true, timeout: options.idleTimeoutMs ?? 600_000, maxSockets: options.maxSockets ?? 32, maxFreeSockets: 8 }
+    this.#proxyHttp = pooledTunnelAgent(false, options.idleTimeoutMs)
+    this.#proxyHttps = pooledTunnelAgent(true, options.idleTimeoutMs)
     this.#http = new HttpAgent(limits)
     this.#https = new HttpsAgent({ ...limits, ...(options.ca ? { ca: options.ca } : {}) })
     for (const agent of [this.#http, this.#https, this.#proxyHttp, this.#proxyHttps]) {
@@ -160,10 +164,19 @@ export class NodeProviderTransport implements ProviderTransport {
     }
     // 普通代理由代理端解析域名以兼容 Fake IP；权威解析由本端固定目标地址。
     const requestedUrl = new URL(input.url)
-    const proxy = this.options.resolveProxy
-      ? await this.options.resolveProxy(requestedUrl, signal)
-      : proxyFor(requestedUrl, this.options.proxy)
+    const loop = this.options.resolveProxy && performance.eventLoopUtilization()
+    let proxy: ProxyEndpoint | undefined
+    try {
+      proxy = this.options.resolveProxy
+        ? await this.options.resolveProxy(requestedUrl, signal)
+        : proxyFor(requestedUrl, this.options.proxy)
+    } finally {
+      report({ proxyResolutionMs: performance.now() - started,
+        ...(loop && { proxyLoopActiveMs: performance.eventLoopUtilization(loop).active }) })
+    }
     report({ proxied: !!proxy })
+    const dnsStarted = performance.now()
+    const dnsLoop = performance.eventLoopUtilization()
     const proxyResolvesTarget = !!proxy && this.options.localResolution !== 'authoritative'
     const { url, target } = await resolvePinnedTarget(input.url, {
       resolve: this.options.resolve,
@@ -176,7 +189,7 @@ export class NodeProviderTransport implements ProviderTransport {
       proxyResolved: proxy !== undefined,
       localResolution: this.options.localResolution,
     })
-    report({ dnsMs: performance.now() - started })
+    report({ dnsMs: performance.now() - dnsStarted, dnsLoopActiveMs: performance.eventLoopUtilization(dnsLoop).active })
     const headers: Record<string, string> = {}
     for (const [name, value] of Object.entries(input.headers)) {
       if (['host', 'connection', 'content-length', 'transfer-encoding', 'proxy-authorization'].includes(name.toLowerCase()) || /[\r\n]/.test(name + value))
@@ -201,11 +214,12 @@ export class NodeProviderTransport implements ProviderTransport {
     try {
     const openTunnel = proxy ? async () => {
       const tunnelStarted = performance.now()
+      const tunnelLoop = performance.eventLoopUtilization()
       const socket = await openProxyTunnel(proxy, target, url, signal, {
         resolve: this.options.resolveProxy ? undefined : this.options.resolve,
         timeoutMs: this.options.connectTimeoutMs, ca: this.options.ca, useHostname: proxyResolvesTarget,
       })
-      report({ proxyTunnelMs: performance.now() - tunnelStarted })
+      report({ proxyTunnelMs: performance.now() - tunnelStarted, tunnelLoopActiveMs: performance.eventLoopUtilization(tunnelLoop).active })
       if (signal.aborted) { socket.destroy(); throw new ProviderError('cancelled') }
       return socket
     } : undefined
@@ -292,11 +306,27 @@ export class NodeProviderTransport implements ProviderTransport {
         resolve({
           status: response.statusCode ?? 0, headers: resultHeaders,
           body: (async function* () {
-            try { yield* (decoder ?? response) as AsyncIterable<Uint8Array> }
+            try { yield* (decoder ?? response).iterator({ destroyOnReturn: false }) as AsyncIterable<Uint8Array> }
             catch (error) { throw failure ?? error }
             finally { release() }
           })(),
-          cancel: () => { decoder?.destroy(); response.destroy(); request.destroy(); proxyAgent?.destroy(); tunnel?.destroy(); release() },
+          cancel: async () => {
+            // SSE 结束标记可能先于迭代器读取到 EOF。HTTP 已收齐时只丢弃剩余缓冲，
+            // 让 Node 将连接归还空闲池。未收齐、取消和一次性隧道继续销毁。
+            if (response.complete && !signal.aborted && !failure && !tunnel) {
+              if (decoder) { response.unpipe(decoder); decoder.destroy() }
+              const drained = finished(response, { cleanup: true }).catch(() => {})
+              response.resume()
+              await drained
+            } else {
+              decoder?.destroy()
+              response.destroy()
+              request.destroy()
+              proxyAgent?.destroy()
+              tunnel?.destroy()
+            }
+            release()
+          },
         })
       })
       void (async () => {

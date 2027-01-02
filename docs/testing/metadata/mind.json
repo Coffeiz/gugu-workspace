@@ -110,5 +110,13 @@
     "productionEntry": "createApp 认证路由和 Core use-case 类型接线",
     "keyBehavior": "未认证拒绝、owner 从已验证身份提取、query/limit 参数边界",
     "ci": "web-host"
+  },
+  "apps/ui/tests/mind/codeBlockView.test.ts": {
+    "domain": "mind-notes",
+    "layer": "L1",
+    "owner": "apps/ui/composables/mind",
+    "productionEntry": "apps/ui/src/shared/composables/mind/useMindEditor.ts",
+    "keyBehavior": "思维笔记编辑态代码块复用共享结构与复制按钮，点击只复制节点正文并反馈成功/失败",
+    "ci": "frontend"
   }
 }

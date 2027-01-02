@@ -4,11 +4,13 @@ import { join } from 'node:path'
 import { sql } from 'kysely'
 import { expect, it } from 'vitest'
 import { initializeSqlite, openSqliteRuntime } from '../../../src/data/sqlite.js'
-import { createDesktopAgentSession } from '../../../src/agent/sessions/desktop.js'
-import { createSubagentDeliveryStore } from '../../../src/agent/subagent/delivery-store.js'
-import { createSqliteAgentRunLeasePort, createSqliteAgentRunStore } from '../../../src/agent/run/sqlite-store.js'
-import { createSqliteAgentAdmission, listActiveSqliteAgentRuns } from '../../../src/agent/run/sqlite-admission.js'
-import type { RunCheckpoint } from '../../../src/agent/models.js'
+import { createDesktopAgentSession } from '../../../src/sessions/desktop.js'
+import { createSubagentDeliveryStore } from '@gugu/agent-store/subagent/registration'
+import { createSqliteAgentRunLeasePort } from '@gugu/agent-store/run/sqlite/store'
+import { createSqliteAgentRunStore } from '@gugu/agent-host/sqlite/store'
+import { createSqliteAgentAdmission } from '@gugu/agent-host/sqlite/admission'
+import { listActiveSqliteAgentRuns } from '@gugu/agent-store/run/sqlite/admission'
+import type { RunCheckpoint } from '@gugu/agent/models'
 
 /**
  * 会话执行位只跟随主 Agent 的运行：
@@ -53,6 +55,11 @@ it('父运行等待子代理时归还会话执行位，用户可以继续发言�
 
       // 新一轮占着会话时，当前运行是新一轮；它结束后回退到等待中的父运行。
       expect(await admission.active(ownerId, session.id)).toMatchObject({ identity: { runId: followUp.identity.runId } })
+      await expect(admission.prepare(ownerId, { session_id: session.id, message: '合成外部回调',
+        agentSource: { id: 2147483649, title: '合成来源', driver: '合成驱动' },
+      })).rejects.toMatchObject({ code: 'busy' })
+      const messages = await sql`SELECT id FROM agent_messages WHERE session_id=${session.id}`.execute(db)
+      expect(messages.rows).toHaveLength(2)
       await sql`UPDATE agent_sessions SET active_run_id=NULL,execution_state='idle'
         WHERE id=${session.id}`.execute(db)
       expect(await admission.active(ownerId, session.id)).toMatchObject({ identity: { runId: identity.runId } })

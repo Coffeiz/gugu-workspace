@@ -32,14 +32,22 @@
 /* 透明窗口的 Shell tint 为 50%。补足模糊取样的 alpha，避免原始图标边缘透出。 */
 html[data-desktop-shell='true'] { --desktop-backdrop-alpha: url(#desktop-backdrop-alpha); }
 
-/* Electron 的拖窗命中区域独立于网页层级。紧凑聊天窗位于标题栏下方，无需覆盖原生拖拽区域。 */
-html[data-desktop-shell='true'] :is(.chat-window:not(.chat-window--compact), .bm-overlay, .bm-card, .popup-menu-host, .fp-root, .fpw-root:not(.fpw-native)) {
+/* Electron 的拖窗命中区域独立于网页层级。紧凑与内嵌聊天窗位于标题栏下方，无需覆盖原生拖拽区域。 */
+html[data-desktop-shell='true'] :is(.chat-window:not(.chat-window--compact, .chat-window--embedded), .bm-overlay, .bm-card, .popup-menu-host, .fp-root, .fpw-root:not(.fpw-native)) {
   app-region: no-drag;
   -webkit-app-region: no-drag;
 }
 
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+/* 统一浏览器默认粗体。组件规则与 Markdown 排版仍可按内容角色指定字重。 */
+:where(h1, h2, h3, h4, h5, h6, strong, b, th) { font-weight: var(--font-weight-semibold); }
+:where(h1, h2, h3, h4, h5, h6) { line-height: var(--line-height-tight); color: var(--content-heading); }
+:where(h1) { font-size: var(--font-size-xl); }
+:where(h2) { font-size: var(--font-size-lg); }
+:where(h3) { font-size: var(--font-size-md); }
+:where(h4, h5, h6) { font-size: var(--font-size-ui); }
 
 svg { shape-rendering: geometricPrecision; }
 
@@ -169,6 +177,7 @@ html, body, #app {
   height: 100%;
   overflow: hidden;
   font-family: var(--font-sans);
+  font-weight: var(--font-weight-regular);
   color: var(--content-primary);
   -webkit-font-smoothing: antialiased;
 }
@@ -201,8 +210,8 @@ body {
   justify-content: space-between;
   margin-bottom: 14px;
 }
-.section-title { font-size: 15px; font-weight: 700; }
-.section-link { font-size: 13px; color: var(--color-primary); cursor: pointer; }
+.section-title { color: var(--content-heading); font-size: var(--font-size-md); font-weight: var(--font-weight-semibold); }
+.section-link { font-size: var(--font-size-ui); color: var(--color-primary); cursor: pointer; }
 
 /* ── 面板左侧栏静态 tint ── */
 .panel-left {
@@ -212,8 +221,7 @@ body {
 }
 
 /* 全窗遮罩共用同一模糊契约。桌面透明窗口额外补偿 L1 背景的 alpha。 */
-.modal-backdrop,
-.md-mermaid-dialog::backdrop {
+.modal-backdrop {
   background: var(--modal-overlay-bg);
   backdrop-filter: blur(var(--modal-overlay-blur-radius)) var(--desktop-backdrop-alpha, );
   -webkit-backdrop-filter: blur(var(--modal-overlay-blur-radius)) var(--desktop-backdrop-alpha, );
@@ -235,7 +243,7 @@ body {
               -webkit-backdrop-filter var(--modal-enter-duration) var(--modal-enter-easing);
 }
 
-input::placeholder, textarea::placeholder { color: var(--input-placeholder); opacity: .75; }
+input::placeholder, textarea::placeholder { color: var(--input-placeholder); opacity: 1; }
 
 /* Admin 大窗口与前台弹窗保持同一套原地淡入淡出节奏。 */
 .admin-modal-enter-active,
@@ -290,6 +298,19 @@ input::placeholder, textarea::placeholder { color: var(--input-placeholder); opa
 /* 顶栏与常驻侧栏本身不再使用 backdrop-filter，因此无需根据拖拽状态切换底层导航材质。
    Runtime 克隆体的短暂拖拽材质仍由 adoption/runtime.css 单独管理。 */
 /* pointer 驱动拖拽没有原生 drag 光标，整页给个抓取态补回手感 */
+
+/* 连续点击控件时不选中标签。正文链接、详情内容和编辑区仍可选字。 */
+:where(button, summary, select, label[for], label:has(input), nav a[href], [aria-haspopup],
+  [role="button"], [role="link"], [role="tab"], [role="option"], [role="menuitem"],
+  [role="menuitemcheckbox"], [role="menuitemradio"], [role="switch"], [role="checkbox"],
+  [role="radio"], [role="slider"], [role="treeitem"]) {
+  -webkit-user-select: none;
+  user-select: none;
+}
+:where(input, textarea, [contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"]) {
+  -webkit-user-select: text;
+  user-select: text;
+}
 
 /* Runtime 绑定对象的统一 Safari 拖拽契约。selectstart 由唯一绑定入口拦截，编辑控件显式恢复文本选择。 */
 [data-runtime-draggable] {

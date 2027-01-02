@@ -20,11 +20,11 @@ it.skipIf(!origin)('桌面与网页通过 HTTP 共用资料，在线设备限当
   const desktop = { Authorization: 'Bearer ' + session.token }
   const web = await post('auth/login', { username, password }, { 'X-Auth-Transport': 'cookie' })
   const cookie = web.headers.getSetCookie().map(value => value.split(';', 1)[0]).join('; ')
-  const csrf = /(?:^|; )gugu_saas_csrf=([^;]+)/.exec(cookie)?.[1]
+  const csrf = /(?:^|; )gugu_user_csrf_token=([^;]+)/.exec(cookie)?.[1]
   expect(csrf).toBeTruthy()
   expect((await client.updateProfile(session, { displayName: '桌面合成名称' })).displayName).toBe('桌面合成名称')
   expect((await (await send('auth/me', { headers: { Cookie: cookie } })).json()).displayName).toBe('桌面合成名称')
-  const patch = await send('auth/me', {
+  const patch = await send('users/me', {
     method: 'PATCH', headers: { Cookie: cookie, 'X-CSRF-Token': csrf!, 'Content-Type': 'application/json' },
     body: JSON.stringify({ displayName: '网页合成名称' }),
   })
@@ -36,7 +36,7 @@ it.skipIf(!origin)('桌面与网页通过 HTTP 共用资料，在线设备限当
   expect((await reportPresence({ Authorization: 'Bearer ' + secondSession.token })).status).toBe(204)
   expect((await reportPresence({ ...desktop, 'X-Gugu-Desktop-Platform': 'unsupported' })).status).toBe(204)
   expect((await reportPresence({ Cookie: cookie, 'X-CSRF-Token': csrf!, 'X-Gugu-Desktop-Platform': 'win32' })).status).toBe(204)
-  expect((await send('auth/presence', { method: 'POST', headers: { Cookie: cookie } })).status).toBe(401)
+  expect((await send('auth/presence', { method: 'POST', headers: { Cookie: cookie } })).status).toBe(403)
   const another = username + '_other'
   expect((await post('auth/register', { username: another, password, email: another + '@example.test' })).status).toBe(201)
   const other = await client.login({ ...login, username: another }, randomUUID())
@@ -58,6 +58,11 @@ it.skipIf(!origin)('桌面与网页通过 HTTP 共用资料，在线设备限当
   ])
   const otherRows = await online({ Authorization: 'Bearer ' + other.session.token })
   expect(otherRows[0].device_id).not.toBe(device)
-  expect((await send('auth/logout', { method: 'POST', headers: { Cookie: cookie, 'X-CSRF-Token': csrf! } })).status).toBe(204)
-  expect(await online(desktop)).toMatchObject([{ client: 'desktop', device_id: device, current: true }])
+  const logout = await send('auth/logout', { method: 'POST', headers: { Cookie: cookie, 'X-CSRF-Token': csrf! } })
+  expect(logout.status).toBe(200)
+  expect(await logout.json()).toEqual({ ok: true })
+  // 网页退出撤销该账号的所有会话，其他账号仍然可用。
+  expect((await send('auth/online-devices', { headers: desktop })).status).toBe(401)
+  expect((await send('auth/online-devices', { headers: { Cookie: cookie } })).status).toBe(401)
+  expect(await online({ Authorization: 'Bearer ' + other.session.token })).toMatchObject([{ client: 'desktop', current: true }])
 }, 20_000)

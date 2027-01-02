@@ -2,7 +2,7 @@ import { createPostgresByokListReader } from '../../../../../apps/web-host/src/m
 import { randomUUID, createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
 import pg from 'pg'
 import { expect, it } from 'vitest'
-import { createByokListService } from '../../../src/agent/config/byok.js'
+import { createByokListService } from '@gugu/agent/config/byok'
 const url = process.env.GUGU_CORE_TEST_POSTGRES_URL
 if (!url) throw new Error('必须提供隔离 PG 测试地址')
 it('PG BYOK 列表仅属于当前 owner，校验合成信封且不泄露密文', async () => {

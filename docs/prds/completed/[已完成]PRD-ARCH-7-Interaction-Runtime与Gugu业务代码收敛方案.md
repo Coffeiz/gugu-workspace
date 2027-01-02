@@ -6,7 +6,7 @@
 > 创建：2026-09-01
 > 最近更新：2026-09-01
 > 关联模块：`frontend/src/interaction/runtime/`、`frontend/src/views/Mind/`、`frontend/src/stores/mind.ts`、`gugu-interaction-runtime/src/`
-> 背景参考：`docs/refactor/_archive/Interaction Runtime业务侧Core API迁移阶段1.md`、`docs/devlog/2026-07-15-抽屉项目卡落地交接-可见克隆与节点身份必须连续.md`
+> 背景参考：`docs/refactor/archived/[已归档]Interaction Runtime业务侧Core API迁移阶段1.md`、`docs/devlog/2026-07-15-抽屉项目卡落地交接-可见克隆与节点身份必须连续.md`
 
 ## 0. 实际状态
 

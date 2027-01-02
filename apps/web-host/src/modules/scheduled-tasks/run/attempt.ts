@@ -1,12 +1,13 @@
 import { modelChoiceOf } from '../../byok/model-catalog.js'
 import { randomUUID } from 'node:crypto'
 import type { Pool } from 'pg'
-import { canonicalToolsUsed, type CanonicalRunContext, type RunIdentity } from '@gugu/core/agent'
-import { createScheduledTaskAgentAttempt, createScheduledTaskHarness,
-  type ScheduledTaskExecutionPorts } from '@gugu/core/agent/scenes/task'
+import { canonicalToolsUsed } from '@gugu/agent/harness/lifecycle/finalization'
+import { type CanonicalRunContext, type RunIdentity } from '@gugu/agent/models'
+import { createScheduledTaskAgentAttempt, type ScheduledTaskExecutionPorts } from '@gugu/agent/scenes/task/execute'
+import { createScheduledTaskHarness } from '@gugu/agent/scenes/task/agent-harness'
 import type { createConfiguredWebAgentProviderBinding } from '../../agent/llm/configured.js'
 import { withPostgresTransaction } from '../../../adapters/database/postgres-transaction.js'
-import { recordAgentUsage } from '../../agent/run/usage.js'
+import { recordAgentUsage } from '@gugu/agent-store/run/postgres/usage'
 
 type AttemptInput = Parameters<NonNullable<ScheduledTaskExecutionPorts<unknown>['attempt']>>[0]
 type BindProvider = Awaited<ReturnType<typeof createConfiguredWebAgentProviderBinding>>['bind']

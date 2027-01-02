@@ -16,7 +16,7 @@ const isolated = origin && /^http:\/\/127\.0\.0\.1:\d+$/.test(origin) &&
 
 it.skipIf(!isolated)('任务通知在授权后入队，重启补传并双向同步已读状态', async () => {
   const root = await mkdtemp(join(tmpdir(), 'gugu-task-notice-'))
-  const entry = fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio'))
+  const entry = fileURLToPath(import.meta.resolve('@gugu/agent-host/desktop/stdio'))
   const open = () => CoreHost.launch(process.execPath, entry, join(root, 'core.db'))
   let host = await open()
   async function user() {

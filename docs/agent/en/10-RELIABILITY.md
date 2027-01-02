@@ -4,6 +4,12 @@
 
 Identify the last durable step before retrying.
 
+## Recovery after commit
+
+Desktop stages required delivery intents in the history transaction using the existing `agent_session_notifications` table. The shared [worker](../../../packages/agent/src/harness/effects/worker.ts) bounds claims. The [SQLite queue](../../../packages/agent-store/src/effects/sqlite.ts) orders work by session and kind. Pre-send failures back off. Lost acknowledgement after sending produces an unknown outcome that needs reconciliation. Recovery rereads committed results and verifies the destination without regenerating. Private reflection jobs and Web reflection intervals commit with history. Publication, sound or wake errors cannot undo a committed reply.
+
+Run the [SQLite recovery tests](../../../packages/core/tests/agent/run/sqlite-run-store.test.ts) and [PostgreSQL run tests](../../../apps/web-host/tests/agent/run/). Check integrity, idempotency, identity, cursor ordering and outstanding deliveries independently.
+
 ## Execution recovery and UI reconnection
 
 ```mermaid
@@ -12,7 +18,7 @@ flowchart TD
   A["Interruption"] --> E["Worker interruption"] --> F["Reacquire lease"] --> G["Reconstruct and validate"] --> H["Reconcile pending calls"] --> I["Continue or report blockage"]
 ```
 
-[Reconstruction](../../../packages/core/src/agent/run/reconstruct.ts) checks durable snapshots, authorization versions and provider scope. If the original request prefix cannot be rebuilt, inspect the blockage. Switching accounts or models mid-recovery changes the original authority or input.
+[Reconstruction](../../../packages/agent/src/harness/lifecycle/reconstruct.ts) checks durable snapshots, authorization versions and provider scope. If the original request prefix cannot be rebuilt, inspect the blockage. Switching accounts or models mid-recovery changes the original authority or input.
 
 | Isolated test | Expected outcome |
 | --- | --- |
@@ -31,7 +37,7 @@ flowchart TD
 | Interrupted tool | Call ID, checkpoint, receipt and target state. Verify uncertain writes before retrying. |
 | Missing IM reply | Inbound receipt, Run outcome, delivery cursor and channel response. |
 
-[Run lifecycle](../../../packages/core/src/agent/run/) coordinates dispatch, cancellation, checkpoints, reconstruction and finalization. A stale execution lease cannot commit new results. Recovery must match the owner, session, Run and durable state. Check outstanding work and references before deletion.
+[Run lifecycle](../../../packages/agent/src/harness) coordinates dispatch, cancellation, checkpoints, reconstruction and finalization. A stale execution lease cannot commit new results. Recovery must match the owner, session, Run and durable state. Check outstanding work and references before deletion.
 
 Test duplicate admission, lease changes, cancellation races, uncertain commits, restart and platform redelivery in isolation. Assert business results, call counts, history, authorization and safe errors. See [testing](../../testing/README.md) and [LoopScope](11-LOOPSCOPE.md).
 
@@ -43,4 +49,4 @@ Test duplicate admission, lease changes, cancellation races, uncertain commits, 
 
 Find the last successful commit across dispatch, reconstruction and finalization.
 
-[`run/dispatch-worker.ts`](../../../packages/core/src/agent/run/dispatch-worker.ts) → [`run/reconstruct.ts`](../../../packages/core/src/agent/run/reconstruct.ts) → [`run/finalization.ts`](../../../packages/core/src/agent/run/finalization.ts)
+[`harness/scheduling/dispatch-worker.ts`](../../../packages/agent/src/harness/scheduling/dispatch-worker.ts) → [`harness/lifecycle/reconstruct.ts`](../../../packages/agent/src/harness/lifecycle/reconstruct.ts) → [`harness/lifecycle/finalization.ts`](../../../packages/agent/src/harness/lifecycle/finalization.ts)

@@ -1,6 +1,6 @@
 import { desktopFileReferenceKey, droppedFileReferenceId, readDesktopTurnReferences, workspaceFileReferenceId } from '@gugu/core/host/sessions'
 import { createSendEmailTool, createDurableAgentEmailDelivery } from '@gugu/core/tools'
-import { createListMailTool } from '@gugu/core/tools'
+import { createListMailTool } from '@gugu/agent/tools/email/list'
 import { createDesktopAppearanceService } from '@gugu/core/host/preferences'
 import { normalizeThemePalette } from '@gugu/core/host/preferences'
 import { renderSmtpDraftMessage, sanitizeEmailHtml, emailComposePresentation } from '@gugu/core/email/smtp-test'
@@ -13,8 +13,8 @@ import { randomUUID } from 'node:crypto'
 import { sql } from 'kysely'
 import { MAX_FRAME } from '@gugu/core/desktop'
 import { CoreError, dataContext, isCoreError } from '@gugu/core/contracts'
-import type { Json, RunIdentity } from '@gugu/core/agent'
-import { createSqliteToolConfirmation } from '@gugu/core/host/sessions'
+import type { Json, RunIdentity } from '@gugu/agent/models'
+import { createSqliteToolConfirmation } from '@gugu/agent-host/sqlite/confirmation'
 
 type DesktopMailAccount = { id: string; email: string; version: string; displayName?: string; senderName?: string; receiveOnly: boolean }
 function desktopMailAccounts(value: unknown): DesktopMailAccount[] {

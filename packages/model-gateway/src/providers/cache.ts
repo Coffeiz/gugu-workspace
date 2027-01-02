@@ -18,11 +18,19 @@ function volatile(value: unknown): boolean {
 }
 
 /** Anthropic历史只在稳定prefix放锚点，不改变原wire的native块或边界。 */
-export function prepareAnthropicCache(history: readonly JsonObject[], policy: ProviderPolicy, config: ProviderConfig, digest: (value: unknown) => string, stableCount: number, previous?: unknown, scopeDigest?: string, newRun = false) {
+export function prepareAnthropicCache(history: readonly JsonObject[], policy: ProviderPolicy, config: ProviderConfig, digest: (value: unknown) => string, stableCount: number, previous?: unknown, scopeDigest?: string, newRun = false, fixedPrefixCount = 0) {
   const messages = strip(clone(history)) as JsonObject[]
   const strategy = policy.singleHistoryCacheAnchor(config) ? 'single' : 'multi'
   const old = record(previous), limit = Math.max(0, Math.min(stableCount, messages.length))
-  const firstVolatile = messages.slice(0, limit).findIndex(volatile), stable = firstVolatile < 0 ? limit : firstVolatile
+  // MiniMax 的内联图片按实际上送字节参与前缀摘要。允许锚点跨过历史图片，
+  // 但不把断点挂到本轮图片块上。图片被替换时，链式摘要会使后续旧锚点失效。
+  let stable = limit
+  if (policy.name === 'minimax') {
+    while (stable > 0 && volatile(messages[stable - 1])) stable--
+  } else {
+    const firstVolatile = messages.slice(0, limit).findIndex(volatile)
+    if (firstVolatile >= 0) stable = firstVolatile
+  }
   const hashes = messages.slice(0, stable).map(item => digest(item))
   const compatible = old.provider === policy.name && old.api_format === 'anthropic' && old.model === config.model && old.strategy === strategy
   // 链式摘要绑定顺序和整个前缀，同时只遍历一次历史。
@@ -31,11 +39,14 @@ export function prepareAnthropicCache(history: readonly JsonObject[], policy: Pr
   let baseline = -1
   if (compatible) baseline = typeof old.baseline_prefix_digest === 'string'
     ? prefixDigests.indexOf(old.baseline_prefix_digest) : hashes.indexOf(String(old.baseline_digest ?? ''))
+  // 固定前缀已经过协议投影比对。首轮把基线留在检索内容之前，后续沿用已验证的旧基线。
+  if (baseline < 0 && Number.isSafeInteger(fixedPrefixCount) && fixedPrefixCount > 0 && fixedPrefixCount <= stable && !volatile(messages[fixedPrefixCount - 1]))
+    baseline = fixedPrefixCount - 1
   if (baseline < 0) {
     baseline = stable - 1
     for (let index = stable - 2; index >= 0; index--) {
       const row = messages[index]!, content = row.content
-      if (row.role !== 'user' || Array.isArray(content) && content.length > 0 && content.every(block => record(block).type === 'tool_result')) continue
+      if (row.role !== 'user' || volatile(row) || Array.isArray(content) && content.length > 0 && content.every(block => record(block).type === 'tool_result')) continue
       baseline = index; break
     }
   }

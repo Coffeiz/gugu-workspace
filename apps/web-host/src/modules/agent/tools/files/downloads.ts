@@ -1,5 +1,7 @@
-import { agentDownloadsLimit, saveAgentDownload as saveToDisk, type ToolScope } from '@gugu/core/tools'
-import type { ToolCall } from '@gugu/core/agent'
+import { downloadDirectory, personalLibraryPath } from '@gugu/agent/shared/library-paths'
+import { agentDownloadsLimit, saveAgentDownload as saveToDisk } from '@gugu/agent/tools/web/download-to-disk'
+import { type ToolScope } from '@gugu/agent/tools/contracts'
+import type { ToolCall } from '@gugu/agent/models'
 import { personalFileRootPath } from '../../../workspaces/roots.js'
 
 export { agentDownloadsLimit }
@@ -9,6 +11,6 @@ export function saveAgentDownload(
   authorize: () => Promise<boolean>,
   folderPath?: string,
 ) {
-  const folder = folderPath ?? 'download'
-  return saveToDisk(storageRoot, `${personalFileRootPath(scope.identity.ownerId)}/${folder}`, name, data, scope, call, authorize, `/personal/${folder}`, folderPath === undefined)
+  const folder = folderPath ?? downloadDirectory
+  return saveToDisk(storageRoot, `${personalFileRootPath(scope.identity.ownerId)}/${folder}`, name, data, scope, call, authorize, personalLibraryPath(folder), folderPath === undefined)
 }

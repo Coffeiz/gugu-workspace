@@ -58,7 +58,14 @@ export async function testMcp(config: McpConfig, resolveProxy?: NonNullable<Para
     const errorKind = !connecting || code === 'input_rejected' ? 'configuration'
       : rejectedCredentials || code === 'authentication' ? 'auth'
         : code === 'timeout' ? 'timeout' : code === 'network' ? 'network' : 'protocol'
-    return { ok: false, errorKind, error: '无法连接 MCP 服务，请检查地址、凭据和网络', tool_count: 0, tools: [] }
+    const message = {
+      configuration: 'MCP 配置或请求无效，请检查服务地址和凭据配置',
+      auth: 'MCP 服务拒绝了凭据，请检查请求头名称、前缀和令牌权限',
+      timeout: 'MCP 服务连接超时，请检查服务和网络后重试',
+      network: '无法建立 MCP 网络连接，请检查网络和代理设置',
+      protocol: 'MCP 服务响应异常，请检查地址是否为 Streamable HTTP 端点',
+    }[errorKind]
+    return { ok: false, errorKind, error: message, tool_count: 0, tools: [] }
   } finally {
     await client?.close().catch(() => {})
     await transport?.close?.().catch(() => {})

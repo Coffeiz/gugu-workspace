@@ -1,12 +1,8 @@
 import { vi } from 'vitest'
-import type {
-AgentRunnerPorts,Lease,ProviderEvent,
-ReplyFacts,
-RunCheckpoint,RunEvent,RunIdentity,
-RunStore,
-ToolResult
-} from "../../../src/agent/index.js"
-import { createAgentRunner,AgentRunError } from "../../../src/agent/index.js"
+import type { AgentRunnerPorts, RunStore } from '@gugu/agent/ports'
+import type { Lease, ProviderEvent, ReplyFacts, RunCheckpoint, RunEvent, RunIdentity, ToolResult } from '@gugu/agent/models'
+import { createAgentRunner } from '@gugu/agent/harness/index'
+import { AgentRunError } from '@gugu/agent/models'
 
 /** 多职责行为套件共享的明确fake adapter，不注册任何测试。 */
 export type Context = readonly string[]

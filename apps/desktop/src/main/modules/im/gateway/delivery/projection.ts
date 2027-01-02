@@ -43,6 +43,46 @@ export function createDesktopImProjectionReceipts(host: IpcHost, encryption: Enc
   } satisfies QqProjectionOptions['receipts']
 }
 
+export function createMemoryImProjectionReceipts(platform: DesktopImProjectionTarget['platform']) {
+  let currentVersion = 0
+  let currentState: unknown = null
+  const receipts = new Map<string, { fingerprint: string; state: 'sending' | 'accepted' | 'rejected' | 'unknown' }>()
+  return {
+    async begin(_identity, key, fingerprint) {
+      const existing = receipts.get(key)
+      if (!existing) {
+        receipts.set(key, { fingerprint, state: 'sending' })
+        return 'new'
+      }
+      if (existing.fingerprint !== fingerprint) return 'unknown'
+      return existing.state === 'accepted' ? 'accepted' : existing.state === 'sending' ? 'pending' : 'unknown'
+    },
+    async settle(_identity, key, outcome) {
+      const existing = receipts.get(key)
+      if (existing && existing.state === 'sending') existing.state = outcome
+    },
+    projection: {
+      platform,
+      async read() { return { version: currentVersion, state: currentState, plain: undefined as true | undefined } },
+      async checkpoint(version, state) {
+        if (version !== currentVersion) throw new Error('本机 IM 流式唤醒检查点已变更')
+        currentVersion += 1
+        currentState = state
+        return currentVersion
+      },
+      async accepted(key, version, state) {
+        const existing = receipts.get(key)
+        if (!existing || existing.state !== 'sending') throw new Error('本机 IM 流式唤醒回执已变更')
+        if (version !== currentVersion) throw new Error('本机 IM 流式唤醒检查点已变更')
+        existing.state = 'accepted'
+        currentVersion += 1
+        currentState = state
+        return currentVersion
+      },
+    },
+  } satisfies QqProjectionOptions['receipts']
+}
+
 export function createDesktopImChartRenderer(host: IpcHost, authorize: () => Promise<boolean>): ImChartRenderer {
   return async (request, signal) => {
     const [chart] = request.charts

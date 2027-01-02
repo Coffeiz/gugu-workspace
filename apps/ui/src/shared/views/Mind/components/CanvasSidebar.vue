@@ -12,13 +12,13 @@
       <Transition name="cd-expanded">
         <div v-if="headerVisible" class="cd-expanded-nav">
           <span class="cd-title">{{ panel === 'canvases' ? t('mindUi.canvas') : t('mindUi.projects') }}</span>
-          <button class="cd-toggle cd-return" :title="t('mindUi.collapse')" :disabled="drawerAnimating" @click="togglePanel(panel)"><Icon name="action.next" :size="18" /></button>
+          <button class="cd-toggle cd-return" :title="t('mindUi.collapse')" :disabled="drawerAnimating" @click="togglePanel(panel)"><Icon name="action.next" size="md" /></button>
         </div>
       </Transition>
       <Transition name="cd-compact">
         <div v-if="!expanded" class="cd-compact-nav" :class="{ 'is-loading': showSkeleton }">
-        <button class="cd-toggle" :title="t('mindUi.canvasList')" :disabled="drawerAnimating" @click="togglePanel('canvases')"><Icon name="navigation.list" :size="18" /></button>
-        <button class="cd-toggle" :title="t('mindUi.projectMaterials')" :disabled="drawerAnimating" @click="togglePanel('projects')"><Icon name="navigation.projects" :size="18" /></button>
+        <button class="cd-toggle" :title="t('mindUi.canvasList')" :disabled="drawerAnimating" @click="togglePanel('canvases')"><Icon name="navigation.list" size="md" /></button>
+        <button class="cd-toggle" :title="t('mindUi.projectMaterials')" :disabled="drawerAnimating" @click="togglePanel('projects')"><Icon name="navigation.projects" size="md" /></button>
         </div>
       </Transition>
     </div></template>
@@ -44,8 +44,8 @@
     >
        <section class="cd-content-panel projects-panel" :class="contentPanelClass('projects')" :aria-hidden="visiblePanel !== 'projects'">
          <div ref="projectListRef" class="cd-list project-list">
+           <SearchInput v-model="projectQuery" class="project-search" :placeholder="t('mindUi.filterProjects')" @pointerdown.stop />
            <DrawerTrack class="project-list-scroll" data-drawer-scroll="projects">
-           <SearchInput v-model="projectQuery" class="project-search" data-scrollbar-inset-header :placeholder="t('mindUi.filterProjects')" @pointerdown.stop />
            <div v-if="projectsLoading && !projects.length" class="project-skeletons" aria-hidden="true">
               <span v-for="index in showProjectSkeleton ? 3 : 0" :key="index" class="project-skeleton"></span>
             </div>
@@ -319,9 +319,9 @@ onMounted(() => {
   transition: height .35s cubic-bezier(.22,1,.36,1);
 }
 /* 抽屉标题和返回按钮中心距左右边缘各 25px，与 50px 顶栏的垂直中心对齐。 */
-.cd-expanded-nav { position: absolute; inset: 0; display: flex; align-items: center; width: 100%; box-sizing: border-box; padding: 0 7px 0 25px; }
-.cd-compact-nav { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: space-evenly; width: 100%; height: calc(var(--canvas-toolbar-height) * 2); pointer-events: auto; }
-.cd-toggle { flex-shrink: 0; width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 50%; background: none; color: var(--text-secondary); cursor: pointer; }
+.cd-expanded-nav { position: absolute; inset: 0; display: flex; align-items: center; width: 100%; box-sizing: border-box; padding: 0 calc((var(--canvas-toolbar-height) - var(--control-height-md) - 2px) / 2) 0 calc(var(--canvas-toolbar-height) / 2); }
+.cd-compact-nav { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-xs); box-sizing: border-box; padding-block: calc((var(--canvas-toolbar-height) - var(--control-height-md) - 2px) / 2); width: 100%; height: calc(2 * var(--control-height-md) + var(--space-xs) + (var(--canvas-toolbar-height) - var(--control-height-md))); pointer-events: auto; }
+.cd-toggle { flex-shrink: 0; width: var(--control-height-md); height: var(--control-height-md); display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: var(--radius-pill); background: none; color: var(--text-secondary); cursor: pointer; transition: color var(--motion-hover-control) var(--motion-ease-standard), background-color var(--motion-hover-control) var(--motion-ease-standard); }
 /* 收起态仍占用两个控件的位置。 */
 .cd-compact-nav.is-loading .cd-toggle { position: relative; }
 .cd-compact-nav.is-loading .cd-toggle :deep(svg) { visibility: hidden; }
@@ -333,10 +333,11 @@ onMounted(() => {
   border-radius: var(--radius-sm);
   background: var(--surface-soft-hover);
 }
-.cd-toggle:hover, .cd-toggle.active { background: color-mix(in srgb, var(--action-primary) 11%, transparent); color: var(--color-primary); }
-.canvas-drawer:not(.open) .cd-head { height: calc(var(--canvas-toolbar-height) * 2); flex-direction: column; }
+.cd-toggle:hover { background: color-mix(in srgb, var(--action-primary) 11%, transparent); color: var(--color-primary); }
+.cd-toggle.active { background: color-mix(in srgb, var(--action-primary) 15%, transparent); color: var(--color-primary); }
+.canvas-drawer:not(.open) .cd-head { height: calc(2 * var(--control-height-md) + var(--space-xs) + (var(--canvas-toolbar-height) - var(--control-height-md))); flex-direction: column; }
 .canvas-drawer:not(.open) .cd-title { opacity: 0; }
-.cd-title { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; color: var(--text-secondary); font-size: 13px; font-weight: 700; opacity: 0; transition: opacity .15s ease; }
+.cd-title { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; color: var(--text-secondary); font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); opacity: 0; transition: opacity .15s ease; }
 .canvas-drawer.open .cd-title { opacity: 1; transition-delay: .08s; }
 .cd-return { margin-left: auto; }
 .cd-expanded-enter-active, .cd-expanded-leave-active {
@@ -359,7 +360,7 @@ onMounted(() => {
   padding-inline: var(--project-drawer-inset);
 }
 .project-list-scroll {
-  flex: 1 1 auto; max-height: none; overflow-y: auto; min-height: 0; padding-bottom: 9px; scrollbar-gutter: auto;
+  flex: 1 1 auto; max-height: 55vh; overflow-y: auto; min-height: 0; padding-top: var(--space-xs); padding-bottom: 9px; scrollbar-gutter: auto;
   box-sizing: border-box;
   width: calc(100% + 2 * var(--project-drawer-inset));
 }
@@ -370,20 +371,9 @@ onMounted(() => {
 }
 
 .project-search {
-  position: sticky;
-  top: 1px;
-  z-index: 2;
+  flex: 0 0 auto;
 }
-/* 给 sticky 顶边补一个同色像素，卡片滚过筛选框时不会从边缘露出。 */
-.project-search::before {
-  content: '';
-  position: absolute;
-  inset: -2px -1px auto;
-  height: 1px;
-  background: inherit;
-  pointer-events: none;
-}
-.project-groups, .project-group-cards { display: flex; flex-direction: column; gap: 6px; }
+.project-groups, .project-group-cards { display: flex; flex-direction: column; gap: var(--space-sm); }
 .project-groups { gap: var(--space-xs); }
 .project-group { display: flex; flex-direction: column; gap: 0; }
 /* 组内容常驻 DOM，开合高度和卡片出现状态由 Runtime 事务控制。 */
@@ -400,20 +390,20 @@ onMounted(() => {
 .project-group-cards { position: relative; min-height: 0; align-self: stretch; }
 .project-group-cards > .drawer-project-card { flex: 0 0 auto; }
 .project-group-title {
-  display: flex; align-items: center; gap: 6px;
-  width: 100%; padding: 4px 6px; border: none; border-radius: 6px;
+  display: flex; align-items: center; gap: var(--space-sm);
+  width: 100%; padding: var(--space-xs) 6px; border: none; border-radius: 6px;
   background: none; cursor: pointer;
-  font: 700 12px var(--font-sans); color: rgba(0,0,0,.62); letter-spacing: .03em;
+  font: var(--font-weight-semibold) var(--font-size-sm) var(--font-sans); color: rgba(0,0,0,.62); letter-spacing: .03em;
   text-align: left; transition: background .12s;
 }
-.project-group-title:hover { background: var(--sidebar-item-hover); }
-.project-group-title > span:nth-last-child(2) { margin-left: auto; font-size: 10px; font-weight: 400; color: rgba(0,0,0,.38); font-variant-numeric: tabular-nums; }
+.project-group-title:hover { background: var(--surface-soft); }
+.project-group-title > span:nth-last-child(2) { margin-left: auto; font-size: var(--font-size-xs); font-weight: var(--font-weight-regular); color: rgba(0,0,0,.38); font-variant-numeric: tabular-nums; }
 .project-group-chevron { margin-left: 3px !important; }
 .project-status-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
 .project-status-dot.is-pending { background: #d46b6b; }
 .project-status-dot.is-active { background: #c9943a; }
 .project-status-dot.is-done { background: #5a9e88; }
-.project-empty { padding: 18px 8px; color: var(--text-secondary); font-size: 11px; text-align: center; }
-.project-skeletons { display: flex; flex-direction: column; gap: 9px; }
+.project-empty { padding: 18px var(--space-sm); color: var(--text-secondary); font-size: var(--font-size-xs); text-align: center; }
+.project-skeletons { display: flex; flex-direction: column; gap: var(--space-sm); }
 .project-skeleton { display: block; height: 104px; border-radius: var(--radius-sm); background: rgba(255,255,255,.38); box-shadow: inset 0 1px 0 rgba(255,255,255,.55); }
 </style>

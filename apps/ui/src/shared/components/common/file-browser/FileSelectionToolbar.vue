@@ -117,7 +117,7 @@ const canBatchDownload = useFileOpenAccess()?.canBatchDownload !== false
 .file-selection-count {
   margin-right: var(--space-xs);
   white-space: nowrap;
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   color: var(--content-secondary);
 }
 .file-selection-btn,
@@ -132,8 +132,8 @@ const canBatchDownload = useFileOpenAccess()?.canBatchDownload !== false
   color: var(--control-fg);
   cursor: pointer;
   font: inherit;
-  font-size: 12px;
-  font-weight: 500;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
   transition:
     color var(--motion-hover-control) var(--motion-ease-standard),
     background-color var(--motion-hover-control) var(--motion-ease-standard),
@@ -142,7 +142,7 @@ const canBatchDownload = useFileOpenAccess()?.canBatchDownload !== false
 .compact .file-selection-btn,
 .compact .file-selection-cancel {
   padding: var(--space-xs) var(--space-sm);
-  font-size: 11px;
+  font-size: var(--font-size-xs);
 }
 .file-selection-btn:hover,
 .file-selection-cancel:hover {

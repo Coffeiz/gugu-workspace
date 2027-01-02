@@ -31,6 +31,7 @@ async function main() {
   if (values.archived && values.deleted || (object !== 'project' || action !== 'list') && (values.archived || values.deleted))
     throw new Error(t('归档和回收站筛选只能在列表中单独使用'))
   if (action === 'delete' && !values.yes) throw new Error(t('移入回收站需要显式传入 --yes'))
+  if (object === 'agent' && !values.yes) throw new Error(t('创建会话需用 --yes 确认整批操作，附任务可能产生费用。'))
   const requiresFields = needsFields(object, action)
   if (requiresFields !== (values.fields !== undefined)) throw new Error(t('请按命令要求传入 --fields JSON'))
   let fields: Record<string, unknown> | undefined
@@ -38,7 +39,7 @@ async function main() {
     let parsed: unknown
     try { parsed = JSON.parse(values.fields) } catch { throw new Error(t('--fields 需要有效的 JSON 对象')) }
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error(t('--fields 需要 JSON 对象'))
-    fields = parsed as Record<string, unknown>
+    fields = object === 'agent' ? { confirmed: true, request: parsed } : parsed as Record<string, unknown>
   }
 
   let port = process.env.GUGU_DESKTOP_CLI_PORT
@@ -63,6 +64,14 @@ async function main() {
   const method = methods[action]
   const result = await send((object === 'project' ? 'projects' : object) + path + (['restore', 'items', 'relations'].includes(action) ? '/' + action : query + (values.offset === undefined ? '' : (query ? '&' : '?') + 'offset=' + values.offset)), method, fields)
   console.log(JSON.stringify(result))
+  if (result.ok && object === 'agent') {
+    const data = result.data as Record<string, unknown>
+    const unknown = (item: { code?: unknown; dispatch_error?: { code?: unknown } }) =>
+      item?.code === 'outcome_unknown' || item?.dispatch_error?.code === 'outcome_unknown'
+    if (unknown(data) || data?.status === 'pending' || (Array.isArray(data?.items) && data.items.some(unknown)))
+      process.exitCode = 3
+    else if (data?.error || data?.dispatch_error || data?.status === 'failed' || data?.status === 'partial') process.exitCode = 1
+  }
   if (!result.ok) process.exitCode = result.error.code === 'result_unknown' ? 3 : 1
 }
 

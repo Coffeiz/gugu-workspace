@@ -1,11 +1,13 @@
+import { confirmBatch, batchApprovalMode } from '@gugu/agent/tools/confirmation'
 import { desktopDownloadWriter } from '@gugu/core/host/storage'
-import { saveAgentDownloadTo } from '@gugu/core/host/tools'
-import { createImageGenerationTool, imageGenerationConfirmationSummary, imageGenerationDestination, inspectGenerationImage, type ImageGenerationPorts } from '@gugu/core/tools/media-generation'
+import { saveAgentDownloadTo } from '@gugu/agent/tools/web/download-to-disk'
+import type { SqlDataRuntime } from '@gugu/core/data'
+import { createImageGenerationTool, imageGenerationConfirmationSummary, imageGenerationDestination, inspectGenerationImage, type ImageGenerationPorts } from '@gugu/agent/tools/media-generation/index'
 import { CoreError } from '@gugu/core/contracts'
-import { createSqliteToolConfirmation } from '@gugu/core/host/sessions'
+import { createSqliteToolConfirmation } from '@gugu/agent-host/sqlite/confirmation'
 
 export async function bindDesktopImageGeneration(options: {
-  core: ImageGenerationPorts['core']
+  core: SqlDataRuntime
   sessionId: number | null
   ownerId: string
   enabled: boolean
@@ -74,19 +76,15 @@ export async function bindDesktopImageGeneration(options: {
       if (!Array.isArray(result?.images)) throw new Error('云端生图结果无效')
       return result.images.map(image => inspectGenerationImage(Buffer.from(image, 'base64')))
     },
-    async openReference(reference, scope, call) {
-      return options.openReference(reference, scope, call)
-    },
+    openReference: options.openReference,
     async confirm(scope, call, { fingerprint }) {
-      if (!scope.resolution && (await options.readPreferences()).automaticMode) return true
+      if (await batchApprovalMode(scope, ['session'], async () => (await options.readPreferences()).automaticMode) === 'execute') return true
       if (!options.allowConfirmation) return { error: '当前 IM 渠道需要开启自动模式才能生图' }
       const args = digest(call.input)
       const snapshot = { targetsDigest: fingerprint, versionsDigest: selectedImageModel.version, targetIds: {} }
-      if (!scope.resolution) {
-        const result = await imageConfirmation.gate.prepare(call, scope, args, snapshot)
-        return result.ok ? { kind: 'waiting', interaction: result.value } : { error: '无法申请生图确认' }
-      }
-      const result = await imageConfirmation.gate.verify(call, scope, args, snapshot)
+      const result = await confirmBatch(imageConfirmation.gate, call, scope, args, snapshot)
+      if (result.kind === 'waiting') return result
+      if (result.kind === 'rejected') return { error: '无法申请生图确认' }
       return result.ok && await db.transaction().execute(tx => imageConfirmation.claim(tx, result.value, scope.signal))
         ? true : { error: '生图授权、配置或参考图已变化，请重新发起' }
     },

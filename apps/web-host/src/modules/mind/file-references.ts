@@ -1,6 +1,7 @@
 import { CoreError } from '@gugu/core'
 import { decodeFileReferenceId } from '@gugu/core/file-reference'
 import { buildPlaceableFileSearchQuery } from '@gugu/core/mind'
+import { folderHitReferenceId } from '@gugu/search'
 import type { Pool } from 'pg'
 import { createDiskFileSearchSources } from '../search/files.js'
 import { createWorkspaceFileReads } from '../workspaces/files.js'
@@ -19,8 +20,8 @@ export function createMindFileReferences(pool: Pool, storageRoot: string, includ
     const references = await Promise.all(hits.map(async ({ hit, type }) => {
       signal?.throwIfAborted()
       const { directoryId, relativePath, location } = hit.path_file
-      if (type === 'folder' && 'link' in hit && typeof hit.link === 'string')
-        return { type, id: hit.link.slice('gugu://open-object/folder/'.length), label: hit.title, subtitle: hit.subtitle, location }
+      const folderId = type === 'folder' ? folderHitReferenceId(hit) : undefined
+      if (folderId) return { type, id: folderId, label: hit.title, subtitle: hit.subtitle, location }
       const directory = typeof directoryId === 'string' && directoryId !== 'personal'
         ? { projectId: Number(directoryId.slice('project:'.length)) } : directoryId
       try {

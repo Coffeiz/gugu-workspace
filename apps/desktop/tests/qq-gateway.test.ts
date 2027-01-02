@@ -17,13 +17,26 @@ it('QQ 绑定消息只用于认证，随后只登记绑定用户的私聊', asyn
   const connected = Promise.withResolvers<QqConnectionPorts>()
   const dispatch = Promise.withResolvers<Parameters<ReturnType<typeof createDesktopImDispatch>>[0]>()
   let groupDelivery: Parameters<ReturnType<typeof createDesktopImDispatch>>[0] | undefined
+  const consumeText = vi.fn<NonNullable<Parameters<typeof createDesktopQqGateway>[9]>>(async (event, _id, _key, authorize, _signal, reply) => {
+    if (!['1','2'].includes(event.text)) return null
+    await reply?.('收到决定', authorize)
+    return { status: 'selected' }
+  })
+  const report = vi.fn()
   const outbound: unknown[] = []
   const gateway = createDesktopQqGateway({ read: async () => bot, consumeBinding }, admit,
     async options => { if (options.group) groupDelivery = options; else dispatch.resolve(options) },
     () => ({ async request(input) {
       const path = new URL(input.url).pathname
       const auth = path.endsWith('/getAppAccessToken')
-      if (!auth) outbound.push({ path, body: JSON.parse(Buffer.from(input.body as Uint8Array).toString()) })
+      if (!auth) {
+        const body = JSON.parse(Buffer.from(input.body as Uint8Array).toString())
+        outbound.push({ path, body })
+        if (body.msg_id === 'unknown-control') throw new Error('模拟回执丢失')
+        if (body.msg_id === 'rejected-control') return {
+          status: 400, headers: {}, body: (async function* () { yield Buffer.from('{"code":40001}') })(), cancel() {},
+        }
+      }
       const result = auth ? { access_token: 'synthetic-access', expires_in: 7200 } : { id: 'synthetic-message' }
       return { status: 200, headers: {}, body: (async function* () { yield Buffer.from(JSON.stringify(result)) })(), cancel() {} }
     } }),
@@ -31,14 +44,18 @@ it('QQ 绑定消息只用于认证，随后只登记绑定用户的私聊', asyn
       connected.resolve(options)
       const closed = Promise.withResolvers<void>()
       return { closed: closed.promise, async stop() { closed.resolve() } }
-    }, undefined, undefined, {
-      host: { async request<T>(method: string) { return (method === 'im.qq.sequence' ? 1 : null) as T } },
+    }, vi.fn(), report, {
+      host: { async request<T>(method: string) {
+        if (method === 'im.inbox.cancelRun') return { outcome: 'requested' } as T
+        if (method === 'im.inbox.status') return { status: 'running' } as T
+        return (method === 'im.qq.sequence' ? 1 : null) as T
+      } },
       encryption: {
         async isAsyncEncryptionAvailable() { return true },
         async encryptStringAsync() { return Buffer.from([1]) },
         async decryptStringAsync() { return { result: '', shouldReEncrypt: false } },
       },
-    })
+    }, undefined, consumeText)
   try {
     await gateway.start()
     const { onEvent, onReadyChange } = await connected.promise
@@ -79,7 +96,7 @@ it('QQ 绑定消息只用于认证，随后只登记绑定用户的私聊', asyn
       scope: expect.objectContaining({ platform: 'qq', chatType: 'c2c', platformUserId: qqPrivateMessage.author.user_openid }),
     }), undefined, expect.objectContaining({ authorize: expect.any(Function), files: [] }))
     bot.enabled = true
-    await onEvent('C2C_MESSAGE_CREATE', { ...qqPrivateMessage, id: 'broken-media',
+    await onEvent('C2C_MESSAGE_CREATE', { ...qqPrivateMessage, id: 'broken-media', message_scene: { ext: ['msg_idx=media-index'] },
       attachments: [{ filename: '示例.png', url: 'http://media.invalid/media.png' }] }, signal)
     expect(outbound.at(-1)).toMatchObject({
       body: { msg_id: 'broken-media', content: expect.stringContaining('暂时无法从 QQ 下载附件') },
@@ -104,6 +121,43 @@ it('QQ 绑定消息只用于认证，随后只登记绑定用户的私聊', asyn
     expect(admit).toHaveBeenLastCalledWith(expect.objectContaining({ platform: 'qq', ownerId: 'desktop' }), groupDelivery?.connectionId, expect.objectContaining({
       botMentioned: true, scope: expect.objectContaining({ chatType: 'group', chatId: 'group-test' }),
     }), undefined, expect.objectContaining({ authorize: expect.any(Function) }))
+    const ownerMessage = admit.mock.lastCall![2]
+    const prompt = { kind: 'confirm', prompt_id: 71, title: '请确认操作', body: '创建会话',
+      options: [{ id: 'confirm', label: '确认', token: 'synthetic-confirm' }, { id: 'cancel', label: '取消', token: 'synthetic-cancel' }] }
+    expect(await groupDelivery!.sendGroupPrompt!(prompt, ownerMessage)).toBe('text:synthetic-message')
+    expect(outbound.at(-1)).toMatchObject({ path: '/v2/groups/group-test/messages',
+      body: { msg_type: 0, msg_id: 'group-message', content: expect.stringContaining('1. 确认\n2. 取消') } })
+    expect(JSON.stringify(outbound.at(-1))).not.toContain('synthetic-confirm')
+    bot.groupMessageFormat = 'markdown'
+    expect(await groupDelivery!.sendGroupPrompt!(prompt, ownerMessage)).toBe('synthetic-message')
+    expect(outbound.at(-1)).toMatchObject({ body: { msg_type: 2, keyboard: expect.any(Object) } })
+    bot.groupMessageFormat = 'compat'
+    for (const content of ['1','2']) {
+      await onEvent('GROUP_AT_MESSAGE_CREATE', { ...groupMessage, id:'reply-'+content, content,
+        message_scene:{ext:['ref_msg_idx=original']} },signal)
+      expect(outbound.at(-1)).toMatchObject({ path: '/v2/groups/group-test/messages',
+        body: { msg_type: 0, msg_id: 'reply-'+content, content: '收到决定' } })
+      expect(admit).toHaveBeenCalledTimes(6)
+    }
+    // QQ 的 msg_idx 仅用于引用，快捷回复必须绑定发起控制的消息 id。
+    for (const [id, content, feedback] of [
+      ['cancel-group', '取消', '先不继续'],
+      ['stop-group', '/stop', '已停止'],
+      ['status-group', '/status', '仍在运行'],
+    ] as const) {
+      const before = outbound.length
+      await onEvent('GROUP_AT_MESSAGE_CREATE', { ...groupMessage, id, content,
+        message_scene: { ext: ['msg_idx=reference-index'] } }, signal)
+      expect(outbound).toHaveLength(before + 1)
+      expect(outbound.at(-1)).toMatchObject({ path: '/v2/groups/group-test/messages',
+        body: { msg_id: id, content: expect.stringContaining(feedback) } })
+    }
+    for (const outcome of ['unknown', 'rejected']) {
+      const before = outbound.length
+      await onEvent('GROUP_AT_MESSAGE_CREATE', { ...groupMessage, id: `${outcome}-control`, content: '取消' }, signal)
+      expect(report).toHaveBeenCalledWith(`qq_control_reply_${outcome}`)
+      expect(outbound).toHaveLength(before + 1)
+    }
     bot.groupReplyMode = 'reply_all'
     await onEvent('GROUP_MESSAGE_CREATE', { ...groupMessage, id: 'unmentioned', mentions: [] }, signal)
     expect(admit).toHaveBeenCalledTimes(7)
@@ -244,7 +298,7 @@ it.each([
       expect(await gateway.authorizeGroupTool({ ...receipt, name: 'http_get' }, signal)).toBe(owner)
       bot.groupWebToolsEnabled = true
       expect(await gateway.authorizeGroupTool({ ...receipt, name: 'http_get' }, signal)).toBe(true)
-      expect(await gateway.authorizeGroupTool({ ...receipt, name: 'similar_image_search' }, signal)).toBe(true)
+      expect(await gateway.authorizeGroupTool({ ...receipt, name: 'image_search' }, signal)).toBe(true)
       expect(await gateway.authorizeGroupTool({ ...receipt, name: 'view_media' }, signal)).toBe(true)
       expect(await gateway.authorizeGroupTool({ ...receipt, name: 'send_item' }, signal)).toBe(true)
       expect(await gateway.authorizeGroupTool({ ...receipt, name: 'send_file' }, signal)).toBe(owner)
@@ -304,7 +358,7 @@ it.each([
       connected.resolve(options)
       const closed = Promise.withResolvers<void>()
       return { closed: closed.promise, async stop() { closed.resolve() } }
-    }, undefined, report, {
+    }, vi.fn(), report, {
       host: { async request<T>(method: string) {
         expect(method).toBe('agent.attachments.download')
         return { storageKey: '.chat_attachments/' + id, name: '示例', ext: group ? 'png' : 'amr', mime: group ? 'image/png' : 'audio/amr', size: storedSize } as T

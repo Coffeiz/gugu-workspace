@@ -1,5 +1,5 @@
 import { createCipheriv,createDecipheriv,createHmac,hkdfSync,randomBytes } from 'node:crypto'
-import { stableJson } from '@gugu/core/agent'
+import { stableJson } from '@gugu/agent/context/history/canonical-history'
 import type { ImReflectionJob } from './contracts.js'
 
 export function reflectionScopeHash(job:Pick<ImReflectionJob,'identity'|'actor'|'scope'>,secretKey:string):string{

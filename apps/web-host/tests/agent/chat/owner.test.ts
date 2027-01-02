@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import type { SessionSearchPort } from '@gugu/core/tools'
+import type { SessionSearchPort } from '@gugu/agent/tools/sessions/index'
 import { bindAgentSessionSearchOwner } from '../../../src/modules/agent/tools/sessions.js'
 
 test('Web lease owner mismatch is rejected before conversation source access', async () => {

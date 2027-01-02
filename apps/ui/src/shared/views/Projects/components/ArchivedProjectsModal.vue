@@ -233,23 +233,23 @@ function formatDate(value: string | null | undefined): string {
   display: flex; align-items: center; justify-content: space-between;
   padding: var(--space-lg); border-bottom: 1px solid var(--content-divider); flex-shrink: 0;
 }
-.ap-heading { display:flex; align-items:baseline; gap:8px; min-width:0; }
-.ap-title { font-size: 15px; font-weight: 700; color: var(--content-primary); }
-.ap-retention { font-size:11px; color:var(--content-tertiary); }
+.ap-heading { display:flex; align-items:baseline; gap:var(--space-sm); min-width:0; }
+.ap-title { font-size: var(--font-size-lg); font-weight: var(--font-weight-medium); color: var(--content-primary); }
+.ap-retention { font-size:var(--font-size-xs); color:var(--content-tertiary); }
 
 .ap-body {
   --project-year-row-inset: 6px;
   --project-year-chevron-size: 9px;
   --ap-year-chevron-center: calc(var(--project-year-row-inset) + var(--project-year-chevron-size) / 2);
   --ap-year-content-indent: 20px;
-  flex: 1; min-height: 0; overflow-y: auto; padding: 10px 12px 16px;
+  flex: 1; min-height: 0; overflow-y: auto; padding: 10px var(--space-md) var(--space-lg);
 }
-.ap-empty { padding: 32px 0; text-align: center; color: var(--content-secondary); font-size: 13px; }
+.ap-empty { padding: 32px 0; text-align: center; color: var(--content-secondary); font-size: var(--font-size-ui); }
 
 /* ── 年目录（同「已完成」列约定）── */
-.year-group { margin-bottom: 4px; }
+.year-group { margin-bottom: var(--space-xs); }
 .year-row {
-  display: flex; align-items: center; gap: 6px;
+  display: flex; align-items: center; gap: var(--space-sm);
   width: 100%; padding: 4px var(--project-year-row-inset);
   border: none; background: none;
   border-radius: 6px; cursor: pointer;
@@ -261,8 +261,8 @@ function formatDate(value: string | null | undefined): string {
   block-size: var(--project-year-chevron-size);
 }
 .year-row:hover { background: var(--surface-soft-hover); }
-.year-label { font-size: 12px; font-weight: 700; color: var(--content-primary); flex: 1; letter-spacing: 0.03em; }
-.year-cnt { font-size: 10px; color: var(--content-tertiary); }
+.year-label { font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); color: var(--content-primary); flex: 1; letter-spacing: 0.03em; }
+.year-cnt { font-size: var(--font-size-xs); color: var(--content-tertiary); }
 .year-body {
   --tree-guide-anchor: var(--ap-year-chevron-center);
   position: relative;
@@ -273,38 +273,38 @@ function formatDate(value: string | null | undefined): string {
 /* ── 月目录 ── */
 .month-group { margin-bottom: 0; }
 .month-row {
-  display: flex; align-items: center; gap: 6px;
-  width: 100%; padding: 4px 8px; border-radius: 7px;
+  display: flex; align-items: center; gap: var(--space-sm);
+  width: 100%; padding: var(--space-xs) var(--space-sm); border-radius: 7px;
   border: none; background: none; cursor: pointer;
   font-family: var(--font-sans); text-align: left;
   transition: background 0.12s;
 }
 .month-row:hover { background: var(--surface-soft-hover); }
-.month-name { font-size: 11px; font-weight: 500; color: var(--content-secondary); flex: 1; }
-.month-cnt { font-size: 10px; color: var(--content-tertiary); }
+.month-name { font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); color: var(--content-secondary); flex: 1; }
+.month-cnt { font-size: var(--font-size-xs); color: var(--content-tertiary); }
 /* ── 项目行 ── */
-.ap-list { display: flex; flex-direction: column; gap: 4px; padding: 0 0 0 4px; box-sizing: border-box; min-height: 0; overflow: hidden; }
+.ap-list { display: flex; flex-direction: column; gap: var(--space-xs); padding: 0 0 0 var(--space-xs); box-sizing: border-box; min-height: 0; overflow: hidden; }
 .year-body[data-layout-open="false"]:not([data-runtime-group-animating="true"]) { height: 0; overflow: hidden; }
 .ap-list[data-layout-open="false"]:not([data-runtime-group-animating="true"]) {
   height: 0;
   overflow: hidden;
 }
 .ap-row {
-  display: flex; align-items: center; gap: 10px;
+  display: flex; align-items: center; gap: var(--space-sm);
   padding: 9px 10px; border-radius: 10px; transition: background 0.12s;
 }
 .ap-row:hover { background: var(--surface-soft-hover); }
 .ap-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
 .ap-info { flex: 1; min-width: 0; }
 .ap-name {
-  font-size: 13px; font-weight: 600; color: var(--content-primary);
+  font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); color: var(--content-primary);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.ap-sub { font-size: 11px; color: var(--content-secondary); margin-top: 1px; }
+.ap-sub { font-size: var(--font-size-xs); color: var(--content-secondary); margin-top: 1px; }
 .ap-actions .ap-action {
   min-height: 26px;
-  padding: 4px 10px;
-  font-size: 12px;
-  font-weight: 600;
+  padding: var(--space-xs) 10px;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
 }
 </style>

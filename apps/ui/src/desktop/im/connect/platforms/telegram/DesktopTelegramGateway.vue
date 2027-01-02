@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ActionButton from '@/components/common/controls/ActionButton.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { confirmDialog } from '@/composables/core/useConfirmDialog'
 import { i18n } from '@/i18n'
@@ -15,7 +16,7 @@ const { t } = i18n.global
 const available = hasDesktopTelegramGateway()
 const snapshot = ref<DesktopTelegramSnapshot | null>(null)
 const busy = ref(false)
-const error = ref('')
+const errorKey = ref('')
 const now = ref(Date.now())
 const binding = computed(() => snapshot.value?.binding)
 const enabledTools = computed(() => [
@@ -46,13 +47,21 @@ watch(() => snapshot.value?.configured === true, value => emit('configured', val
 async function run(command: Parameters<typeof requestDesktopTelegram>[0]) {
   if (busy.value) return
   busy.value = true
-  error.value = ''
+  errorKey.value = ''
   const previousSave = props.savedSnapshot
   try {
     const result = await requestDesktopTelegram(command)
     if (props.savedSnapshot === previousSave) snapshot.value = result
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : t('desktopTelegram.failed')
+    const code = cause instanceof Error && 'code' in cause ? cause.code : undefined
+    switch (code) {
+      case 'credential_decrypt': errorKey.value = 'desktopTelegram.credentialDecrypt'; break
+      case 'credential_store': errorKey.value = 'desktopTelegram.credentialStore'; break
+      case 'busy': errorKey.value = 'desktopTelegram.busy'; break
+      case 'conflict': errorKey.value = command.action === 'bindingCode'
+        ? 'desktopTelegram.bindingUnavailable' : 'desktopTelegram.bindingRequired'; break
+      default: errorKey.value = 'desktopTelegram.failed'
+    }
   } finally {
     busy.value = false
   }
@@ -92,12 +101,12 @@ onMounted(() => { if (available) void run({ action: 'status' }) })
     :status="snapshot.status === 'disabled' ? undefined : t(`desktopTelegram.${snapshot.status}`)"
     @toggle="toggleConnection">
     <template #actions>
-      <button class="pm-style-chip" type="button" :disabled="busy"
-        @click="run({ action: 'status' })">{{ t('desktopTelegram.refresh') }}</button>
+      <ActionButton fit size="sm" variant="secondary" type="button" :disabled="busy"
+        @click="run({ action: 'status' })">{{ t('desktopTelegram.refresh') }}</ActionButton>
     </template>
     <ImBindingRow v-if="snapshot.enabled" telegram :bound="snapshot.bound" :busy="busy"
       :binding="binding && { code: binding.code, expiresIn: remaining }"
-      @generate="run({ action: 'bindingCode' })" @copy-failed="error = t('profileImUi.copyFailed')" />
+      @generate="run({ action: 'bindingCode' })" @copy-failed="errorKey = 'profileImUi.copyFailed'" />
     <GroupChatSettings v-if="snapshot.bound" :show-group-toggle="true"
       group-chat-hint="profileImUi.telegramGroupChatHint"
       :group-chat-enabled="snapshot.groupChatEnabled === true"
@@ -118,5 +127,5 @@ onMounted(() => { if (available) void run({ action: 'status' }) })
       @member-memory="saveGroupSettings({ memberMemoryEnabled: $event })"
       @toggle-tool="toggleTool" />
   </ImBotCard>
-  <p v-if="error" class="pm-msg err" role="alert">{{ error }}</p>
+  <p v-if="errorKey" class="pm-msg err" role="alert">{{ t(errorKey) }}</p>
 </template>

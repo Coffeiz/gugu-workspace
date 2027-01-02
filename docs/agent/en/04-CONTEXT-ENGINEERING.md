@@ -2,7 +2,9 @@
 
 [Index](00-INDEX.md) · [简体中文](../04-CONTEXT-ENGINEERING.md)
 
-[Core context](../../../packages/core/src/agent/context/) compiles trusted host inputs. For missing information, check the available sources, selected fragments and actual provider request separately.
+[Core context](../../../packages/agent/src/context) compiles trusted host inputs. For missing information, check the available sources, selected fragments and actual provider request separately.
+
+The [history layer](../../../packages/agent/src/context/history/) reuses digests and encoded prefixes by message area. A snapshot requires sealed rows, the standard digest and the same revision. Revalidate on edits, replacement, compaction or reload. Isolate nested media and tool results from mutable inputs and retain attachment and durability checks. Measure provider cache hits separately from local reuse.
 
 ## Request assembly and compaction
 
@@ -15,7 +17,7 @@ flowchart TD
   H["Rebuild"] --> C["Context budget"]
 ```
 
-The [compaction runtime](../../../packages/core/src/agent/context/compaction-runtime.ts) initializes summarization on demand. Inspect `usage_threshold` during idle preparation or `provider_overflow` and retry state after a rejected request. Check `applied` on both paths before assuming history changed.
+The [compaction runtime](../../../packages/agent/src/context/compaction-runtime.ts) initializes summarization on demand. Inspect `usage_threshold` during idle preparation or `provider_overflow` and retry state after a rejected request. Check `applied` on both paths before assuming history changed.
 
 Test two consecutive compactions with an old result, a recent call pair and new input. Compare the summary, retained messages and outgoing request. Expect one copy of the new input and matching calls for retained results. Check durable receipts separately when resuming interactions.
 
@@ -27,9 +29,9 @@ Test two consecutive compactions with an old result, a recent call pair and new 
 
 ## When proactive compaction triggers
 
-The [budget check](../../../packages/core/src/agent/context/budget.ts) compares valid `contextInput` U with window W. It triggers at `U ≥ 0.85 × W`. Unknown usage does not trigger this check. Recovery from provider overflow follows a separate path.
+The [budget check](../../../packages/agent/src/context/budget.ts) compares valid `contextInput` U with window W. It triggers at `U ≥ 0.85 × W`. Unknown usage does not trigger this check. Recovery from provider overflow follows a separate path.
 
-The [assembler](../../../packages/core/src/agent/context/assemble.ts) also checks the last recorded failure. Growth of less than 8,000 tokens since that point yields `retry_deferred`, avoiding a summary request on every round.
+The [assembler](../../../packages/agent/src/context/assemble.ts) also checks the last recorded failure. Growth of less than 8,000 tokens since that point yields `retry_deferred`, avoiding a summary request on every round.
 
 For a 100,000-token window, 84,999 is below threshold and 85,000 qualifies. If compaction fails at 85,000 and the marker remains, 92,999 is still deferred and 93,000 passes both checks. Inspect `applied` to determine whether history actually changed.
 
@@ -41,10 +43,10 @@ Compare the first changed input in [LoopScope](11-LOOPSCOPE.md) with the same mo
 
 ## Choosing the retrieval query
 
-[`currentRunQuery`](../../../packages/core/src/agent/context/assemble.ts) honors an explicit query, including an empty string. Otherwise a batch contributes its nonempty messages in order, preserving distinct messages with identical text without appending the single-message input again. Forwarded content is marked as task material from another session. Do not attribute it to the user’s preferences.
+[`currentRunQuery`](../../../packages/agent/src/context/assemble.ts) honors an explicit query, including an empty string. Otherwise a batch contributes its nonempty messages in order, preserving distinct messages with identical text without appending the single-message input again. Forwarded content is marked as task material from another session. Do not attribute it to the user’s preferences.
 
 ## Source guide
 
 Inspect request inputs before checking budget and summarization.
 
-[`context/assemble.ts`](../../../packages/core/src/agent/context/assemble.ts) → [`context/budget.ts`](../../../packages/core/src/agent/context/budget.ts) → [`context/compaction-runtime.ts`](../../../packages/core/src/agent/context/compaction-runtime.ts)
+[`context/assemble.ts`](../../../packages/agent/src/context/assemble.ts) → [`context/budget.ts`](../../../packages/agent/src/context/budget.ts) → [`context/compaction-runtime.ts`](../../../packages/agent/src/context/compaction-runtime.ts)

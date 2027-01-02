@@ -5,9 +5,9 @@ import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import * as XLSX from 'xlsx'
 const { openLocalFile } = await import(new URL('../../../../fs/src/node.ts', import.meta.url).href)
-import type { ReadFilePorts } from '../../../src/agent/tools/files/index.js'
-import { createListRecentAttachmentsTool, createPresentFileTool, createOwnedTextReader, createSaveAttachmentTool } from '../../../src/agent/tools/files/index.js'
-import { createToolRegistry } from '../../../src/agent/tools/registry.js'
+import type { ReadFilePorts } from '../../../src/files/agent-index.js'
+import { createListRecentAttachmentsTool, createPresentFileTool, createOwnedTextReader, createSaveAttachmentTool } from '../../../src/files/agent-index.js'
+import { createToolRegistry } from '@gugu/agent/tools/registry'
 
 const identity = { ownerId: '小北', sessionId: '1', runId: 'run' }
 const personalFilePath = '/personal/便签.txt'
@@ -129,7 +129,7 @@ describe('受控正文读取使用真实临时文件', () => {
     expect(await dispatch({ owner_id: 'someone-else' })).toMatchObject({ successful: false, executed: false })
     expect(calls).toBe(0)
     const result = await dispatch({})
-    expect(result).toMatchObject({ successful: false, value: { error: '近期附件读取失败' } })
+    expect(result).toMatchObject({ successful: false, value: { code:'list_failed', next_action:expect.any(String), error: '近期附件读取失败' } })
     expect(JSON.stringify(result)).not.toContain('/private/storage')
   })
   it('保留原始换行、绝对行号和源字节数', async () => {
@@ -377,5 +377,5 @@ it('桌面引用回执同时提供文件的真实路径和可点击链接', asyn
     identity, roundId: '1', signal: new AbortController().signal, resolution: null,
     async execute() { throw new Error('不执行宿主机命令') },
   })
-  expect(result).toMatchObject({ successful: true, value: { location: { kind: 'host_absolute', value: absolute }, link: 'gugu://open-object/file/drop-synthetic' } })
+  expect(result).toMatchObject({ successful: true, value: { location: { kind: 'host_absolute', value: absolute }, kind: 'file', referenceId: 'drop-synthetic' } })
 })

@@ -29,9 +29,9 @@
 | `/model` | 查看或选择当前可用模型。 |
 | `/auto status`、`/auto on`、`/auto off` | 查看或切换自动模式。仍需遵守授权和强制确认要求。 |
 
-[菜单](../../packages/core/src/agent/commands/menu.ts)维护静态目录，[帮助](../../packages/core/src/agent/commands/help.ts)根据入口提供的能力过滤。新增命令时同步核对宿主的解析、鉴权、执行和帮助，覆盖未授权、取消和重复提交。
+[菜单](../../packages/agent/src/commands/menu.ts)维护静态目录，[帮助](../../packages/agent/src/commands/help.ts)根据入口提供的能力过滤。新增命令时同步核对宿主的解析、鉴权、执行和帮助，覆盖未授权、取消和重复提交。
 
-`session_list`、`session_read` 和 `session_send` 是 [Agent 工具](05-TOOLS-AND-SKILLS.md#跨会话工具)。在聊天中说明目标会话和任务即可，无需添加斜杠。
+`agent_list`、`agent_read` 和 `agent_send` 是 [Agent 工具](05-TOOLS-AND-SKILLS.md#跨会话工具)。在聊天中说明目标会话和任务即可，无需添加斜杠。
 
 ## 如何判断命令是否可用
 
@@ -59,4 +59,4 @@ flowchart TD
 
 菜单定义名称，帮助按入口过滤。命令执行还需核对宿主实现。
 
-[`commands/menu.ts`](../../packages/core/src/agent/commands/menu.ts) → [`commands/help.ts`](../../packages/core/src/agent/commands/help.ts)
+[`commands/menu.ts`](../../packages/agent/src/commands/menu.ts) → [`commands/help.ts`](../../packages/agent/src/commands/help.ts)

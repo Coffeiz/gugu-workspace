@@ -1,5 +1,6 @@
 import type { Pool } from 'pg'
-import { createWebAgentContextBuilder, type AgentContextBuilderPorts, type ContextDataPorts, type ContextSourcePorts } from '@gugu/core/agent'
+import { createWebAgentContextBuilder, type AgentContextBuilderPorts } from '@gugu/agent/context/builder'
+import { type ContextDataPorts, type ContextSourcePorts } from '@gugu/agent/ports'
 import type { PreferenceTextFiles } from '@gugu/core'
 import { createAgentPreferenceContextSources } from './preferences.js'
 import { createAgentOverviewSources } from './overview.js'

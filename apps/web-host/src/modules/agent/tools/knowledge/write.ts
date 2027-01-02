@@ -1,1 +1,1 @@
-export { createLocalAgentKnowledgeWritePort, createLocalAgentKnowledgeDeletePort } from '@gugu/core/agent/knowledge/local-write'
+export { createLocalAgentKnowledgeWritePort, createLocalAgentKnowledgeDeletePort } from '@gugu/core/knowledge/local-write'

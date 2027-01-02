@@ -2,11 +2,16 @@ import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
 import test from 'node:test'
 import { Pool } from 'pg'
-import { MessageArea, stableJson, formatCompactedSummary, formatAgentHistoryMessageTime, prepareContext, selectSessionHistory, restoreHistoryForRequest } from '@gugu/core/agent'
-import type { CanonicalRunContext, RunCheckpoint } from '@gugu/core/agent'
-import { createCanonicalHistoryWriter, canonicalBaselineHash } from '../../../src/modules/agent/chat/write.js'
+import { MessageArea, stableJson } from '@gugu/agent/context/history/canonical-history'
+import { formatCompactedSummary } from '@gugu/agent/context/compaction'
+import { formatAgentHistoryMessageTime } from '@gugu/agent/context/history/time'
+import { prepareContext } from '@gugu/agent/context/assemble'
+import { selectSessionHistory, restoreHistoryForRequest } from '@gugu/agent/context/history/ordering'
+import type { CanonicalRunContext, RunCheckpoint } from '@gugu/agent/models'
+import { createCanonicalHistoryWriter } from '@gugu/agent-host/postgres/history'
+import { canonicalBaselineHash } from '@gugu/agent/harness/persistence/history-compaction'
 
-import { createPostgresCanonicalHistoryReader } from '../../../src/modules/agent/chat/canonical.js'
+import { createPostgresCanonicalHistoryReader } from '@gugu/core/sessions/postgres-canonical'
 import { createPostgresCurrentTurnReader } from '../../../src/modules/agent/context/source.js'
 import { createWebCurrentMessageMaterializer } from '../../../src/modules/agent/context/message.js'
 import { persistRunCompaction } from '../../../src/modules/agent/chat/compact.js'
@@ -180,7 +185,7 @@ test('历史增量与展示顺序同事务提交，回滚与重放不产生重�
 })
 
 test('基线或覆盖范围变化时保留旧历史并提交最终回复', async () => {
-  const identity = { ownerId: 'owner', sessionId: '1', runId: 'run' }
+  const identity = { ownerId: randomUUID(), sessionId: '1', runId: 'run' }
   const area = new MessageArea({ digest, nextId: randomUUID })
   area.append({ role: 'user', content: '当前问题' },
     { source: 'user', persistencePolicy: 'already_persisted', persistedMessageId: '4' })
@@ -230,7 +235,7 @@ test('摘要基线指纹与合成输入的完整 SHA-256 一致', () => {
 })
 
 test('仅供本次请求的摘要不会阻止保存回复，也不会推进持久水位', async () => {
-  const identity = { ownerId: 'owner', sessionId: '1', runId: 'run' }
+  const identity = { ownerId: randomUUID(), sessionId: '1', runId: 'run' }
   const area = new MessageArea({ digest, nextId: randomUUID })
   const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, contextInput: null }
   const writer = createCanonicalHistoryWriter(async () => ({ model: 'model', provider: 'provider', isByok: false }))

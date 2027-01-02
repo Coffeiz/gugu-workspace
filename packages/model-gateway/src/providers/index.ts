@@ -25,7 +25,7 @@ export { ollamaDriver, projectOllamaHistory, normalizeOllamaUsage } from './olla
 export { providerPolicies, vendorPolicies } from './provider-policies.js'
 export { providerStructuredOutput, vendorStructuredOutput } from './policy-utils.js'
 export { deepResearchProbe } from './deep-research.js'
-export { similarImageProbe } from './similar-image.js'
+export * from './image-search/index.js'
 export { supportsProviderSearch, providerSearchSchema, matchesNativeSearchSchema, searchProvider, officialSearchHost, readSearchResponse, limitSearchResult, MAX_SEARCH_ARRAY_ITEMS, MAX_SEARCH_RESPONSE_BYTES, MAX_SEARCH_RESULT_BYTES, MAX_SEARCH_TEXT_CHARS } from './search.js'
 export type { ProviderSearchDependencies } from './search.js'
 export { DEFAULT_MEDIA_LIMITS, validateVendorImage, VendorMediaError, byteSource, multipartBody } from './media.js'

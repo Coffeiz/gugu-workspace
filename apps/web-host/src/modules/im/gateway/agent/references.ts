@@ -1,5 +1,7 @@
 import type { Pool } from 'pg'
-import { assertDurableCanonical, type CanonicalMessage, type ContextReferenceCodec, type HistoryIdentity, type Json, type MessageEntry, type RunIdentity } from '@gugu/core/agent'
+import { assertDurableCanonical } from '@gugu/agent/context/history/attachment-refs'
+import { type CanonicalMessage, type HistoryIdentity, type Json, type MessageEntry, type RunIdentity } from '@gugu/agent/models'
+import { type ContextReferenceCodec } from '@gugu/agent/ports'
 import { normalizeFileOwnerId, isOwnedFilePath } from '../../../files/store.js'
 import { imAttachmentScopeKey, type ImAttachmentScope } from '../inbound/attachments.js'
 

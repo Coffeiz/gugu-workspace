@@ -274,6 +274,7 @@ export const seed: Entry[] = [
   {"provider":"openai","service":"global","id":"gpt-6-luna","ref":"openai/gpt-6-luna","context":1050000,"output":128000,"input":["text","image"],"reasoning":true,"tools":true,"structured":true},
   {"provider":"openai","service":"global","id":"gpt-6-sol","ref":"openai/gpt-6-sol","context":1050000,"output":128000,"input":["text","image"],"reasoning":true,"tools":true,"structured":true},
   {"provider":"openai","service":"global","id":"gpt-6.1-sol","ref":"openai/gpt-6-1-sol","context":1050000,"output":128000,"input":["text","image"],"reasoning":true,"tools":true,"structured":true},
+  {"provider":"openai","service":"global","id":"gpt-6.3-astra","ref":"openai/gpt-6-3-astra","context":1050000,"output":128000,"input":["text","image","audio"],"reasoning":["low","medium","high","xhigh","max"],"persistent":true,"tools":true,"structured":true},
   {"provider":"openai","service":"global","id":"gpt-6.2-astra","ref":"openai/gpt-6-2-astra","context":1050000,"output":128000,"input":["text","image"],"reasoning":true},
   {"provider":"openai","service":"global","id":"gpt-6.2-sol","ref":"openai/gpt-6-2-sol","context":1050000,"output":128000,"input":["text","image"],"reasoning":true},
   {"provider":"openai","service":"global","id":"gpt-audio-mini","ref":"openai/gpt-audio-mini"},

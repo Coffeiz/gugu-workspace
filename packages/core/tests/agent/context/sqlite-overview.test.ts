@@ -8,7 +8,7 @@ import { initializeSqlite, openSqliteRuntime } from '../../../src/data/sqlite.js
 import { createLocalPreferenceTextFiles } from '../../../src/preferences/text-files.js'
 import { desktopAgentPreference } from '../../../src/preferences/desktop-agent.js'
 import { createKyselyPreferenceDocumentStore } from '../../../src/preferences/document-store.js'
-import { readSqliteAgentOverviewData, readSqliteAgentStylePreferences, formatSqliteAgentOverview } from '../../../src/agent/context/sqlite-overview.js'
+import { readSqliteAgentOverviewData, readSqliteAgentStylePreferences, formatSqliteAgentOverview } from '../../../src/runtime/context-sqlite-overview.js'
 
 describe('Desktop SQLite Agent 上下文来源', () => {
   const cleanups: Array<() => Promise<void>> = []
@@ -25,7 +25,7 @@ describe('Desktop SQLite Agent 上下文来源', () => {
     await sql`INSERT INTO agent_sessions(id,user_id,title,title_locked,summary,source,context_epoch,active_run_id,created_at,updated_at)
       VALUES (1,${owner},'Desktop chat',0,'','web',1,${runId},${stamp},${stamp})`.execute(runtime.db)
     await sql`INSERT INTO projects(user_id,name,status,priority,stages_json,archived,color,progress,version,created_at,updated_at)
-      VALUES (${owner},'本地上下文项目','active','high','[{"done":true},{"done":false}]',0,'',0,1,${stamp},${stamp})`.execute(runtime.db)
+      VALUES (${owner},'本地上下文项目','active','high','[{"todos":[{"done":true}]},{"todos":[{"done":false}]}]',0,'',0,1,${stamp},${stamp})`.execute(runtime.db)
     await sql`INSERT INTO calendar_events(user_id,title,date,type,version,created_at)
       VALUES (${owner},'本地日历事项','2099-01-02','event',1,${stamp})`.execute(runtime.db)
     await sql`INSERT INTO mind_nodes(user_id,kind,title,content_plain,content_md,origin,version,captured_at,created_at,updated_at)

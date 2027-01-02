@@ -1,11 +1,11 @@
 import { parseImControlCommand } from '@gugu/core/im/shortcut'
-import { readQuestionBatch } from '@gugu/core/agent'
+import { readQuestionBatch } from '@gugu/agent/interactions/question-batch'
 import type { Pool, PoolClient } from 'pg'
-import type { RunIdentity } from '@gugu/core/agent'
-import { selectImTextChoice, type ImPreflightScope } from '@gugu/gateway'
+import type { RunIdentity } from '@gugu/agent/models'
+import { isImConfirmationInput, matchImTextChoice, type ImChoiceMatch, type ImPreflightScope } from '@gugu/gateway'
 import type { AgentInteractionRespondService } from '../../../agent/interactions/respond.js'
-import { projectInteractionPromptLocked } from '../../../agent/interactions/projection.js'
-import { imInteractionScopeSql as scopeSql, imInteractionScopeParameters as params, imOrdinaryInteractionReplayed } from '../../../agent/interactions/replay.js'
+import { projectInteractionPromptLocked } from '@gugu/agent-store/interaction/postgres/projection'
+import { imInteractionScopeSql as scopeSql, imInteractionScopeParameters as params, imOrdinaryInteractionReplayed } from '@gugu/agent-store/interaction/postgres/replay'
 import { withPostgresTransaction } from '../../../../adapters/database/postgres-transaction.js'
 import { createImTextChoiceConsumer, type ScopedImTextPrompt } from '@gugu/gateway'
 
@@ -67,7 +67,7 @@ export function createPostgresImTextChoiceConsumer(options: {
     if (!await options.authorize(scope, signal, row ? target(scope, row) : undefined)) throw new ImInteractionLookupError()
     signal.throwIfAborted()
   }
-  async function find(scope: ImPreflightScope, signal: AbortSignal, text = ''): Promise<readonly ScopedImTextPrompt[] | { readonly replayed: true }> {
+  async function find(scope: ImPreflightScope, signal: AbortSignal, text = ''): Promise<ImChoiceMatch> {
     validate(scope)
     try {
       await authorized(scope, signal)
@@ -80,25 +80,29 @@ export function createPostgresImTextChoiceConsumer(options: {
           AND NOT EXISTS (SELECT 1 FROM agent_run_dispatch d WHERE d.user_id=b.user_id AND d.session_id=b.session_id AND d.run_id=b.run_id AND d.cancel_requested IS TRUE)
           ${phaseBefore('$7')}
           ORDER BY s.updated_at DESC,CASE WHEN p.kind IN ('choice','confirm') THEN 0 ELSE 1 END,p.created_at DESC,p.id DESC FOR UPDATE OF p`, [...params(scope), cutoff(scope)])
+        const ids = candidates.rows.map(row => row.id)
         for (const row of candidates.rows) {
+          const tool = record(record(row.schema_json).context).tool_name
+          if ((tool === 'agent_set' || tool === 'session_interact') &&
+              !(row.kind === 'confirm' && isImConfirmationInput(scope, text))) continue
           const prompt = shape(scope, row)
           if (prompt.secret || (prompt.questionIndex !== undefined && parseImControlCommand(text))) continue
-          // schema完整顺序保持不变；仅给真实可用动作临时标记以进行纯规则匹配。
           const actions = await client.query<{ option_id: string }>("SELECT option_id FROM interaction_actions WHERE prompt_id=$1 AND status='pending' AND expires_at>clock_timestamp()", [row.id])
           const available = new Set(actions.rows.map(action => action.option_id))
           const pending = { ...prompt, options: prompt.options.map(option => ({ ...option, token: available.has(option.id) ? option.id : null })) }
-          const selected = selectImTextChoice(pending, text)
-          if (!selected) continue
+          // 在同一行锁内选择并且只轮换命中的令牌，不把完整动作集交给调用者。
+          const match = matchImTextChoice(scope, text, [pending], ids)
+          if (!match) continue
           await authorized(scope, signal, row)
-          if (selected.action === 'text') return [prompt]
-          const projection = await projectInteractionPromptLocked(client, target(scope, row).identity, row.interaction_id, selected.token, false, options.secretKey)
-          if (projection.resolved) throw new ImInteractionLookupError()
-          const optionsById = new Map(projection.options.map(option => [option.id, option.token]))
-          const issued = { ...prompt, options: prompt.options.map(option => ({ ...option, token: optionsById.get(option.id) ?? null })) }
-          if (selectImTextChoice(issued, text)?.action !== 'option') throw new ImInteractionLookupError()
-          return [issued]
+          if (!('prompt' in match)) return match
+          if (match.choice.action === 'text') return match
+          if (!match.optionId) throw new ImInteractionLookupError()
+          const projection = await projectInteractionPromptLocked(client, target(scope, row).identity, row.interaction_id, match.optionId, false, options.secretKey)
+          const token = projection.options.find(option => option.id === match.optionId)?.token
+          if (projection.resolved || !token) throw new ImInteractionLookupError()
+          return { ...match, choice: { action: 'option' as const, token } }
         }
-        return []
+        return null
       })
     } catch { signal.throwIfAborted(); throw new ImInteractionLookupError() }
   }

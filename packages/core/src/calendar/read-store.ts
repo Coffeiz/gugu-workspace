@@ -46,11 +46,14 @@ export function createKyselyCalendarAgentReadPort<DB>(db: Kysely<DB>, backend: '
       const start = query.from ? sql` AND date >= ${query.from}` : sql``
       const end = query.to ? sql` AND date <= ${query.to}` : sql``
       const type = query.type ? sql` AND type = ${query.type}` : sql``
+      const title = !query.titleQuery ? sql`` : backend === 'sqlite'
+        ? sql`AND instr(lower(title), lower(${query.titleQuery})) > 0`
+        : sql`AND strpos(lower(title), lower(${query.titleQuery})) > 0`
       const rows = query.subscription ? [] : (await sql<Record<string, unknown>>`SELECT id,title,date,time,end_time,type,contact_name AS client,contact_id,project_id,description,version
-        FROM calendar_events WHERE user_id=${owner} AND deleted_at IS NULL${start}${end}${type} ORDER BY date, COALESCE(time, ''), id LIMIT ${query.limit}`.execute(tx)).rows
+        FROM calendar_events WHERE user_id=${owner} AND deleted_at IS NULL${start}${end}${type} ${title} ORDER BY date, COALESCE(time, ''), id LIMIT ${query.limit}`.execute(tx)).rows
       const events = rows.map(row => calendarEventRecord(row, Number(row.version ?? 1)))
       const reminders = new Map<number, import('./application/event-update.js').EventUpdateReminderRecord[]>()
-      if (events.length) {
+      if (events.length && !query.skipReminders) {
         signal?.throwIfAborted()
         const stamp = backend === 'postgres' ? sql`to_char(start_at AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS.US') || '+00:00'` : sql`start_at`
         const tasks = (await sql<Record<string, unknown>>`SELECT id,event_id,enabled,name,payload,cron,schedule_kind,${stamp} AS start_at,

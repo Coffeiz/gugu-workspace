@@ -8,6 +8,7 @@ import {
   createMainWindowSizeStore,
   createProjectWindowBoundsStore,
   fitProjectWindowBounds,
+  resolveMainWindowBoundsToSave,
   dispatchWindowEdit,
   windowOptions,
   trustedCaller,
@@ -67,6 +68,41 @@ describe('桌面生命周期、窗口与更新边界', () => {
       expect(windowOptions('preload.cjs', false, {
         size: restored, workArea: { x: 0, y: 24, width: 1080, height: 700 },
       })).toMatchObject({ x: 0, y: 24, width: 1080, height: 700 })
+      // 缩放外接屏可能返回小数坐标，读写时取整保留所在屏幕位置。
+      store.save({ x: 1920.6, y: 120.4, width: 1280.2, height: 760.8 })
+      expect(createMainWindowSizeStore(directory).read()).toEqual({ x: 1921, y: 120, width: 1280, height: 761 })
+      writeFileSync(join(directory, 'main-window-size.json'), JSON.stringify({ x: -1919.7, y: 40.2, width: 1200, height: 740 }))
+      expect(createMainWindowSizeStore(directory).read()).toEqual({ x: -1920, y: 40, width: 1200, height: 740 })
+      // 跨屏最大化时保留 maximized 标记与副屏位置，不被主屏滞留的 normalBounds 覆盖。
+      store.save({ x: 366, y: 1471, width: 1920, height: 1049, maximized: true })
+      expect(createMainWindowSizeStore(directory).read()).toEqual({
+        x: 366, y: 1471, width: 1920, height: 1049, maximized: true,
+      })
+      const displayIdFor = (rect: { y: number }) => (rect.y >= 1440 ? 1 : 2)
+      expect(resolveMainWindowBoundsToSave({
+        bounds: { x: 366, y: 1471, width: 1920, height: 1049 },
+        normalBounds: { x: 438, y: 192, width: 1983, height: 1181 },
+        minimized: false,
+        maximized: true,
+        fullScreen: false,
+        displayIdFor,
+      })).toEqual({ x: 366, y: 1471, width: 1920, height: 1049, maximized: true })
+      expect(resolveMainWindowBoundsToSave({
+        bounds: { x: 0, y: 31, width: 2560, height: 1409 },
+        normalBounds: { x: 438, y: 192, width: 1983, height: 1181 },
+        minimized: false,
+        maximized: true,
+        fullScreen: false,
+        displayIdFor,
+      })).toEqual({ x: 438, y: 192, width: 1983, height: 1181, maximized: true })
+      expect(resolveMainWindowBoundsToSave({
+        bounds: { x: 366, y: 1471, width: 1920, height: 1049 },
+        normalBounds: { x: 438, y: 192, width: 1983, height: 1181 },
+        minimized: true,
+        maximized: false,
+        fullScreen: false,
+        displayIdFor,
+      })).toBeUndefined()
       writeFileSync(join(directory, 'main-window-size.json'), '{')
       const invalid = createMainWindowSizeStore(directory).read()
       expect(invalid).toBeUndefined()
@@ -150,6 +186,22 @@ describe('桌面生命周期、窗口与更新边界', () => {
 
     await vi.waitFor(() => expect(host.request).toHaveBeenCalledTimes(3))
     expect(host.close).not.toHaveBeenCalled()
+    await reload
+    expect(host.close).toHaveBeenCalledOnce()
+  })
+
+  it('Core 空闲后仍等待外部智能体结束再重载', async () => {
+    const host = {
+      request: vi.fn(async () => true),
+      close: vi.fn(async () => undefined),
+    }
+    const lifecycle = new DesktopLifecycle(async () => host as never)
+    await lifecycle.start()
+    let externalBusy = true
+    const reload = lifecycle.whenIdle(() => lifecycle.pause(), undefined, () => externalBusy)
+    await vi.waitFor(() => expect(host.request).toHaveBeenCalledWith('core.devReloadIdle'))
+    expect(host.close).not.toHaveBeenCalled()
+    externalBusy = false
     await reload
     expect(host.close).toHaveBeenCalledOnce()
   })
@@ -278,7 +330,11 @@ describe('桌面生命周期、窗口与更新边界', () => {
     expect(note.setSaveDialogOptions).toHaveBeenCalledWith({ defaultPath: '会议记录.md', filters: [{ name: 'Markdown', extensions: ['md'] }] })
     expect(download(main, '未命名笔记.md', 'text/markdown').preventDefault).not.toHaveBeenCalled()
     expect(download(preview, 'mermaid-diagram-123.png', 'image/png').preventDefault).not.toHaveBeenCalled()
+    expect(download(main, 'diagram-123.png', 'image/png').preventDefault).not.toHaveBeenCalled()
+    expect(download(main, 'diagram-123.svg', 'image/svg+xml;charset=utf-8').preventDefault).not.toHaveBeenCalled()
     const blocked = [
+      download(main, 'diagram-123.svg', 'text/html'), download(main, 'diagram-123.svg.exe', 'image/svg+xml'),
+      download(main, 'diagram-123.svg', 'image/svg+xml', 'https://example.test/diagram-123.svg'),
       download(preview), download(main, '../笔记.md'), download(main, '笔记.md.exe'),
       download(main, '笔记.md', 'text/html'), download(main, '笔记.md', 'text/markdown', 'https://example.test/a.md'),
     ]
@@ -537,4 +593,30 @@ it('账号订阅失败回收半启动实例，十次切换后旧回调不再通�
   }
   await lifecycle.close()
   expect(closed).toHaveBeenCalledTimes(11)
+})
+
+it('纯文本增量唤醒事件流但不触发会话列表刷新，交互和终态仍到达窗口', async () => {
+  let notify!: Parameters<DesktopLifecycle['onAgentRunChanged']>[0]
+  const host = new DesktopLifecycle(async () => ({
+    request: vi.fn(), close: vi.fn(),
+    onAgentRunChanged(listener) { notify = listener; return () => {} },
+  }))
+  const events = vi.fn(), sessions = vi.fn()
+  host.onAgentRunChanged(events)
+  const stop = host.onAgentSessionChanged(sessions)
+  await host.start()
+  try {
+    notify(1, 'run')
+    for (let i = 0; i < 64; i++) notify(1, 'run', undefined, true)
+    notify(1, 'run', true)
+    notify(1, 'run')
+    notify(2, undefined)
+    expect(events).toHaveBeenCalledTimes(68)
+    expect(sessions.mock.calls).toEqual([
+      [1, 'run', undefined], [1, 'run', true], [1, 'run', undefined], [2, undefined, undefined],
+    ])
+    stop()
+    notify(2, 'next')
+    expect(sessions).toHaveBeenCalledTimes(4)
+  } finally { await host.close() }
 })

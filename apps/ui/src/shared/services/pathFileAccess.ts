@@ -10,6 +10,7 @@ export interface PathFileAccess {
   extractArchive?: typeof pathFilesApi.extractArchive
   resolveRelative?: typeof pathFilesApi.resolveRelative
   resolveLibraryLink?: (url: string) => Promise<{ id: string; kind: 'file' | 'folder' } | null>
+  openLocalPath?: (url: string, reveal?: boolean) => Promise<boolean>
   openRelativePreview?: (href: string) => Promise<void> | undefined
   reference: typeof pathFilesApi.reference
   entries: (...args: [...Parameters<typeof pathFilesApi.entries>, reconnect?: boolean]) => ReturnType<typeof pathFilesApi.entries>

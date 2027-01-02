@@ -1,7 +1,7 @@
 import { openAnchoredLocalFile } from '@gugu/fs/node'
 import { posix } from 'node:path'
-import { createViewMediaTool as createCoreViewMediaTool, withViewMediaReferences } from '@gugu/core/agent'
-import type { RunIdentity } from '@gugu/core/agent'
+import { createViewMediaTool as createCoreViewMediaTool, withViewMediaReferences } from '@gugu/agent/tools/files/view-media'
+import type { RunIdentity } from '@gugu/agent/models'
 import { readSessionToolAttachments } from './session-attachments.js'
 import type { Pool } from 'pg'
 import type { FileHandle } from 'node:fs/promises'
@@ -17,11 +17,10 @@ export function createViewMediaTool(options: Omit<Parameters<typeof createCoreVi
   return createCoreViewMediaTool({ ...options, ...createWebMediaReaders(options) })
 }
 
-export function createWebMediaReaders(options: Pick<Parameters<typeof createViewMediaTool>[0], 'mount' | 'attachments' | 'authorize'> & { currentSessionOnly?: boolean }):
-  Pick<Parameters<typeof createCoreViewMediaTool>[0], 'openPath' | 'openAttachment'> {
+export function createWebMediaReaders(options: Pick<Parameters<typeof createViewMediaTool>[0], 'mount' | 'attachments' | 'authorize'> & { currentSessionOnly?: boolean }) {
   const { attachments, mount } = options
   return {
-    async openPath(identity, requested, signal) {
+    async openPath(identity, requested, signal): Promise<{ handle: FileHandle; size: number; previewPath?: string; name?: string } | null> {
       if (requested.includes('\\') || requested.includes('\0') || requested.split('/').includes('..')) return null
       const plan = await mount(identity, signal)
       if (!plan) return null
@@ -53,5 +52,5 @@ export function createWebMediaReaders(options: Pick<Parameters<typeof createView
       await handle.close()
       return null
     } } : {}),
-  }
+  } satisfies Pick<Parameters<typeof createCoreViewMediaTool>[0], 'openPath' | 'openAttachment'>
 }

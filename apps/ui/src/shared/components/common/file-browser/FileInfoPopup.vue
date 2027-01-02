@@ -183,8 +183,8 @@ const { startDrag } = useWindowDrag(posX, posY, (x, y) => {
   background: var(--surface-glass);
   border-bottom: 1px solid var(--panel-divider);
   cursor: grab;
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
   color: var(--text-primary);
 }
 .fp-info-title:active { cursor: grabbing; }
@@ -198,17 +198,17 @@ const { startDrag } = useWindowDrag(posX, posY, (x, y) => {
 }
 .fp-info-row { display: flex; flex-direction: column; gap: var(--space-xs); }
 .fp-info-label {
-  font-size: 10px; font-weight: 600;
-  color: var(--text-secondary); opacity: .6;
+  font-size: var(--font-size-xs); font-weight: var(--font-weight-medium);
+  color: var(--content-tertiary);
   text-transform: uppercase; letter-spacing: 0.04em;
 }
 .fp-info-val {
-  font-size: 12px; color: var(--text-primary);
+  font-size: var(--font-size-sm); color: var(--text-primary);
   word-break: break-all; line-height: 1.4;
 }
-.fp-info-path { min-width:0; padding:0; border:0; background:transparent; color:var(--text-primary); font:inherit; font-size:12px; line-height:1.4; text-align:left; text-decoration:underline; text-decoration-style:dotted; text-underline-offset:2px; overflow-wrap:anywhere; cursor:pointer; }
+.fp-info-path { min-width:0; padding:0; border:0; background:transparent; color:var(--text-primary); font:inherit; font-size:var(--font-size-sm); line-height:1.4; text-align:left; text-decoration:underline; text-decoration-style:dotted; text-underline-offset:2px; overflow-wrap:anywhere; cursor:pointer; }
 .fp-info-path:disabled { color:var(--text-secondary); cursor:default; text-decoration:none; }
-.fp-info-mono { font-family: var(--font-family-mono); font-size: 11px; }
+.fp-info-mono { font-family: var(--font-family-mono); font-size: var(--font-size-xs); }
 
 .info-pop-enter-active,
 .info-pop-leave-active { transition: opacity 0.12s ease, transform 0.12s ease; }

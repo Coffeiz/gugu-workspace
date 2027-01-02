@@ -1,10 +1,9 @@
+import { confirmBatch } from '@gugu/agent/tools/confirmation'
 import { dataContext, type ProjectRecord } from '@gugu/core/contracts'
-import { createSqliteToolConfirmation } from '@gugu/core/host/sessions'
-import {
-  describeProjectDeleteTargets, PROJECT_DELETE_DESCRIPTION, PROJECT_DELETE_TOOL_NAME,
-  projectDeleteInputSchema, projectDeleteParameters, resolveProject,
-} from '@gugu/core/host/tools'
-import type { ToolDefinition } from '@gugu/core/tools'
+import { createSqliteToolConfirmation } from '@gugu/agent-host/sqlite/confirmation'
+import { describeProjectDeleteTargets, PROJECT_DELETE_DESCRIPTION, PROJECT_DELETE_TOOL_NAME, projectDeleteInputSchema, projectDeleteParameters } from '@gugu/agent/tools/projects/delete-project'
+import { resolveProject } from '@gugu/agent/tools/projects/selector'
+import type { ToolDefinition } from '@gugu/agent/tools/contracts'
 import type { SqlDataRuntime } from '@gugu/core/data'
 
 /**
@@ -77,11 +76,9 @@ export function createDesktopProjectDeleteTool(options: {
         targetIds: { project_id: ids },
       }
       const argsDigest = options.digest(args)
-      if (!scope.resolution) {
-        const prepared = await confirmation.gate.prepare(call, scope, argsDigest, snapshot)
-        return prepared.ok ? { kind: 'waiting', interaction: prepared.value } : fail('无法申请项目删除确认')
-      }
-      const confirmed = await confirmation.gate.verify(call, scope, argsDigest, snapshot)
+      const confirmed = await confirmBatch(confirmation.gate, call, scope, argsDigest, snapshot)
+      if (confirmed.kind === 'waiting') return confirmed
+      if (confirmed.kind === 'rejected') return fail('无法申请项目删除确认')
       if (!confirmed.ok || !await options.db.transaction().execute(tx => confirmation.claim(tx, confirmed.value, scope.signal)))
         return fail('项目删除确认已失效或目标已变化')
       const current = await readProjects(scope.identity.ownerId, ids, scope.signal)

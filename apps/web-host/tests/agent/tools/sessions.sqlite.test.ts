@@ -5,18 +5,20 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import { initializeSqlite, openSqliteRuntime } from '@gugu/core/data'
-import { createSqlAgentSessionDirectoryReader } from '@gugu/core/agent-sessions'
+import { createSqlAgentSessionDirectoryReader } from '@gugu/agent-store/sessions/session-tools'
 import { createAgentToolRegistry } from '../../../src/modules/agent/tools/registry.js'
 import { createCoreAgentSessionSearchPort } from '../../../src/modules/agent/tools/sessions.js'
 import { createWebAgentProductionToolRegistry } from '../../../src/modules/agent/rag/production.js'
-import { createSessionRagSource } from '@gugu/core/agent/rag'
-import { createSessionSearchTool } from '@gugu/core/tools'
-import { createCanonicalSourceLoader, stableJson } from '@gugu/core/agent'
-import { createSqlRagRebuildWorker, enqueueAgentRagRebuild } from '@gugu/core/agent/rag'
-import { createAgentRuntime } from '@gugu/core/agent'
+import { createSessionRagSource } from '@gugu/core/rag'
+import { createSessionSearchTool } from '@gugu/agent/tools/sessions/index'
+import { createCanonicalSourceLoader } from '@gugu/agent/context/prepare'
+import { stableJson } from '@gugu/agent/context/history/canonical-history'
+import { createSqlRagRebuildWorker, enqueueAgentRagRebuild } from '@gugu/core/rag'
+import { createAgentRuntime } from '@gugu/agent/runtime'
 import { agentContextAccessScope } from '../../../src/modules/agent/llm/access.js'
 import { bindProviderSelection } from '../../../src/modules/agent/llm/bind.js'
-import type { AgentRunnerPorts, CanonicalContextPorts, CanonicalRunContext, RunCheckpoint, RunEvent } from '@gugu/core/agent'
+import type { AgentRunnerPorts, CanonicalContextPorts } from '@gugu/agent/ports'
+import type { CanonicalRunContext, RunCheckpoint, RunEvent } from '@gugu/agent/models'
 import { ProviderStreamSanitizer, stripThinking } from '@gugu/model-gateway/providers'
 
 const digest = (value: unknown) => createHash('sha256').update(stableJson(value)).digest('hex')
@@ -80,19 +82,19 @@ test('session_search 经 Host 适配器和真实工具分派查询 owner 限定�
     assert.equal(noMatch.kind === 'completed' && noMatch.successful, true)
     assert.deepEqual(noMatch.kind === 'completed' ? (noMatch.value as { matches: unknown[] }).matches : [], [])
 
-    const recentHistory = await registry.tools.dispatch({ id: 'read-1', name: 'session_read', input: { session_id: 1, limit: 1 } }, scope)
+    const recentHistory = await registry.tools.dispatch({ id: 'read-1', name: 'agent_read', input: { session_id: 1, limit: 1 } }, scope)
     assert.equal(recentHistory.kind === 'completed' && recentHistory.successful, true)
     assert.deepEqual(recentHistory.kind === 'completed' ? (recentHistory.value as { messages: Array<{ role: string; content: string }> }).messages.map(({ role, content }) => ({ role, content })) : [], [
       { role: 'user', content: '😀'.repeat(1200) },
     ], '过滤空正文和非公开内容，再按 Unicode 字符截断')
-    const historyWithTool = await registry.tools.dispatch({ id: 'read-2', name: 'session_read', input: { session_id: 1, limit: 4 } }, scope)
+    const historyWithTool = await registry.tools.dispatch({ id: 'read-2', name: 'agent_read', input: { session_id: 1, limit: 4 } }, scope)
     assert.deepEqual(historyWithTool.kind === 'completed' ? (historyWithTool.value as { messages: Array<{ role: string; content: string }> }).messages.map(({ role, content }) => ({ role, content })) : [], [
       { role: 'user', content: '请准备周五部署发布。' },
       { role: 'user', content: '历史 literal 100%_完成。' },
 
       { role: 'user', content: '😀'.repeat(1200) },
     ])
-    const foreignHistory = await registry.tools.dispatch({ id: 'read-3', name: 'session_read', input: { session_id: 9 } }, scope)
+    const foreignHistory = await registry.tools.dispatch({ id: 'read-3', name: 'agent_read', input: { session_id: 9 } }, scope)
     assert.equal(foreignHistory.kind === 'completed' && foreignHistory.successful, false)
     assert.match(JSON.stringify(foreignHistory), /会话不存在或不属于你/u)
 
@@ -108,7 +110,7 @@ test('session_search 经 Host 适配器和真实工具分派查询 owner 限定�
     assert.doesNotMatch(JSON.stringify(denied), /部署讨论|请准备周五/)
     authorized = true
 
-    const recent = await registry.tools.dispatch({ id: 'recent-1', name: 'session_list', input: {} }, scope)
+    const recent = await registry.tools.dispatch({ id: 'recent-1', name: 'agent_list', input: {} }, scope)
     assert.equal(recent.kind, 'completed')
     assert.deepEqual(recent.kind === 'completed' ? (recent.value as { sessions: Array<{ session_id: number }> }).sessions.map(row => row.session_id) : [], [2, 1])
     const invalid = await registry.tools.dispatch({ id: 'invalid-1', name: 'session_search', input: { query: '部署', queries: ['发布'] } }, scope)
@@ -365,7 +367,7 @@ test('AgentRuntime 经 Core Runner 将 session_search 结果送入 Provider 续�
     assert.equal(requests.length, 2)
     assert.equal(events.at(-1)?.payload.status, 'completed')
     assert.equal(delivered.length, 1)
-    for (const field of ['[tool_result]session_search · success', '[note]用 session_read(session_id) 看某条对话的完整内容',
+    for (const field of ['[tool_result]session_search · success', '[note]用 agent_read(target) 看某条对话的完整内容',
       '[session_id]41', '[title]合成发布复盘', '[summary]周五上线', '[source]web', '[updated_at]2026-01-02 03:04',
       '[role]你', '[snippet]\n```\n合成发布复盘\n周五上线\n请查找上次部署复盘。\n```'])
       assert.ok(delivered[0]!.includes(field), field)

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
   dedupeDeleteItemTargets, deleteItemInputSchema, deleteItemParameters, describeDeleteItemTargets, normalizeDeleteItemTargets,
-} from '../../../src/agent/tools/files/delete-item.js'
+} from '@gugu/agent/tools/files/delete-item'
 import {
   projectDeleteInputSchema, projectDeleteParameters, describeProjectDeleteTargets,
-} from '../../../src/agent/tools/projects/delete-project.js'
+} from '@gugu/agent/tools/projects/delete-project'
 
 type SchemaLike = { oneOf?: unknown; properties?: Record<string, unknown> }
 

@@ -14,7 +14,7 @@
 | N4 桌面 | Electron Main/Preload 经受限 IPC 调用独立 Node Core。项目、联系人、日历、笔记、画布、文件库、偏好和 Agent 已有应用入口。桌面 Agent 已接入 SQLite 持久会话/Run、事件投影、记忆、搜索及共享工具注册；会话工作区绑定和 `save_attachment` 的个人/项目/工作区目标已有 Desktop 适配及自动化覆盖。 | 共享 Agent 行为回归、`ask_user` 和工作区附件目标真实桌面端到端验收；实机安装、签名更新、平台隔离及恢复验收。 |
 | N5 收敛与发行 | 已删除旧服务、兼容包及配套部署和测试入口。根 Dockerfile 构建 Node Web Host 和共享 UI，PostgreSQL 与 Redis 独立运行。 | 演练存量数据恢复，在目标平台验收发行制品。 |
 
-- **文件**。Linux/NAS 版使用本地文件系统。聊天、笔记和画布引用使用路径和文件身份，历史数字文件引用失效时明确提示。桌面沙箱外的绝对路径走宿主机授权，工具回执保留真实路径。旧文件数据、附件和其他仍使用文件记录的调用方按[文件迁移](Gugu-2.0-文件迁移.md)逐项处理。SaaS 对象存储单独规划。
+- **文件**。Linux/NAS 版使用本地文件系统。聊天、笔记和画布引用使用路径和文件身份，历史数字文件引用失效时明确提示。桌面沙箱外的绝对路径走宿主机授权，工具回执保留真实路径。旧文件数据、附件和其他仍使用文件记录的调用方按[文件迁移](completed/%5B已完成%5DGugu-2.0-文件迁移.md)逐项处理。SaaS 对象存储单独规划。
 - **Agent**。Web 普通聊天和 IM 使用用户设置时区，桌面时间与日期上下文使用运行机器时区。两端各自注入 Shell 策略和权限；桌面文件清理只通过桌面 Shell，不注册回收站/清理工具。桌面不注册独立 `read_file`，但共享 Core 仍保留该工具实现，不能据此称 Node 全局已退役。桌面通过 `/workspace` 命令在本机文件目录间绑定会话；绑定只提供会话工作区上下文，不改变桌面 Shell 权限。共享 `save_attachment` 支持当前 Run 授权附件保存到个人/项目/绑定工作区、相对 `folder_path`、同名保留和本机调用回执。Web 的数字 `folder_id` 在 Desktop 用相对路径表达。本机拖入文件仍作为引用，不改成上传。
 
 ## 待办与验收
@@ -27,7 +27,7 @@
 
 ### Web Host 与 Agent
 
-- [ ] 以 [Node WebUI API 迁移清单](Gugu-2.0-Node-WebUI-API迁移清单.md) 核对活动调用方。通过真实 PostgreSQL、Redis 和文件系统验收认证、HTTP/SSE、文件事务、Undo、重启和优雅停机。
+- [ ] 以 [Node WebUI API 迁移清单](archived/%5B已归档%5DGugu-2.0-Node-WebUI-API迁移清单.md) 核对活动调用方。通过真实 PostgreSQL、Redis 和文件系统验收认证、HTTP/SSE、文件事务、Undo、重启和优雅停机。
 - [ ] 在 Web 和桌面分别验证聊天队列顺序、重复领取、取消、交互断线重连、凭据提交、结果未知与进程重启。跨进程恢复复验 owner、Run、凭据版本及租约。
 - [ ] 验收 Provider 流式协议、附件与媒体、摘要、RAG、记忆及定时任务。优先覆盖仍影响发布的协议差异、故障恢复和持久副作用。
 - [ ] 验收 Linux/NAS 的授权根、跨用户和进程隔离、进程回收、资源限制及默认禁网。验证 DNS、重定向、内网和回环地址边界。默认容器不提供 Shell，原生运行环境按 [Bubblewrap 说明](../../apps/web-host/deploy/bubblewrap/README.md)验证。
@@ -35,7 +35,7 @@
 
 ### IM Gateway
 
-- [ ] 按 [IM Gateway 迁移清单](Gugu-2.0-IM-Gateway迁移清单.md) 完成飞书、QQ、微信、Telegram 的真实账号验证。覆盖入站、控制交互、出站、媒体、失败重投及恢复。
+- [ ] 按 [IM Gateway 迁移清单](archived/%5B已归档%5DGugu-2.0-IM-Gateway迁移清单.md) 完成飞书、QQ、微信、Telegram 的真实账号验证。覆盖入站、控制交互、出站、媒体、失败重投及恢复。
 - [ ] 演练消费者单一归属交接、在途任务排空、重复投递保护和回退，核对部署后实际归属。
 
 ### N4——桌面产品化与发行准备
@@ -60,9 +60,9 @@
 
 | 问题 | 查阅位置 |
 | --- | --- |
-| 模块边界和数据生命周期 | [架构说明](Gugu-2.0-架构说明.md)、[数据库迁移](../../packages/database/README.md) |
-| API、工具、Provider 与历史行为差异 | [API 迁移清单](Gugu-2.0-Node-WebUI-API迁移清单.md)、[工具注册](Gugu-2.0-Agent工具与技能注册机制.md)、[依赖迁移矩阵](Gugu-2.0-Python-to-Node-Dependency-Migration.md) |
+| 模块边界和数据生命周期 | [架构说明](archived/%5B已归档%5DGugu-2.0-架构说明.md)、[数据库迁移](../../packages/database/README.md) |
+| API、工具、Provider 与历史行为差异 | [API 迁移清单](archived/%5B已归档%5DGugu-2.0-Node-WebUI-API迁移清单.md)、[工具注册](archived/%5B已归档%5DGugu-2.0-Agent工具与技能注册机制.md)、[依赖迁移矩阵](archived/%5B已归档%5DGugu-2.0-Python-to-Node-Dependency-Migration.md) |
 | 分层测试与覆盖证据 | [测试入口](../testing/README.md)、[Core 双库](../testing/node-core-parity.md)、[Agent 工具](../testing/node-agent-tools-parity.md)、[Provider](../testing/node-agent-provider-parity.md)、[LoopScope](../testing/node-loopscope-trace.md) |
-| 旧决策与阶段记录 | [开发日志](../devlog/README.md)、[历史归档](_archive/gugu-2.0/README.md)、本文 Git 历史 |
+| 旧决策与阶段记录 | [开发日志](../devlog/README.md)、[历史归档](archived/%5B已归档%5DGugu-2.0-早期迁移记录索引.md)、本文 Git 历史 |
 
 日常回归用 `corepack pnpm test:fast`，按改动范围补 `test:integration` 或 `test:e2e`。真实 PostgreSQL、Redis、平台账号或实机制品不可用时，记录对应验收缺口。每项验收只保留最新证据入口。

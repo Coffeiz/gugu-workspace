@@ -1,3 +1,4 @@
+import { webLibraryRoots } from '@gugu/agent/shared/library-paths'
 import { CoreError } from '@gugu/core'
 import type { FastifyInstance, FastifyRequest, preHandlerHookHandler } from 'fastify'
 import type { PoolClient, Pool, QueryResultRow } from 'pg'
@@ -509,8 +510,8 @@ export async function originalStorageKey(
   const prefix = `${ownerId}/trash/`
   if (!file.path.startsWith(prefix)) throw new RestoreStoragePathError('回收站存储路径无效')
   const relativePath = safeKey(ownerId, file.path).slice(2).join('/')
-  const storageRoot = file.space === 'personal' ? '个人文件'
-    : file.space === 'project' ? '项目文件'
+  const storageRoot = file.space === 'personal' ? webLibraryRoots.personal
+    : file.space === 'project' ? webLibraryRoots.project
       : file.space === 'workspace' ? 'workspace' : null
   if (!storageRoot) throw new RestoreStoragePathError('文件存储空间无效')
   return `${ownerId}/${storageRoot}/${relativePath}`

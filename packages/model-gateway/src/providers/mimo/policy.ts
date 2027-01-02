@@ -7,6 +7,11 @@ export const mimoPolicy = createPolicy('mimo', {
   capabilities: () => shared.cap({ api_format: 'openai', cache_mode: 'none', thinking: true, structured_json: true, tools: true, audio: true, video: true }),
   supportedApiFormats: () => ['openai', 'responses', 'anthropic'], protocol: config => shared.protocol(config),
   baseUrl: config => shared.baseUrl(config, shared.protocol(config) === 'anthropic' ? 'https://api.xiaomimimo.com/anthropic' : 'https://api.xiaomimimo.com/v1'),
+  allowCustomBaseUrl: () => false,
+  endpointPresets: () => [
+    { id: 'openai', label: '官方 API（OpenAI）', url: 'https://api.xiaomimimo.com/v1', protocols: ['openai', 'responses'] },
+    { id: 'anthropic', label: '官方 API（Anthropic）', url: 'https://api.xiaomimimo.com/anthropic', protocols: ['anthropic'] },
+  ],
   headers: config => ({ 'api-key': config.api_key || '' }),
   responsesInputCapabilities: config => configuredResponsesInput(config, ['mp3', 'wav', 'flac', 'm4a', 'ogg'], true),
   reasoningCapabilities: () => shared.reasoning({ modes: shared.modes }),

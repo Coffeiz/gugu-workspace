@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
 import { ScheduledTaskRunner, type OnceTaskRepository, type ScheduledTaskExecutionCallback, type ScheduledTaskLease } from '@gugu/scheduler'
 import { createScheduledTaskRunNow } from '@gugu/scheduler/tasks'
-import { createScheduledTaskAgentAttempt, createScheduledTaskExecution,
-  scheduledTaskProviderSelection, scheduledTaskSupportsFileDelivery } from '../../src/agent/scenes/task/index.js'
+import { createScheduledTaskAgentAttempt, createScheduledTaskExecution, scheduledTaskSupportsFileDelivery } from '@gugu/agent/scenes/task/execute'
+import { scheduledTaskProviderSelection } from '@gugu/agent/scenes/task/agent-harness'
 import { fixture, identity, toolCall, usage } from '../agent/run/fixtures.js'
-import type { ProviderEvent } from '../../src/agent/models.js'
+import type { ProviderEvent } from '@gugu/agent/models'
 import { ExecutionError } from '@gugu/sandbox/contracts'
 
 const task = {

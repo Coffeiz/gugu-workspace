@@ -1,10 +1,10 @@
-import { effectScope, ref } from 'vue'
+import { createApp, effectScope, ref } from 'vue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { useChatSessions, type ChatSessionHistoryAccess } from '@/components/common/gugu-chat/sessions/useChatSessions'
+import { chatHistorySnapshotsKey, useChatHistorySnapshots, useChatSessions, type ChatSessionHistoryAccess } from '@/components/common/chat/sessions/useChatSessions'
 import { agentApi } from '@/services/api'
 import { confirmDialog } from '@/composables/core/useConfirmDialog'
-import type { SessionScrollAnchor } from '@/components/common/gugu-chat/sessions/sessionLifecycle'
-import type { ChatMessage, ChatSession } from '@/components/common/gugu-chat/chatTypes'
+import type { SessionScrollAnchor } from '@/components/common/chat/sessions/sessionLifecycle'
+import type { ChatMessage, ChatSession } from '@/components/common/chat/chatTypes'
 
 vi.mock('@/composables/core/useConfirmDialog', () => ({ confirmDialog: vi.fn() }))
 
@@ -60,10 +60,8 @@ function createSessionManager(historyAccess?: ChatSessionHistoryAccess) {
       clearStatus,
       setStatus,
       contextCompactingItem: () => ({ kind: 'hide' as const }),
-      scrollBottom: async () => {},
       captureScrollAnchor, restoreScrollPosition,
       waitForSessionSettlement: async () => {},
-      shouldFollowBottom: () => false,
       setSessionSettling: (value) => { sessionSettling.value = value },
     })
   })!
@@ -294,7 +292,7 @@ describe('会话加载代次', () => {
     }
   })
 
-  it('切回缓存会话时，合并历史并校准位置后才展示消息', async () => {
+  it('切回缓存会话先定位快照，合并历史后校准阅读位置', async () => {
     const { scope, sessions, messages, sessionSettling, captureScrollAnchor, restoreScrollPosition } = createSessionManager()
     const response = (id: number, content: string): Awaited<ReturnType<typeof agentApi.getMessages>> => ({
       messages: [{ id, role: 'user', content, createdAt: '2026-10-15T00:00:00Z' }],
@@ -311,15 +309,15 @@ describe('会话加载代次', () => {
       const layout = deferred<void>()
       vi.mocked(agentApi.getMessages).mockReturnValueOnce(history.promise)
       restoreScrollPosition.mockClear()
-      restoreScrollPosition.mockReturnValueOnce(layout.promise)
+      restoreScrollPosition.mockResolvedValueOnce(undefined).mockReturnValueOnce(layout.promise)
       const loading = sessions.loadSession(101)
       try {
         expect(sessionSettling.value).toBe(true)
         expect(messages.value.map(message => message.text)).toEqual(['缓存消息'])
-        expect(restoreScrollPosition).not.toHaveBeenCalled()
+        expect(restoreScrollPosition).toHaveBeenCalledWith(anchor, false)
 
         history.resolve(response(103, '新消息'))
-        await vi.waitFor(() => expect(restoreScrollPosition).toHaveBeenCalledOnce())
+        await vi.waitFor(() => expect(restoreScrollPosition).toHaveBeenCalledTimes(2))
         expect(sessionSettling.value).toBe(true)
         expect(restoreScrollPosition).toHaveBeenLastCalledWith(anchor, true)
         expect(messages.value.map((message) => message.text)).toEqual(['缓存消息', '新消息'])
@@ -420,7 +418,51 @@ describe('会话加载代次', () => {
 
     expect(sessionList.value.find(session => session.id === 101)?.isRunning).toBe(false)
     expect(resumeStream).toHaveBeenCalledTimes(0)
-    expect(restoreScrollPosition).toHaveBeenCalledOnce()
+    expect(restoreScrollPosition).toHaveBeenLastCalledWith(null, true)
     scope.stop()
   })
+})
+
+
+it('切换到外部智能体后重挂内置聊天，首屏立即显示页面快照，后台校准新消息', async () => {
+  const page = effectScope()
+  const app = createApp({})
+  app.provide(chatHistorySnapshotsKey, page.run(useChatHistorySnapshots)!)
+  const first = { id: 1, role: 'user', content: '历史消息' }
+  const a = app.runWithContext(() => createSessionManager({
+    readHistory: async () => ({ messages: [first] }), deleteSession: vi.fn(), renameSession: vi.fn(),
+  }))
+  await a.sessions.loadSession(7, true)
+  a.scope.stop()
+  const next = deferred<{ messages: typeof first[] }>()
+  const b = app.runWithContext(() => createSessionManager({
+    readHistory: () => next.promise, deleteSession: vi.fn(), renameSession: vi.fn(),
+  }))
+  try {
+    const ready = b.sessions.loadSession(7, true)
+    expect(b.messages.value.map(m => m.text)).toEqual(['历史消息'])
+    next.resolve({ messages: [first, { ...first, id: 2, content: '新消息' }] })
+    await ready
+    expect(b.messages.value.map(m => m.text)).toEqual(['历史消息', '新消息'])
+  } finally { b.scope.stop(); page.stop() }
+})
+
+it('桌面队列仍在读取时正文可见，切换后迟到的队列不能触发旧会话续流', async () => {
+  const queue = deferred<{ items: [] }>()
+  const m = createSessionManager({
+    readHistory: async id => ({ messages: [{ id, role: 'user', content: '消息' + id }], active: id === 1 }),
+    readPendingQueue: id => id === 'session-1' ? queue.promise : Promise.resolve({ items: [] }),
+    deleteSession: vi.fn(), renameSession: vi.fn(),
+  })
+  try {
+    const ready = m.sessions.loadSession(1)
+    await vi.waitFor(() => expect(m.messages.value[0]?.text).toBe('消息1'))
+    expect(m.sessionSettling.value).toBe(true)
+    expect(m.resumeStream).not.toHaveBeenCalled()
+    await m.sessions.loadSession(2)
+    queue.resolve({ items: [] })
+    expect(await ready).toBe('superseded')
+    expect(m.resumeStream).not.toHaveBeenCalled()
+    expect(m.messages.value[0]?.text).toBe('消息2')
+  } finally { m.scope.stop() }
 })

@@ -8,17 +8,7 @@
   >
         <!-- 悬浮操作按钮：文件多选模式下让位给 .pm-selection-bar（同在右下角，多选栏内容多时会重叠，
              且两边都有删除按钮离太近容易误触），多选栏自己有取消/删除，先隐藏这组项目级按钮 -->
-        <div v-if="!fileSelectionActive" class="float-actions">
-          <button class="save-float-btn" @click="closeProjectModal" :title="$t('pageUi.saveClose')">
-            <Icon name="status.success" :size="14" />
-          </button>
-          <button class="archive-float-btn" @click="handleArchive" :title="t('projects.archived')">
-            <Icon name="action.archive" :size="14" />
-          </button>
-          <button class="del-float-btn" @click="handleDelete" :title="t('common.actions.delete')">
-            <Icon name="action.delete" :size="14" />
-          </button>
-        </div>
+        <ProjectModalActions v-if="!fileSelectionActive" @save="closeProjectModal" @archive="handleArchive" @delete="handleDelete" />
 
         <!-- 左栏 -->
         <div class="modal-left panel-left" :class="{ 'desktop-project-left': desktop }">
@@ -89,7 +79,7 @@ import ProjectModalShell from '@/views/Projects/components/ProjectModalShell.vue
 import ProjectInfoPanel from '@/views/Projects/components/ProjectInfoPanel.vue'
 import ProjectStagesPanel from '@/views/Projects/components/ProjectStagesPanel.vue'
 import ProjectDiskFiles from '@/views/Projects/components/ProjectDiskFiles.vue'
-import Icon from '@/components/common/icons/Icon.vue'
+import ProjectModalActions from './ProjectModalActions.vue'
 import { useProjectDraft } from '@/composables/projects/useProjectDraft'
 import { useProjectStages } from '@/composables/projects/useProjectStages'
 import { projectProgress } from '@/utils/projectProgress'
@@ -216,7 +206,7 @@ function setStage(key: string) {
 }
 .modal button { outline: none; }
 .modal.project-modal-no-files .modal-left { width: 100%; flex: 1; }
-.modal.project-modal-native .modal-left { width: var(--desktop-project-sidebar-width); }
+.modal.project-modal-native .modal-left { width: var(--desktop-project-sidebar-width, 300px); }
 
 /* ── 左栏 ── */
 .modal-left {
@@ -241,7 +231,7 @@ function setStage(key: string) {
   display: grid; grid-template-columns: 1fr 1fr; gap: 0; align-items: stretch;
 }
 .modal.info-expanded .info-block > .col-divider { display: none; }
-.modal.info-expanded .info-block > .section { padding: 11px 16px; position: relative; min-height: 56px; }
+.modal.info-expanded .info-block > .section { padding: 11px var(--space-lg); position: relative; min-height: 56px; }
 /* 3 区块：联系人 | 周期 同一行，颜色独占整行 */
 .modal.info-expanded .info-block > .section:nth-of-type(3) { grid-column: 1 / -1; }
 /* 横线：联系人/周期 与 颜色 之间，整条独立 */
@@ -268,8 +258,8 @@ function setStage(key: string) {
   box-shadow: inset 0 1px 0 rgba(255,255,255,0.85);
 }
 .header-main {
-  flex: 1; display: flex; align-items: center; gap: 8px;
-  padding: 0 16px; min-width: 0;
+  flex: 1; display: flex; align-items: center; gap: var(--space-sm);
+  padding: 0 var(--space-lg); min-width: 0;
 }
 /* 状态球：项目名前的状态指示（点击循环状态，替代看板列）*/
 .status-ball {
@@ -284,7 +274,7 @@ function setStage(key: string) {
 /* 名称：默认像纯文本，悬停/聚焦才浮出编辑框（与定时任务卡 .title-input 同款样式+动画） */
 .header-name-input {
   flex: 1; min-width: 0; box-sizing: border-box;
-  font-size: 17px; font-weight: 700; color: var(--text-primary);
+  font-size: var(--font-size-lg); font-weight: var(--font-weight-medium); color: var(--text-primary);
   font-family: var(--font-sans); line-height: 1.2; outline: none;
   padding: 7px 11px; margin: 0 -11px 0 0;
   border: 1px solid transparent; border-radius: 10px; corner-shape: round;
@@ -303,23 +293,23 @@ function setStage(key: string) {
 .header-progress-fill { height: 100%; border-radius: 99px; transition: width 0.4s; }
 .header-pct {
   position: absolute; right: 8px; bottom: 5px;
-  font-size: 12px; font-weight: 700; line-height: 1;
+  font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); line-height: 1;
 }
 
 /* 可滚动内容区 */
 .left-content {
-  flex: 1; overflow-y: auto; padding: 12px 16px 0;
+  flex: 1; overflow-y: auto; padding: var(--space-md) var(--space-lg) 0;
   display: flex; flex-direction: column; gap: 0; min-height: 0;
   scrollbar-gutter: auto;
 }
 
 .section-label {
-  font-size: 10px; font-weight: 600; color: var(--text-secondary);
+  font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); color: var(--content-heading);
   text-transform: uppercase; letter-spacing: 0.07em;
-  display: flex; align-items: center; gap: 6px; flex-shrink: 0;
+  display: flex; align-items: center; gap: var(--space-sm); flex-shrink: 0;
 }
 .label-hint {
-  font-size: 9.5px; font-weight: 500; opacity: 0.6;
+  font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); opacity: 0.6;
   text-transform: none; letter-spacing: 0;
 }
 .col-divider { border: none; height: 1px; background: linear-gradient(90deg, transparent 0%, rgba(0,0,0,0.07) 20%, rgba(0,0,0,0.07) 80%, transparent 100%); margin: 0; }
@@ -327,7 +317,7 @@ function setStage(key: string) {
 .field-input {
   width: 100%; padding: 8px 11px; box-sizing: border-box;
   border: 1px solid var(--input-border); border-radius: var(--control-radius);
-  background: var(--input-bg); font-size: 13px;
+  background: var(--input-bg); font-size: var(--font-size-ui);
   font-family: var(--font-sans); color: var(--input-fg);
   outline: none; transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
 }
@@ -335,11 +325,11 @@ function setStage(key: string) {
 .field-input:focus { border-color: var(--input-border-focus); background: var(--input-bg-focus); }
 
 /* 状态 */
-.status-group { display: flex; gap: 4px; flex-wrap: wrap; justify-content: center; }
+.status-group { display: flex; gap: var(--space-xs); flex-wrap: wrap; justify-content: center; }
 .status-btn {
-  display: flex; align-items: center; gap: 6px;
+  display: flex; align-items: center; gap: var(--space-sm);
   padding: 5px 9px; border-radius: 20px;
-  border: 1.5px solid transparent; font-size: 12px; font-weight: 600;
+  border: 1.5px solid transparent; font-size: var(--font-size-sm); font-weight: var(--font-weight-medium);
   cursor: pointer; font-family: var(--font-sans);
   background: rgba(0,0,0,0.10); color: #5a5f78;
   transition: background 0.15s, color 0.15s, border-color 0.15s; outline: none;
@@ -357,7 +347,7 @@ function setStage(key: string) {
 .status-btn.s-done.active    { background: rgba(90,158,136,0.12);  border-color: rgba(90,158,136,0.4);  color: #2e6e5a; }
 
 /* 配色 */
-.color-grid { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+.color-grid { display: flex; gap: var(--space-sm); flex-wrap: wrap; justify-content: center; }
 .color-chip {
   width: 22px; height: 22px; border-radius: 6px;   /* 方形（圆角）色块 */
   border: 2px solid rgba(255,255,255,0.5);
@@ -366,52 +356,4 @@ function setStage(key: string) {
 }
 .color-chip:hover { border-color: rgba(255,255,255,0.9); }
 .color-chip.active { border-color: #fff; box-shadow: 0 0 0 2px rgba(0,0,0,0.18); }
-
-/* 阶段 */
-
-/* 悬浮操作按钮 */
-.float-actions {
-  position: absolute; bottom: 14px; right: 14px; z-index: 10;
-  display: flex; gap: 8px; align-items: center;
-}
-.save-float-btn {
-  width: 36px; height: 36px; border-radius: 10px;
-  background: rgba(90,158,136,0.1);
-  border: 1px solid rgba(90,158,136,0.28);
-  display: flex; align-items: center; justify-content: center;
-  cursor: pointer; color: var(--color-success);
-  box-shadow: 0 2px 10px rgba(90,158,136,0.12);
-  transition: background 0.15s, box-shadow 0.15s;
-}
-.save-float-btn:hover {
-  background: rgba(90,158,136,0.18);
-  box-shadow: 0 4px 14px rgba(90,158,136,0.22);
-}
-.del-float-btn {
-  width: 36px; height: 36px; border-radius: 10px;
-  background: rgba(176,120,88,0.1);
-  border: 1px solid rgba(176,120,88,0.25);
-  display: flex; align-items: center; justify-content: center;
-  cursor: pointer; color: var(--color-warning);
-  box-shadow: 0 2px 10px rgba(176,120,88,0.15);
-  transition: background 0.15s, box-shadow 0.15s;
-}
-.del-float-btn:hover {
-  background: rgba(176,120,88,0.18);
-  box-shadow: 0 4px 14px rgba(176,120,88,0.25);
-}
-.archive-float-btn {
-  width: 36px; height: 36px; border-radius: 10px;
-  background: color-mix(in srgb, var(--action-primary) 10%, transparent);
-  border: 1px solid color-mix(in srgb, var(--action-primary) 25%, transparent);
-  display: flex; align-items: center; justify-content: center;
-  cursor: pointer; color: var(--color-primary, var(--action-primary));
-  box-shadow: 0 2px 10px color-mix(in srgb, var(--action-primary) 12%, transparent);
-  transition: background 0.15s, box-shadow 0.15s;
-}
-.archive-float-btn:hover {
-  background: color-mix(in srgb, var(--action-primary) 18%, transparent);
-  box-shadow: 0 4px 14px color-mix(in srgb, var(--action-primary) 22%, transparent);
-}
-
 </style>

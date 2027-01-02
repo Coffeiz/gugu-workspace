@@ -18,7 +18,7 @@
       @click.stop="selectionMode && emit('select', entry.id)">
       <span class="lr-name-cell">
         <Icon v-if="entry.kind === 'directory'" name="file.folder" class="lr-folder-icon" :size="16" />
-        <component v-else :is="icon" class="lr-file-icon" :size="16" :style="{ color }" />
+        <component v-else :is="icon" class="lr-file-icon" size="16" :style="{ color }" />
         <span class="lr-filename" :title="entry.relativePath">{{ entry.name }}</span>
       </span>
       <span class="lr-type-cell">
@@ -84,10 +84,10 @@ const rows = computed(() => props.entries.map(entry => {
 }
 .lr-ext, .lr-type-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lr-type-cell .lr-ext { flex-shrink: 1; }
-.trash-restore { width: auto; padding-inline: 6px; font-size: 11px; white-space: nowrap; }
+.trash-restore { width: auto; padding-inline: 6px; font-size: var(--font-size-xs); white-space: nowrap; }
 .trash-select { position: relative; width: 24px; height: 24px; border: 0; background: none; color: inherit; cursor: pointer; }
 .trash-select .sel-checkbox { right: 4px; }
-.list-row:focus-within .file-list-btn { opacity: 1; }
+.list-row:has(:focus-visible) .file-list-btn { opacity: 1; }
 .file-list-btn:disabled { cursor: default; }
 @media (hover: none) {
   .disk-trash-list .file-list-btn { opacity: 1; }

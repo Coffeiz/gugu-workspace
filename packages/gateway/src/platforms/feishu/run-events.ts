@@ -1,4 +1,4 @@
-import type { RunEvent } from '@gugu/core/agent'
+import type { RunEvent } from '@gugu/agent/models'
 import { resolveImToolLabel } from '@gugu/core/im/run-delivery'
 import { createImChartParser, type ImChartRenderer } from '../../runtime/chart-parser.js'
 import type { FeishuToolEvent } from './presentation.js'

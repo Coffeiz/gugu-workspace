@@ -52,8 +52,9 @@ html[data-theme] .fpw-btn.fpw-close-btn:hover {
 .fpw-title {
   display: flex;
   align-items: center;
-  gap: 7px;
-  padding: 9px 10px 9px 12px;
+  /* 独立窗口首帧先于全局令牌加载，间距与 primitives.css 保持一致。 */
+  gap: var(--space-sm, 8px);
+  padding: 9px 10px 9px var(--space-md, 12px);
   background: var(--surface-card-solid, light-dark(rgba(255, 255, 255, 0.55), #242424));
   border-bottom: 1px solid var(--content-divider, light-dark(rgba(0, 0, 0, 0.07), rgba(255, 255, 255, 0.08)));
   border-radius: var(--card-radius, 12px) var(--card-radius, 12px) 0 0;
@@ -72,7 +73,7 @@ html[data-theme] .fpw-btn.fpw-close-btn:hover {
   margin-left: 4px;
 }
 .fpw-btn {
-  width: 26px; height: 26px;
+  width: 26px; height: 26px; padding: 0;
   border-radius: 6px; border: none;
   background: none;
   color: var(--text-secondary, light-dark(#595b65, #bdc0cb));

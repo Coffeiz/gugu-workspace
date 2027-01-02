@@ -6,7 +6,7 @@ import { confirmDialog } from '@/composables/core/useConfirmDialog'
 import { showAppError } from '@/composables/core/useAppToast'
 import { localDirectoriesKey } from './localPtyAccess'
 
-export function useTerminalDirectories(desktop: boolean, terminals: Ref<TerminalItem[]>, selectedId: Ref<string | null>, restart: (id: string) => void) {
+export function useTerminalDirectories(desktop: boolean, terminals: Ref<TerminalItem[]>, selectedId: Ref<string | null>, restart: (id: string) => void, preview = false) {
   const projects = inject(projectAccessKey, null)
   const local = inject(localDirectoriesKey, null)
   const { t } = useI18n()
@@ -42,7 +42,7 @@ export function useTerminalDirectories(desktop: boolean, terminals: Ref<Terminal
           runId: null, lastSequence: 0, outputChars: 0, createdAt: '', updatedAt: '', closedAt: null,
         }))
     }
-    storageKey = key
+    if (!preview) storageKey = key
   }
   watch(() => terminals.value.map(({ id, name, directoryId = 'personal' }) => ({ id, name, directoryId })), rows => {
     if (storageKey) localStorage.setItem(storageKey, JSON.stringify(rows))
@@ -99,5 +99,11 @@ export function useTerminalDirectories(desktop: boolean, terminals: Ref<Terminal
     } catch { showAppError(t('terminalUi.directoryError')) }
     finally { saving.value = false }
   }
-  return { options, groups, value, label, refresh, change, saving }
+  async function bindAddedWorkspace(item: TerminalItem, picked: string) {
+    if (saving.value || !picked) return
+    await refresh()
+    await change(item, picked)
+  }
+
+  return { options, groups, value, label, refresh, change, bindAddedWorkspace, saving }
 }

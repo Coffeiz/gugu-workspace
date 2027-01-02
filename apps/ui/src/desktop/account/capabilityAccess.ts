@@ -4,16 +4,19 @@ import { desktopRemoteAccount, desktopRemoteByok } from '../bridge/bridge'
 
 export function createDesktopCapabilityAccess(): LocalCapabilityAccess {
   let selectedAccount: { origin: string; accountId: string } | undefined
+  let local = false
   function target() {
-    if (!selectedAccount) throw new Error('请先登录远程服务器以配置专项能力')
+    if (local) return 'local-search' as const
+    if (!selectedAccount) throw new Error('请重新打开能力配置')
     return selectedAccount
   }
   return {
+    isLocal: () => local,
     async list() {
       const account = await desktopRemoteAccount.status()
       selectedAccount = account?.state === 'connected' ? { origin: account.origin, accountId: account.user.id } : undefined
-      if (!selectedAccount) return []
-      const result = await desktopRemoteByok(selectedAccount, { action: 'list' })
+      local = !selectedAccount
+      const result = await desktopRemoteByok(target(), { action: 'list' })
       return result && 'items' in result ? result.items : []
     },
     async save(item, id) {

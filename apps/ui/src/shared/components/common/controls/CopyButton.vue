@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/common/icons/Icon.vue'
 import { showAppError } from '@/composables/core/useAppToast'
-import { copyTextToClipboard } from '../gugu-chat/messages/copyTextToClipboard'
+import { copyTextToClipboard } from '../chat/messages/copyTextToClipboard'
 
 const props = withDefaults(defineProps<{
   text: string

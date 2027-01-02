@@ -9,7 +9,7 @@ import { uiRelease } from './scripts/ui-release.ts'
 import Components from 'unplugin-vue-components/vite'
 import AutoImport from 'unplugin-auto-import/vite'
 import { ArcoResolver } from 'unplugin-vue-components/resolvers'
-import { legacySkillKeys } from '../../packages/core/src/agent/skills/legacy-keys.ts'
+import { legacySkillKeys } from '../../packages/agent/src/skills/legacy-keys.ts'
 
 const __dirname = import.meta.dirname
 
@@ -28,10 +28,12 @@ const release = uiRelease()
 const devSourceEntries: Record<string, string> = {
   '@arco-design/web-vue/dist/arco.css': 'node_modules/@arco-design/web-vue/dist/arco.css',
   'xterm/css/xterm.css': 'node_modules/xterm/css/xterm.css',
+  // 开发服务忽略 dist，直接监听驱动契约，避免新页面和缓存的旧驱动列表混用。
+  '@gugu/external-agents/contracts': 'node_modules/@gugu/external-agents/src/shared/ui.ts',
   '@gugu/charts/theme': 'node_modules/@gugu/charts/src/theme.ts',
   '@gugu/charts/diagram-source': 'node_modules/@gugu/charts/src/diagram-source.ts',
   '@gugu/charts/svg-style': 'node_modules/@gugu/charts/src/svg-style.ts',
-  '@gugu/core/agent/sessions/tool-labels': 'node_modules/@gugu/core/src/agent/sessions/tool-labels.ts',
+  '@gugu/agent/sessions/tool-labels': 'node_modules/@gugu/agent/src/sessions/tool-labels.ts',
 }
 const devCoreSource = normalizePath(resolve(__dirname, 'node_modules/@gugu/core/src'))
 // workspace 包（packages/*）在 node_modules/@gugu 下是软链，源码改动要能热更新。
@@ -164,14 +166,14 @@ const localRuntimeAliases = process.env.VITE_USE_LOCAL_RUNTIME === '1'
 export default {
   // 编辑器按需加载，提前优化这些依赖以避免首次打开时重建缓存使旧模块地址失效。
   optimizeDeps: {
-    exclude: ['@gugu/core/agent/sessions/tool-labels'],
+    exclude: ['@gugu/agent/sessions/tool-labels'],
     include: [
       // 通过预构建 URL 加载共享契约，避免开发工作区中文路径生成失效的 /@fs/ URL。
-      '@gugu/core/contracts', '@gugu/core/byok/contracts', '@gugu/core/file-reference', '@gugu/core/models/seedream', '@gugu/core/desktop', '@gugu/core/agent/chat-sse', '@gugu/auth/contracts', '@gugu/email/contracts',
+      '@gugu/core/contracts', '@gugu/core/byok/contracts', '@gugu/core/file-reference', '@gugu/agent/providers/volcengine/models', '@gugu/core/desktop', '@gugu/agent/chat-sse', '@gugu/auth/contracts', '@gugu/email/contracts',
       '@gugu/core/preferences/text-upload', '@gugu/core/im/user-bots',
-      '@gugu/core/agent/commands/help', '@gugu/core/agent/commands/menu', '@gugu/core/agent/tool-result-format',
-      '@gugu/core/agent/config/voice-availability', '@gugu/core/agent/sessions/state-labels', '@gugu/core/agent/sessions/ui-labels',
-      '@gugu/core/agent/shell-activity',
+      '@gugu/agent/commands/help', '@gugu/agent/commands/menu', '@gugu/agent/providers/tool-result-format',
+      '@gugu/agent/config/voice-availability', '@gugu/agent/sessions/state-labels', '@gugu/agent/sessions/ui-labels',
+      '@gugu/agent/shell-activity',
       '@gugu/desktop-contracts/file-preview',
       'vue-codemirror', 'codemirror', '@codemirror/view', '@codemirror/state',
       '@codemirror/language', '@codemirror/autocomplete', '@lezer/highlight',
@@ -210,7 +212,7 @@ export default {
       // 统一到 Gugu-web 的 Vue，避免产生两份响应式运行时。
       { find: 'vue', replacement: resolve(__dirname, 'node_modules/vue/dist/vue.runtime.esm-bundler.js') },
     ],
-    dedupe: ['vue'],
+    dedupe: ['vue', 'vue-router', 'pinia', 'vue-i18n'],
   },
   build: {
     // Lightning CSS 会把部分 backdrop-filter 标准属性错误折叠为仅带前缀声明，

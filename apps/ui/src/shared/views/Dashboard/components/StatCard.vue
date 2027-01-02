@@ -29,27 +29,27 @@ defineProps({
   cursor: default;
 }
 .stat-label {
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   color: var(--text-secondary);
-  font-weight: 500;
-  margin-bottom: 8px;
+  font-weight: var(--font-weight-medium);
+  margin-bottom: var(--space-sm);
 }
 .stat-value {
   font-size: 30px;
-  font-weight: 800;
+  font-weight: var(--font-weight-semibold);
   line-height: 1;
   color: var(--text-primary);
 }
 .stat-sub {
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   color: var(--text-secondary);
   margin-top: 7px;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-xs);
 }
-.stat-sub .up   { color: var(--color-success); font-weight: 600; }
-.stat-sub .warn { color: var(--color-warning); font-weight: 600; }
+.stat-sub .up   { color: var(--color-success); font-weight: var(--font-weight-medium); }
+.stat-sub .warn { color: var(--color-warning); font-weight: var(--font-weight-medium); }
 
 .stat-glow {
   position: absolute;

@@ -1,9 +1,9 @@
-import type { PendingQueueChange } from '../agent/sessions/pending-queue.js'
+import type { PendingQueueChange } from '../sessions/pending-queue.js'
 import type { AgentChatEvent, AgentChatSessionReceipt } from './agent-chat.js'
 export const DESKTOP_CALENDAR_UNDO_CONTEXT = 'desktop-calendar'
 export const DESKTOP_PROJECTS_UNDO_CONTEXT = 'desktop-projects'
 import type { ClientFields, ClientSummary } from './index.js'
-import type { DisplayItem } from '../agent/models.js'
+import type { DisplayItem } from '@gugu/agent/models'
 import type { ByokCommand, ByokResult, ByokTarget, DesktopAuxiliaryModelCommand, DesktopAuxiliaryModelResult } from '../byok/contracts.js'
 import type { ImGroupAttentionMode, ImGroupReplyMode } from '../im/group-settings.js'
 
@@ -13,10 +13,19 @@ export const DESKTOP_ARCHIVE_TIMEOUT_MS = 120_000
 export const DESKTOP_ARCHIVE_METHODS: readonly string[] = [
   'workspace.sync.exportLocal', 'preferences.exportBusinessArchive', 'preferences.preflightBusinessArchive', 'preferences.applyBusinessArchive',
 ]
+// 加密附件票据本身很小，但解包、图像检查和持久化都在请求时限内。
+export function desktopRequestTimeout(method: string, params: unknown) {
+  if (DESKTOP_ARCHIVE_METHODS.includes(method)) return DESKTOP_ARCHIVE_TIMEOUT_MS
+  if (method !== 'external.inbox' || !params || typeof params !== 'object' || !('input' in params)) return
+  const input = params.input
+  if (input && typeof input === 'object' && ('files' in input || ('op' in input && input.op === 'claim'))) return 120_000
+}
 export const MAX_FRAME = 256 * 1024
 export const MAX_AGENT_RESPONSE = 4 * 1024 * 1024
-export const CHUNKED_AGENT_METHODS = ['calendar.sync', 'mind.notes.list', 'notifications.sync.desktop', 'agent.sessions.events', 'agent.sessions.history', 'agent.sessions.pins', 'agent.sessions.messages', 'agent.sessions.toolDetails', 'agent.sessions.queue', 'im.inbox.projection', 'im.chart.render', 'agent.memory.sync', 'agent.memory.history'] as const
+export const CHUNKED_AGENT_METHODS = ['external.read', 'calendar.sync', 'mind.notes.list', 'notifications.sync.desktop', 'agent.sessions.events', 'agent.sessions.history', 'agent.sessions.pins', 'agent.sessions.messages', 'agent.sessions.toolDetails', 'agent.sessions.queue', 'im.inbox.projection', 'im.chart.render', 'agent.memory.sync', 'agent.memory.history'] as const
 export const DESKTOP_METHODS = [
+  'external.read',
+  'external.inbox',
   'calendar.sync',
   'core.info',
   'im.inbox.admit',
@@ -53,12 +62,15 @@ export const DESKTOP_METHODS = [
   'agent.sessions.pins',
   'agent.sessions.messageLocation',
   'agent.sessions.toolDetails',
+  'agent.sessions.approval',
+  'agent.sessions.tracking',
   'agent.sessions.backgroundTask',
   'agent.sessions.subagentSnapshot',
   'agent.sessions.events',
   'agent.sessions.cancelRun',
   'agent.sessions.startRun',
   'agent.memory.invalidateEmbedding',
+  'agent.rag.releaseSnapshot',
   'agent.memory.resumeReflections',
   'agent.memory.read',
   'agent.memory.sync',
@@ -91,12 +103,14 @@ export const DESKTOP_METHODS = [
   'notifications.list',
   'notifications.countUnread',
   'notifications.read',
+  'notifications.clear',
   'schedules.list',
   'schedules.get',
   'schedules.create',
   'schedules.update',
   'schedules.delete',
   'schedules.claim',
+  'schedules.cleanupEnded',
   'schedules.channels',
   'schedules.targets',
   'schedules.groupCatalog',
@@ -135,6 +149,7 @@ export const DESKTOP_METHODS = [
   'desktop.search',
   'preferences.desktop.update',
   'onboarding.desktop.get',
+  'mind.notes.get',
   'mind.canvases.list',
   'mind.canvases.items.list',
   'mind.canvases.relations.list',
@@ -144,6 +159,7 @@ export const DESKTOP_METHODS = [
   'mind.canvases.relations.delete',
   'mind.ref.create',
   'mind.canvas-note.location',
+  'mind.canvases.batch',
   'mind.canvases.create',
   'mind.canvases.update',
   'mind.canvases.delete',
@@ -193,6 +209,7 @@ export const DESKTOP_MUTATIONS: readonly string[] = [
   'calendar.delete',
   'preferences.desktop.update',
   'preferences.applyBusinessArchive',
+  'mind.canvases.batch',
   'mind.canvases.create',
   'mind.canvases.update',
   'mind.canvases.delete',
@@ -251,6 +268,7 @@ export const DESKTOP_CHANNELS = {
   agentAttachment: 'gugu:agent:attachment',
   agentChatEvent: 'gugu:agent:chat-event',
   agentRunChanged: 'gugu:agent:run-changed',
+  agentReplyCommitted: 'gugu:agent:reply-committed',
   telegramConnectionChanged: 'gugu:telegram:connection-changed',
   agentModel: 'gugu:agent:model',
   auxiliaryModel: 'gugu:agent:auxiliary-model',
@@ -399,9 +417,9 @@ export type DesktopReply<T> =
       ok: false
       error: { code: string; message: string; operationId?: string }
     }
-export interface DesktopAgentSession { executionPhase?: 'idle' | 'running' | 'waiting_confirmation'; id: number; title: string; updatedAt: string; source?: string; chatType?: string; workspaceName?: string | null; isRunning?: boolean; lastAssistantId?: number; goalActive?: boolean; goalStatus?: 'active' | 'paused' | null }
+export interface DesktopAgentSession { executionPhase?: 'idle' | 'running' | 'queued' | 'stopping' | 'waiting_confirmation'; id: number; title: string; updatedAt: string; source?: string; chatType?: string; workspaceName?: string | null; workspaceId?: string; isRunning?: boolean; lastAssistantId?: number; goalActive?: boolean; goalStatus?: 'active' | 'paused' | null }
 export interface DesktopAgentMessage {
-  agentMessage?: { from_session_id: number; from_session_title: string; from_message_id: number | null; sent_at: string | null }
+  agentMessage?: { from_agent?: string; from_subagent_id?: string; from_session_id: number; from_session_title: string; from_message_id: number | null; sent_at: string | null }
   id: number
   role: 'user' | 'assistant'
   text: string
@@ -437,7 +455,7 @@ export interface DesktopAgentAttachmentDownload {
   mime: string
   data: Uint8Array
 }
-export interface DesktopAgentChatReference { type: string; id: number | string; label: string; selection?: import('../agent/sessions/selection-reference.js').SelectionSnapshot }
+export interface DesktopAgentChatReference { type: string; id: number | string; label: string; selection?: import('@gugu/agent/sessions/selection-reference').SelectionSnapshot }
 /**
  * 附件上传命令：data 走整块 IPC 传输（小文件），sourcePath 走本机流式复制（大文件）。
  * sourcePath 由 preload 从用户挑定的 File 解析得到，渲染进程不直接提供任意路径。
@@ -447,6 +465,8 @@ export type DesktopAgentAttachmentCommand =
   | { action: 'deleteDraft'; attachId: string }
   | { action: 'download'; attachId: string }
 export interface DesktopAgentHistoryPage {
+  /** 当前运行没有可见的用户消息锚点时，首屏单独返回尚待回答的交互。 */
+  interactions?: DesktopAgentMessage['interactions']
   session?: Pick<DesktopAgentSession, 'goalActive' | 'goalStatus' | 'chatType' | 'workspaceName'> & { ownerPlatformUserId?: string }
   executionState?: string
   active?: boolean
@@ -473,25 +493,27 @@ export type DesktopAgentChatEvent =
 
 
 export type DesktopAgentSessionCommand =
-  | { action: 'pins'; id: number; command: import('../agent/sessions/pins.js').SessionPinCommand }
+  | { action: 'pins'; id: number; command: import('../sessions/pins.js').SessionPinCommand }
   | { action: 'readMemory' }
   | { action: 'greeting'; locale: 'zh-CN' | 'ja-JP' | 'en-US' }
   | { action: 'goal'; id: number; goalAction: 'status' | 'pause' | 'cancel' | 'resume' }
-  | { action: 'model'; id: number; modelId?: string }
+  | { action: 'model'; id: number; modelId?: string; full?: boolean; version?:number; effort?:string; importOnly?:boolean }
   | { action: 'shellMode'; id: number; mode?: 'local' | 'isolated' }
   | { action: 'workspace'; id: number; workspaceAction: 'list' | 'show' | 'bind' | 'unlink'; directoryId?: string; operationId: string }
   | { action: 'forgetMemory'; query: string; revision?: string }
   | { action: 'list' }
-  | { action: 'create'; title: string; operationId: string; greeting?: string }
+  | { action: 'create'; title: string; operationId: string; greeting?: string; approvalMode?: 'auto' | 'confirm' }
   | { action: 'rename'; id: number; title: string; operationId: string }
   | { action: 'delete'; id: number; operationId: string }
   | { action: 'messages'; id: number }
   | { action: 'messageLocation'; messageId: number }
   | { action: 'history'; id: number; before?: number }
   | { action: 'toolDetails'; id: number; messageId: number; index: number }
+  | { action: 'approval'; id: number; command: import('../sessions/approval.js').SessionApprovalCommand }
+  | { action: 'tracking'; id: number; command: import('../sessions/tracking.js').TrackingCommand }
   | { action: 'backgroundTask'; id: number; query: Record<string, unknown> }
   | { action: 'subagentSnapshot'; id: number; runId: string; childId: string }
-  | { action: 'resume'; id: number; runId: string; operationId: string }
+  | { action: 'resume'; id: number; runId: string; operationId: string; eventsOnly?: boolean }
   | { action: 'disconnect'; operationId: string }
   | { action: 'cancelRun'; id: number; runId: string }
   | ({ action: 'respond'; id: number; runId: string; promptId: number } &
@@ -506,7 +528,7 @@ export type DesktopAgentSessionCommand =
   | { action: 'queue'; operationId?: string; queueAction: 'release'; queueId: string; sessionId: number; key: number; claimToken: string }
   | { action: 'queue'; operationId?: string; queueAction: 'steer'; queueId: string; sessionId: number; key: number; expectedRunId: string }
   | { action: 'check-send-credits'; id?: number; modelId?: string }
-  | { action: 'send'; stream?: boolean; reasoningEffort?: string; id: number; text: string; locale?: 'zh-CN' | 'ja-JP' | 'en-US'; modelId?: string; clientMessageId?: string; attachments?: string[]; references?: DesktopAgentChatReference[]; queueClaim?: { key: number; token: string }; operationId: string }
+  | { action: 'send'; stream?: boolean; eventsOnly?: boolean; reasoningEffort?: string; id: number; text: string; locale?: 'zh-CN' | 'ja-JP' | 'en-US'; modelId?: string; clientMessageId?: string; attachments?: string[]; references?: DesktopAgentChatReference[]; queueClaim?: { key: number; token: string }; operationId: string }
 
 export interface DesktopAgentModelOptions {
   contextTokens?: number
@@ -522,7 +544,7 @@ export interface DesktopAgentModelOptions {
 export interface DesktopAgentModel extends DesktopAgentModelOptions { baseUrl: string; model: string; provider: string; apiFormat: string }
 export interface DesktopAgentModelEntry extends DesktopAgentModel { id: string }
 export interface DesktopChatModelList {
-  items: Array<{ id: string; model: string; provider?: string; free?: boolean; reasoningEfforts?: string[] }>
+  items: Array<{ id: string; model: string; provider?: string; free?: boolean; reasoningEfforts?: string[]; persistentReasoning?: boolean }>
   defaultId: string | null
   refreshing?: true
 }
@@ -618,7 +640,7 @@ export interface DesktopSearchResult {
       subtitle?: string
       date?: string
       canvas_id?: number
-      path_file?: { directoryId: DesktopFileDirectory; directoryName: string; relativePath: string; location?: import('../agent/sessions/reference-context.js').ResolvedObjectPath }
+      path_file?: { directoryId: DesktopFileDirectory; directoryName: string; relativePath: string; location?: import('@gugu/agent/sessions/reference-context').ResolvedObjectPath }
     }>
   }>
 }
@@ -636,11 +658,12 @@ export interface DesktopBridge {
   agentAttachment?(command: DesktopAgentAttachmentCommand): Promise<DesktopReply<DesktopAgentAttachment | DesktopAgentAttachmentDownload | null>>
   /** 大附件上传：由 preload 把用户挑定的 File 解析成本机路径后流式落盘，不整块过桥接。 */
   uploadAgentAttachment?(file: File, options: { name: string; mime: string | null; voice: boolean }): Promise<DesktopReply<DesktopAgentAttachment>>
+  onAgentReplyCommitted?(callback: (sessionId: number, runId: string) => void): () => void
   onAgentRunChanged?(callback: (sessionId: number, interactionChanged?: true, replyRunId?: string) => void): () => void
   onTelegramConnectionChanged?(callback: () => void): () => void
   onAgentChatEvent?(callback: (event: DesktopAgentChatEvent) => void): () => void
   terminal(command: DesktopTerminalCommand): Promise<DesktopReply<DesktopTerminalResult>>
-  remoteByok(target: ByokTarget, command: ByokCommand): Promise<DesktopReply<ByokResult>>
+  remoteByok(target: ByokTarget | 'local-search', command: ByokCommand): Promise<DesktopReply<ByokResult>>
   moveDroppedFiles?(
     directoryId: DesktopFileDirectory, path: string,
     decide: (filename: string, canOverwrite: boolean) => Promise<'skip' | 'keep_both' | 'overwrite'>,
@@ -728,6 +751,7 @@ export type DesktopScheduleCommand =
   | { action: 'count-unread-notifications' }
   | { action: 'list-notifications'; before?: number; unreadOnly?: boolean }
   | { action: 'read-notifications'; ids: number[] }
+  | { action: 'clear-notifications'; id?: number; source?: 'system' | 'scheduled_task' }
   | { action: 'channels' }
   | { action: 'targets'; platform: string }
   | { action: 'list'; before?: number; eventId?: number }
@@ -821,6 +845,7 @@ export type DesktopFileCommand =
       | { action: 'search'; query: string }
     ))
   | { action: 'resolve-library-link'; url: string }
+  | { action: 'open-local-path'; url: string; reveal?: boolean }
   | { action: 'workspace-list' | 'workspace-add' }
   | { action: 'workspace-create'; name: string }
   | { action: 'project-workspaces'; projectId: number }

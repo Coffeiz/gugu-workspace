@@ -1,13 +1,15 @@
+import { randomUUID } from 'node:crypto'
 import assert from 'node:assert/strict'
 import { mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { createPresentFileTool, createToolRegistry } from '@gugu/core/tools'
+import { createPresentFileTool } from '@gugu/core/tools'
+import { createToolRegistry } from '@gugu/agent/tools/registry'
 import { createWebAgentFilePresentPort } from '../../../../src/modules/agent/tools/files/present.js'
 import { createMindFileReferenceResolver } from '../../../../src/modules/mind/file-references.js'
 import { projectFilePath } from '../../../../src/modules/files/paths.js'
-import { personalFileRootPath } from '../../../../src/modules/workspaces/roots.js'
+import { personalFileRootPath, sandboxTarget } from '../../../../src/modules/workspaces/roots.js'
 
 test('Web 只为当前用户的真实路径签发文件链接，校验身份并拒绝数字文件 ID', { skip: process.platform !== 'linux' }, async () => {
   const ownerId = '00000000-0000-4000-8000-000000000001'
@@ -41,25 +43,25 @@ test('Web 只为当前用户的真实路径签发文件链接，校验身份并�
     })
     const result = await dispatch({ kind: 'file', item: '/personal/voice.mp3' })
     assert.ok(result.kind === 'completed' && result.successful)
-    const { link } = result.value as { link: string }
-    assert.equal(link, 'gugu://open-object/file/personal/voice.mp3')
+    const { referenceId } = result.value as { referenceId: string }
+    assert.equal(referenceId, 'personal/voice.mp3')
     const folder = await dispatch({ kind: 'folder', item: project.name })
     assert.ok(folder.kind === 'completed' && folder.successful)
-    assert.match((folder.value as { link: string }).link, /^gugu:\/\/open-object\/folder\/project:12(?:\/|$)/u)
+    assert.match((folder.value as { referenceId: string }).referenceId, /^project:12(?:\/|$)/u)
 
     await mkdir(join(directory, 'delivery', 'nested'), { recursive: true })
     const path = '/personal/delivery/nested'
     const opened = await dispatch({ kind: 'folder', item: path })
     assert.ok(opened.kind === 'completed' && opened.successful)
-    const expected = 'gugu://open-object/folder/personal/delivery/nested'
-    assert.equal((opened.value as { link: string }).link, expected)
+    const expected = 'personal/delivery/nested'
+    assert.equal((opened.value as { referenceId: string }).referenceId, expected)
     const sent = await dispatch({ path: [path, '/personal/voice.mp3'] }, identity, 'send_item')
     assert.ok(sent.kind === 'completed' && sent.successful)
     assert.deepEqual(sent.artifact, { kind: 'object_cards', cards: [
-      { name: 'nested', link: expected }, { name: 'voice.mp3', link },
+      { name: 'nested', kind: 'folder', referenceId: expected }, { name: 'voice.mp3', kind: 'file', referenceId },
     ] })
 
-    const token = link.slice('gugu://open-object/file/'.length)
+    const token = referenceId
     const resolve = createMindFileReferenceResolver(pool, root)
     assert.equal((await resolve(ownerId, token))?.label, 'voice.mp3')
     assert.equal(await resolve(otherOwner, token), null)
@@ -83,4 +85,16 @@ test('Web 只为当前用户的真实路径签发文件链接，校验身份并�
   } finally {
     await rm(root, { recursive: true, force: true })
   }
+})
+
+test('个人和项目存储键按账号隔离，沙箱路径不包含账号或目录显示名', () => {
+  const owner = randomUUID()
+  const personal = personalFileRootPath(owner)
+  assert.notEqual(personal, personalFileRootPath(randomUUID()))
+  assert.equal(sandboxTarget(personal + '/download/a.md'), '/personal/download/a.md')
+  const project = projectFilePath(owner, 3, '方案/图', null, new Date('2025-05-12T00:00:00Z'))
+  assert.equal(project, owner + '/项目文件/2025/05/方案_图 #3')
+  assert.equal(sandboxTarget(project), '/project/2025/05/方案_图 #3')
+  assert.throws(() => sandboxTarget(owner + '/其他/a.md'))
+  assert.throws(() => projectFilePath(owner, 3, '..', null, null))
 })

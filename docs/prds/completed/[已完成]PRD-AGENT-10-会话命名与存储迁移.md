@@ -56,7 +56,7 @@ Session 是持久会话，Run 是一次执行，Message 是一条消息。一次
 | P2 | 共享会话查询、目录、搜索、置顶与工具端口归入 sessions | Core 的 agent/sessions、agent/tools/sessions |
 | P3 | 整理检索来源、全局搜索与宿主装配，保持检索协议 | Core 的 agent/rag、search，两个宿主的 Agent 入口 |
 | P4 | 同步共享前端调用、管理端、测试及中英文架构说明 | 共享 UI 与宿主消费者，P0–P4 见提交 15421de9d |
-| P5 | 统一四个会话工具，更新注册、发现、鉴权、标签和调用测试 | [工具契约](../../../packages/core/src/agent/tools/sessions/README.md) |
+| P5 | 统一四个会话工具，更新注册、发现、鉴权、标签和调用测试 | [工具契约](../../../packages/agent/src/tools/sessions/) |
 | P6 | 统一两种数据库及运行、搜索、IM、附件、同步、导入导出 SQL，补存量升级验证 | 共享 Database 0080、Core、Sync、宿主查询 |
 
 ## 5. 验收与发布

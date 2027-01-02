@@ -1,5 +1,5 @@
-import type { SessionSearchPort } from '@gugu/core/tools'
-import type { RunIdentity } from '@gugu/core/agent'
+import type { SessionSearchPort } from '@gugu/agent/tools/sessions/index'
+import type { RunIdentity } from '@gugu/agent/models'
 export { createAgentSessionSearchPort, createCoreAgentSessionSearchPort } from '@gugu/core/agent-sessions'
 
 /** 将生产 Web RAG 会话搜索限制在 dispatch lease 的 owner 范围。 */

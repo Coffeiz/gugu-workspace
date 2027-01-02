@@ -4,7 +4,8 @@ import type { MindRefSuggestItem } from '@/services/api'
 import { useProgressiveSearch } from '@/composables/useProgressiveSearch'
 import { searchTypeRank } from '@/components/common/content/searchGroups'
 
-export function useReferenceSuggest(delay = 180, disk = false, accept?: (item: MindRefSuggestItem) => boolean) {
+export function useReferenceSuggest(delay = 180, disk = false, accept?: (item: MindRefSuggestItem) => boolean,
+  searchObjects?: (query: string, signal: AbortSignal) => Promise<MindRefSuggestItem[]>) {
   const mindApi = useMindAccess()
   const items = shallowRef<MindRefSuggestItem[]>(shallowReactive([]))
   const active = ref(0)
@@ -29,7 +30,7 @@ export function useReferenceSuggest(delay = 180, disk = false, accept?: (item: M
   function search(query: string) {
     const text = query.trim()
     start(text && disk ? [text] : [], true,
-      (signal, streaming) => mindApi.refSuggest(text, 6, streaming ? 'business' : disk, signal),
+      (signal, streaming) => searchObjects ? searchObjects(text, signal) : mindApi.refSuggest(text, 6, streaming ? 'business' : disk, signal),
       append, hits => append(hits.map(({ kind, id, title, subtitle }) => ({ type: kind, id, label: title, subtitle }))))
   }
 

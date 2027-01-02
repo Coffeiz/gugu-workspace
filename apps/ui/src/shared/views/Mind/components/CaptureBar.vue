@@ -38,7 +38,7 @@
     <div class="cb-head">
       <div class="cb-collapsed" role="button" tabindex="0" @click="expand" @keydown.enter.prevent="expand" @keydown.space.prevent="expand">
         <PhPencilSimple :size="13" weight="bold" class="cb-pencil" />
-        <div v-if="title.trim() || md.trim()" class="cb-placeholder md-preview" v-html="collapsedPreview"></div>
+        <div v-if="title.trim() || md.trim()" class="cb-placeholder md-preview" v-html="collapsedPreview" @click="onCollapsedPreviewClick"></div>
         <div v-else class="cb-placeholder">{{ t('mind.placeholder') }}</div>
         <span class="cb-kbd">{{ t('mind.quickNote') }}</span>
       </div>
@@ -53,6 +53,7 @@ import DatePicker from '@/components/common/controls/DatePicker.vue'
 import Checkbox from '@/components/common/controls/Checkbox.vue'
 import { combineTitleBody, mdToPreviewHtml } from '@/composables/mind/useMindEditor'
 import NoteEditor from './NoteEditor.vue'
+import { handleMarkdownCodeCopyClick } from '@/components/common/content/markdownCodeBlock'
 import { useI18n } from 'vue-i18n'
 
 const emit = defineEmits<{ (e: 'created', md: string, capturedAt?: string): void }>()
@@ -82,6 +83,13 @@ const collapsedPreview = computed(() => {
   const firstLine = md.value.split('\n').find(line => line.trim())?.trim() || ''
   return mdToPreviewHtml(t ? `# ${t}` : firstLine)
 })
+
+/** 收起态预览里的代码块复制按钮；点中复制按钮时不能连带触发外层的展开。 */
+function onCollapsedPreviewClick(e: MouseEvent) {
+  if (handleMarkdownCodeCopyClick(e, e.currentTarget as Element, {
+    copy: t('chatUi.copy'), copied: t('chatUi.copied'), copyFailed: t('chatUi.copyFailed'),
+  })) e.stopPropagation()
+}
 
 async function expand() {
   measureExpandedHeight()
@@ -177,7 +185,7 @@ async function save() {
 
 /* 内容在各自固定位置只做交叉淡变：展开先收起、后露编辑器；收起反过来。 */
 .cb-collapsed {
-  display: flex; align-items: center; gap: 9px; width: 100%;
+  display: flex; align-items: center; gap: var(--space-sm); width: 100%;
   height: 50px; box-sizing: border-box;   /* 收起高度 = 咕咕球 50px（#2） */
   padding: 0 18px; border: none;
   background: none; cursor: text; text-align: left;
@@ -185,7 +193,7 @@ async function save() {
 }
 .cb-pencil { flex-shrink: 0; color: var(--color-primary); opacity: 0.75; }
 .cb-placeholder {
-  flex: 1; min-width: 0; font-size: 13px; color: var(--text-secondary); opacity: 0.75;
+  flex: 1; min-width: 0; font-size: var(--font-size-ui); color: var(--content-tertiary);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .cb-placeholder :deep(> *) { display: inline; margin: 0; padding: 0; }
@@ -197,11 +205,11 @@ async function save() {
 .cb-placeholder :deep(.mind-dot) { margin-right: 3px; }
 .cb-placeholder :deep(.np-quote) { padding-left: 6px; border-left-width: 2px; }
 .cb-kbd {
-  flex-shrink: 0; font-size: 10px; color: var(--text-secondary); opacity: 0.55;
+  flex-shrink: 0; font-size: var(--font-size-xs); color: var(--content-tertiary);
   padding: 2px 7px; border-radius: 5px; border: 1px solid rgba(0,0,0,0.08);
 }
 
-.cb-pad { padding: 8px 14px 10px; }
+.cb-pad { padding: var(--space-sm) 14px 10px; }
 
 /* 标题区，跟便签卡编辑态的 .nc-title-input 同款——按区域区分标题/正文，不靠段落文字样式。
    固定分割线常驻，不看有没有内容。上下各留 8px，跟卡片顶部/正文都拉开距离。 */
@@ -209,7 +217,7 @@ async function save() {
   display: block; width: 100%;
   border: none; outline: none; background: none; padding: 0 0 7px; margin: 8px 0;
   border-bottom: 1px solid rgba(0,0,0,0.08);
-  font-size: 14px; font-weight: 600; line-height: 1.35;
+  font-size: var(--font-size-md); font-weight: var(--font-weight-medium); line-height: 1.35;
   color: var(--text-primary); font-family: var(--font-sans);
 }
 
@@ -217,24 +225,24 @@ async function save() {
    矮一点的子元素大不了在这个高度里居中（align-items:center），比"调到刚好一样高"更稳。
    40px = 8px padding-top + 1px border-top + 31px 内容区（够放最高的日期选择框 ~28.4px）。 */
 .cb-foot {
-  display: flex; align-items: center; gap: 8px;
+  display: flex; align-items: center; gap: var(--space-sm);
   height: 40px; flex-shrink: 0;
   margin-top: 6px; padding-top: 8px;
   border-top: 1px solid rgba(0,0,0,0.05);
 }
 .cb-backfill {
-  display: flex; align-items: center; gap: 6px; flex-shrink: 0;
-  font-size: 12px; color: var(--text-secondary);
+  display: flex; align-items: center; gap: var(--space-sm); flex-shrink: 0;
+  font-size: var(--font-size-sm); color: var(--text-secondary);
   cursor: pointer; user-select: none; white-space: nowrap;
 }
 .cb-backfill.on { color: var(--color-primary); }
 .cb-date { width: 100px; }
 /* DatePicker 默认触发器（.dp-input）比这一排其它元素（补录checkbox/收起/记录按钮）高，
    勾上补录后这条 foot 行整体变高，捕捉条展开高度跟着抖一下。缩小到跟这排其它元素齐平。 */
-.cb-date :deep(.dp-input) { padding: 6px 10px; box-sizing: border-box; font-size: 12px; }
+.cb-date :deep(.dp-input) { padding: 6px 10px; box-sizing: border-box; font-size: var(--font-size-sm); }
 
 /* 收起和记录按钮始终贴右边，避免底部操作区被编辑提示文案挤压。 */
-.cb-right { margin-left: auto; flex-shrink: 0; display: flex; align-items: center; gap: 8px; }
+.cb-right { margin-left: auto; flex-shrink: 0; display: flex; align-items: center; gap: var(--space-sm); }
 .cb-min {
   flex-shrink: 0; display: inline-flex; padding: 5px;
   border: none; border-radius: 6px; background: none;
@@ -244,10 +252,10 @@ async function save() {
 
 .cb-save {
   flex-shrink: 0;
-  padding: 6px 16px; border: none; border-radius: var(--radius-xs);
-  background: linear-gradient(135deg, var(--action-primary), var(--action-primary-hover));
+  padding: 6px var(--space-lg); border: none; border-radius: var(--radius-xs);
+  background: linear-gradient(135deg, var(--action-primary-fill), var(--action-primary-fill-hover));
   color: rgba(255,255,255,0.95);
-  font-size: 12.5px; font-weight: 600; cursor: pointer;
+  font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); cursor: pointer;
   font-family: var(--font-sans);
 }
 .cb-save:disabled { opacity: 0.45; cursor: not-allowed; }

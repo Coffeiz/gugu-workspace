@@ -59,7 +59,7 @@ import { registerAttachmentRoutes } from '../modules/agent/attachments/routes.js
 import { registerTerminalRoutes } from '../modules/terminals/routes.js'
 import { registerMailRoutes } from '../modules/mail/routes.js'
 import { registerByokRoutes } from '../modules/byok/routes.js'
-import { registerDesktopAgentDeepResearchRoute, registerDesktopAgentSimilarImageRoute } from '../modules/agent/tools/desktop-search-route.js'
+import { registerDesktopAgentDeepResearchRoute, registerDesktopAgentImageSearchRoute } from '../modules/agent/tools/desktop-search-route.js'
 import { registerAgentRoutes } from '../modules/agent/routes.js'
 import { registerFileRoutes } from '../modules/files/routes.js'
 
@@ -279,8 +279,8 @@ export function registerUserRoutes(app: FastifyInstance, options: WebUiOptions) 
   })
   if (options.desktopAgentDeepResearch)
     registerDesktopAgentDeepResearchRoute(app, auth, options.desktopAgentDeepResearch)
-  if (options.desktopAgentSimilarImageSearch)
-    registerDesktopAgentSimilarImageRoute(app, auth, options.desktopAgentSimilarImageSearch)
+  if (options.desktopAgentImageSearch)
+    registerDesktopAgentImageSearchRoute(app, auth, options.desktopAgentImageSearch)
   registerMailRoutes(app, auth)
   if (options.userSkillList) {
     registerProtectedDomain(app, auth, (routes, userFromRequest) => registerUserSkillListRoute(routes, {

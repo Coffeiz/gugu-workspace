@@ -2,6 +2,8 @@
 
 [目录](00-INDEX.md) · [English](en/09-MESSAGE-PROTOCOL.md)
 
+终态事件负载中的 `notification` 取 `reply` 或 `none`。它表达业务资格。SSE 和桌面事件流的实时、补读与快照标记决定能否发起展示。重放的 done、error 和旧历史不能再次发声。旧实时版本走兼容通道。桌面 `eventsOnly` 只在完整转发成功终态后跳过末次历史读，等待、缺失或中断仍补读。
+
 ## 重连时如何补读
 
 ```mermaid
@@ -25,7 +27,7 @@ sequenceDiagram
     end
 ```
 
-[事件流](../../packages/core/src/agent/run/event-stream.ts)要求下一条事件属于同一运行且序号恰好加一。假设已经应用到 41，收到 43 时不能跳过 42。读到 `final` 直接结束，图中后续状态检查只用于尚未读到最终事件的情况。启动失败和重建受阻另有状态投影。
+[事件流](../../packages/agent/src/harness/events/event-stream.ts)要求下一条事件属于同一运行且序号恰好加一。假设已经应用到 41，收到 43 时不能跳过 42。读到 `final` 直接结束，图中后续状态检查只用于尚未读到最终事件的情况。启动失败和重建受阻另有状态投影。
 
 切换会话时将游标与对应 Run 一起保存。历史回放用于还原当前界面，工具开始事件不能再次触发执行。遇到 `waiting` 时保留待处理项，提交有效交互后再接续观察。
 
@@ -35,15 +37,15 @@ sequenceDiagram
 | --- | --- |
 | 客户端消息与回执 | 主人、会话范围和客户端消息 ID 确定重放范围。消息携带正文、附件或引用，不能只按文本是否为空判断有效性。 |
 | 运行事件 | 进度、模型输出、工具调用、交互和终态按 Run 与序号关联。宿主将已提交事件投影给 UI 或平台。 |
-| 模型历史 | [历史模块](../../packages/core/src/agent/context/history/)按角色、顺序和工具调用关系整理后续输入。展示时折叠的工具行和进度提示不应直接拼入模型历史。 |
+| 模型历史 | [历史模块](../../packages/agent/src/context/history)按角色、顺序和工具调用关系整理后续输入。展示时折叠的工具行和进度提示不应直接拼入模型历史。 |
 
 ## 传输与重连
 
-[聊天帧编码](../../packages/core/src/agent/chat-sse.ts)以 `data: ` 开头，后接一个 JSON 对象和空行。解码器跨网络块保留未完成的 UTF-8 字符和数据行。不能假设一次读取就是一个完整事件。恢复时按持久事件、游标与当前运行状态核对，IM 另有平台投递回执。
+[聊天帧编码](../../packages/agent/src/chat-sse.ts)以 `data: ` 开头，后接一个 JSON 对象和空行。解码器跨网络块保留未完成的 UTF-8 字符和数据行。不能假设一次读取就是一个完整事件。恢复时按持久事件、游标与当前运行状态核对，IM 另有平台投递回执。
 
 ## 交互
 
-[交互模块](../../packages/core/src/agent/interactions/)区分问题回答、动作确认、授权与凭据输入。回复必须匹配当前主体和待处理交互。直接文本只有在允许文本消费时才可作为回答。成功消费后，旧问题卡片根据持久投影结束等待；重复提交不能再次恢复 Run。敏感输入走专用处理，不能写入普通日志或 trace。
+[交互模块](../../packages/agent/src/interactions)区分问题回答、动作确认、授权与凭据输入。回复必须匹配当前主体和待处理交互。直接文本只有在允许文本消费时才可作为回答。成功消费后，旧问题卡片根据持久投影结束等待；重复提交不能再次恢复 Run。敏感输入走专用处理，不能写入普通日志或 trace。
 
 ## 附件和引用
 
@@ -55,8 +57,10 @@ sequenceDiagram
 
 跨会话消息在目标会话中使用 `role=user` 触发处理，`origin=agent` 标记实际来源。`content_json` 的 `agent-message` 块携带 `from_session_id`、`from_session_title`、`from_source`、`from_message_id` 和 `sent_at`，正文在独立文本块。界面据此展示咕咕消息和回到来源会话的入口。历史回放时保留来源，不能仅凭角色显示为用户亲自发送。
 
+模型收到统一的 `[agent_message]` 消息。发送方、来源编号、标题和时间分别使用 `[from]`、`[session_id]`、`[session_title]`、`[sent_at]`，可选字段有 `[message_id]` 和 `[source]`。`[message]` 之后是带动态围栏的原文。回复时可直接引用来源编号，无需查询最近会话。消息不授予权限，也不自动触发回执。外部历史按本机投递摘要核验来源，手写标签不能取得智能体身份。
+
 ## 源码入口
 
 对照帧格式、持久事件序号和展示投影。
 
-[`chat-sse.ts`](../../packages/core/src/agent/chat-sse.ts) → [`run/event-stream.ts`](../../packages/core/src/agent/run/event-stream.ts) → [`run/event-projection.ts`](../../packages/core/src/agent/run/event-projection.ts)
+[`chat-sse.ts`](../../packages/agent/src/chat-sse.ts) → [`harness/events/event-stream.ts`](../../packages/agent/src/harness/events/event-stream.ts) → [`harness/events/event-projection.ts`](../../packages/agent/src/harness/events/event-projection.ts)

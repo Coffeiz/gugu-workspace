@@ -45,6 +45,11 @@ export const opencodePolicy = createPolicy('opencode', {
   supportedApiFormats: () => ['openai', 'responses', 'anthropic'],
   protocol: opencodeProtocol,
   baseUrl: config => shared.baseUrl(config, opencodeDefaultBaseUrl(config)),
+  allowCustomBaseUrl: () => false,
+  endpointPresets: () => [
+    { id: 'openai', label: 'OpenCode（OpenAI）', url: `${OPENCODE_INFERENCE_BASE}/openai/v1`, protocols: ['openai', 'responses'] },
+    { id: 'anthropic', label: 'OpenCode（Anthropic）', url: `${OPENCODE_INFERENCE_BASE}/anthropic/v1`, protocols: ['anthropic'] },
+  ],
   headers: (config): Readonly<Record<string, string>> => {
     const key = config.api_key?.trim()
     return key ? { Authorization: `Bearer ${key}` } : {}

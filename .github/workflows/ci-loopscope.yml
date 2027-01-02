@@ -6,6 +6,7 @@ permissions:
 
 jobs:
   loopscope:
+    name: Collector and frontend
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Gugu-web

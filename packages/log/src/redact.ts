@@ -29,7 +29,7 @@ const counters = new Set([
   'calls', 'succeeded', 'failed', 'cancelled', 'deferred', 'waiting', 'unknown',
   'used', 'limit', 'toolCallCount', 'toolCallsUsed', 'outputTokens', 'count', 'revision', 'contextInput',
 ])
-const flags = new Set(['retryable', 'outputStarted', 'requestStarted', 'protocolIncompatible', 'executed', 'mutated', 'contextOverflow', 'hasText', 'hasToolDraft', 'recoveryAttempted', 'requiresTools', 'goalMode', 'applied'])
+const flags = new Set(['inputInvalid', 'inputAdapted', 'inputRecovered', 'retryable', 'outputStarted', 'requestStarted', 'protocolIncompatible', 'executed', 'mutated', 'contextOverflow', 'hasText', 'hasToolDraft', 'recoveryAttempted', 'requiresTools', 'goalMode', 'applied'])
 const phases = new Set(['prepare', 'idle', 'provider', 'tools', 'decision'])
 const runErrors = new Set(['not_found', 'conflict', 'lease_lost', 'invalid_state', 'cancelled', 'persistence_unknown', 'model_unavailable', 'closed',
   'SQLITE_BUSY', 'SQLITE_BUSY_SNAPSHOT', 'SQLITE_LOCKED'])

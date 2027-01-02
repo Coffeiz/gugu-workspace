@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto'
 import { describe,expect,it } from 'vitest'
-import type { Block,CanonicalMessage,ContextServices,EntryInput,Json,OpaqueProviderProjection } from "../../../../src/agent/index.js"
-import { MessageArea,appendCanonicalEvents,atomicMessageUnits,buildCanonicalContext,canonicalEventStats,canonicalToolRound,canonicalizeMessage,contextDiagnostics,groupHistoryUnits,isInternalUserMessage,lastUserIndex,normalizeHistoryMessage,redactToolRequestHeaders,refreshCanonicalToolSchemas,renderCanonicalEvents,stableJson,toolSchemaDigest,userTextFromMessage } from "../../../../src/agent/index.js"
+import type { Block, CanonicalMessage, EntryInput, Json, OpaqueProviderProjection } from '@gugu/agent/models'
+import type { ContextServices } from '@gugu/agent/ports'
+import { MessageArea, appendCanonicalEvents, atomicMessageUnits, buildCanonicalContext, canonicalEventStats, canonicalToolRound, canonicalizeMessage, contextDiagnostics, groupHistoryUnits, normalizeHistoryMessage, redactToolRequestHeaders, refreshCanonicalToolSchemas, renderCanonicalEvents, stableJson, toolSchemaDigest } from '@gugu/agent/context/history/canonical-history'
+import { isInternalUserMessage, lastUserIndex, userTextFromMessage } from '@gugu/agent/context/history/ordering'
 
 function services(): ContextServices {
   let id = 0
@@ -45,6 +47,19 @@ describe('Canonical 历史与 ledger 不变量', () => {
     const stats = canonicalEventStats(area.messages)
     expect(stats.byType['tool-schema']).toBe(3); expect(stats.schemaDigests).toEqual([String(event.schema_digest)])
     expect(stableJson(stats)).not.toContain('input_schema')
+  })
+  it('渲染后的工具和媒体嵌套对象不与输入或原始历史共享可变引用', () => {
+    const source: CanonicalMessage[] = [{ role: 'user', content: [
+      { type: 'image', source: { type: 'url', url: 'https://example.test/demo' } },
+      { type: 'tool_result', tool_call_id: 'read', content: [{ type: 'text', text: '合成结果' }] },
+    ] }]
+    const expected = structuredClone(source)
+    const rendered = renderCanonicalEvents(source)
+    const blocks = rendered[0]!.content as Block[]
+    Object.assign(blocks[0]!.source as object, { url: 'https://example.test/new' })
+    const items = blocks[1]!.content as Block[]
+    items[0]!.text = '改写'
+    expect(source).toEqual(expected)
   })
   it('schema刷新只影响请求，事件保持原block位置且不清理工具正文中的业务null', () => {
     const event: Block = { type: 'tool-schema', tool_name: 'read', schema_digest: 'old', schema: { name: 'read' }, implementation_digest: 'impl' }

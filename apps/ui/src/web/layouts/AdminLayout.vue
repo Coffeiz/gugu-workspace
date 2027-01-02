@@ -31,10 +31,6 @@
           <Icon name="admin.bar-chart" size="sm" />
           {{ t('admin.usage') }}
         </div>
-        <div class="nav-item" :class="{ active: isActive('/perception') }" role="link" tabindex="0" @click="go('/perception')">
-          <Icon name="admin.brain" size="sm" />
-          {{ t('admin.perception') }}
-        </div>
 
         <div class="sidebar-rule" style="margin:14px 4px" />
         <div class="nav-group-label">{{ t('admin.managementGroup') }}</div>

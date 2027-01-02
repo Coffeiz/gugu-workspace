@@ -1,8 +1,9 @@
+import { webLibraryRoots } from '@gugu/agent/shared/library-paths'
 import { createWorkspaceLister, type WorkspaceListReadPort, type WorkspaceListRow, type WorkspaceListRuntime, type Fields, createWorkspaceDeleter, type WorkspaceDeletionTransaction } from '@gugu/core'
 import type { Pool, PoolClient } from 'pg'
 import { withPostgresTransaction } from '../../adapters/database/postgres-transaction.js'
 import { createWorkspaceDeclarationCreator, createWorkspaceDeclarationUpdater, WorkspaceUpdateError } from '@gugu/core/workspace-declarations'
-import { isPostgresUniqueViolation } from '../../adapters/database/postgres-errors.js'
+import { isPostgresUniqueViolation } from '@gugu/database/postgres/errors'
 import { enqueueScheduledTaskRagRebuild } from '../scheduled-tasks/store.js'
 
 export type { WorkspaceListRuntime, WorkspaceListRuntimeSettings, WorkspaceListTerminalMode } from '@gugu/core'
@@ -151,7 +152,7 @@ function validateDirectoryDisplayName(value: string): string {
   const name = value.trim()
   if (!name) throw new WorkspaceUpdateError(400, 'Workspace 名称不能为空')
   const safe = name.replace(/[\\/:*?"<>|]/g, '_')
-  if (['workspace', 'shell', '个人文件', '项目文件', '思维', '素材板'].includes(safe) || name.toLowerCase() === 'default')
+  if (['workspace', 'shell', webLibraryRoots.personal, webLibraryRoots.project, '思维', '素材板'].includes(safe) || name.toLowerCase() === 'default')
     throw new WorkspaceUpdateError(400, 'Workspace 名称与系统目录冲突')
   return name
 }

@@ -38,15 +38,37 @@ function defaultOrigin(provider:string,apiFormat:string,model:string):string|nul
  }catch{return null}
 }
 
-/** BYOK 密钥只能复用于同 Provider、同 origin 的目的地。 */
+function officialPresetOrigins(provider:string,model:string):Set<string>{
+ const origins=new Set<string>()
+ try{
+  const policy=adapterFor({provider,model:model||''})
+  for(const preset of policy.endpointPresets({provider,model:model||''})){
+   if(preset.url.includes('{'))continue
+   const parsed=new URL(preset.url)
+   origins.add(`${parsed.protocol}//${parsed.hostname.toLowerCase()}:${parsed.port||(parsed.protocol==='https:'?'443':'80')}`)
+  }
+ }catch{/* 忽略无法解析的预设地址。 */}
+ return origins
+}
+function sameProviderFamily(a:string,b:string):boolean{
+ if(a===b)return true
+ const glmSet=new Set(['glm','glm-coding'])
+ return glmSet.has(a)&&glmSet.has(b)
+}
+
+/** BYOK 密钥只能复用于同 Provider、同 origin 或同 Provider 官方预设端点。 */
 export function canReuseByokKeyForDestination(stored:CredentialDestination,target:CredentialDestination):boolean{
- if(stored.provider!==target.provider)return false
+ if(!sameProviderFamily(stored.provider,target.provider))return false
  if(stored.capability==='llm'&&target.capability==='llm'&&isMiniMaxAnthropicEndpointMigration(
   {provider:stored.provider,apiFormat:stored.api_format,baseUrl:stored.base_url},
   {provider:target.provider,apiFormat:target.api_format,baseUrl:target.base_url},
  ))return true
  const storedOrigin=effectiveOrigin(stored),targetOrigin=effectiveOrigin(target)
  if(storedOrigin&&targetOrigin&&storedOrigin===targetOrigin)return true
+ if(stored.capability==='llm'&&target.capability==='llm'&&storedOrigin&&targetOrigin){
+  const presets=officialPresetOrigins(target.provider,target.model||stored.model||'')
+  if(presets.has(storedOrigin)&&presets.has(targetOrigin))return true
+ }
  if(stored.capability!=='llm'||(stored.model||'')!==(target.model||''))return false
  const oldConfig={provider:stored.provider,api_format:stored.api_format||undefined,model:stored.model||''}
  let oldFormat:string

@@ -175,4 +175,4 @@ $$
 
 - [共享评分和路由](../../packages/core/src/im/attention/algorithm.ts)与[模式阈值](../../packages/core/src/im/attention/types.ts)。
 - [Web 网关](../../apps/web-host/src/modules/im/gateway/attention/)中的 `gate.ts`、`runtime.ts`、`ledger.ts` 与 `policy.ts` 负责准入、等待状态和记录。
-- [IM 场景](../../packages/core/src/agent/scenes/im/)负责 Run 内的回复或静默选择。
+- [IM 场景](../../packages/agent/src/scenes/im)负责 Run 内的回复或静默选择。

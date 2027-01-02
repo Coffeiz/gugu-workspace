@@ -60,14 +60,45 @@ function validateConcurrency(value: number): number {
   return value
 }
 
-/** 先取得执行名额，再认领持久租约。任务失败后仍释放后续队列。 */
-export function createSerialWorker() {
-  let tail = Promise.resolve()
-  return function run<T>(task: () => Promise<T>): Promise<T> {
-    const current = tail.then(task)
-    tail = current.then(() => undefined, () => undefined)
-    return current
+export const AGENT_SESSION_CONCURRENCY = 5
+
+/** 先取得执行名额，再认领持久租约。同会话排队不占其他会话的名额。 */
+export function createSessionWorker(limit = AGENT_SESSION_CONCURRENCY) {
+  const capacity = validateConcurrency(limit)
+  const active = new Set<string>()
+  const waiting = new Map<string, Array<() => void>>()
+
+  function drain() {
+    for (const [key, queue] of waiting) {
+      if (active.size >= capacity) break
+      if (active.has(key)) continue
+      active.add(key)
+      const start = queue.shift()!
+      if (!queue.length) waiting.delete(key)
+      start()
+    }
+  }
+
+  return function run<T>(task: () => Promise<T>, ownerId: string, sessionId: string): Promise<T> {
+    const key = JSON.stringify([ownerId, sessionId])
+    return new Promise<T>((resolve, reject) => {
+      const queue = waiting.get(key) ?? []
+      queue.push(() => {
+        void Promise.resolve().then(task).finally(() => {
+          active.delete(key)
+          // 同一会话的积压任务轮转到队尾，避免连续占用刚释放的席位。
+          const pending = waiting.get(key)
+          if (pending) {
+            waiting.delete(key)
+            waiting.set(key, pending)
+          }
+          drain()
+        }).then(resolve, reject)
+      })
+      waiting.set(key, queue)
+      drain()
+    })
   }
 }
 
-export type SerialWorker = ReturnType<typeof createSerialWorker>
+export type SessionWorker = ReturnType<typeof createSessionWorker>

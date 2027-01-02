@@ -1,9 +1,9 @@
-import { MemorySearchAccessError } from '@gugu/core/agent/rag'
-import { type RunIdentity } from '@gugu/core/agent'
-import type { AuthorizedMemoryScope, MemorySearchScope } from '@gugu/core/agent/rag'
+import { MemorySearchAccessError } from '@gugu/core/rag'
+import { type RunIdentity } from '@gugu/agent/models'
+import type { AuthorizedMemoryScope, MemorySearchScope } from '@gugu/core/rag'
 import type { Pool } from 'pg'
 import { normalizeOwnerId } from '../../../../shared/owner-context.js'
-import { imMemorySearchPlan } from '@gugu/core/agent/scenes/im'
+import { imMemorySearchPlan } from '@gugu/agent/scenes/im/index'
 
 export interface TrustedAgentImMemoryContext {
   platform: string

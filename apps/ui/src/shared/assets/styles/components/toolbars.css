@@ -1,13 +1,21 @@
 /* 页面栏包含上下两条边框，面板栏复用面板顶边。允许操作换行时自然增高。 */
-:is(.page-toolbar, .files-toolbar, .route-toolbar, .canvas-toolbar, .canvas-route-toolbar) {
+:is(.page-toolbar, .files-toolbar, .route-toolbar) {
   min-height: calc(var(--toolbar-row-height) + 2px);
 }
-:is(.mail-pane-toolbar, .terminal-main-head) {
-  min-height: calc(var(--toolbar-row-height) + 1px);
+:is(.canvas-toolbar, .canvas-route-toolbar) {
+  min-height: var(--canvas-toolbar-height);
 }
-:is(.page-toolbar, .file-browser-toolbar, .route-toolbar, .canvas-toolbar, .mail-pane-toolbar, .terminal-main-head) {
+:is(.mail-pane-toolbar, .terminal-main-head) {
+  min-height: var(--panel-toolbar-height);
+}
+:is(.page-toolbar, .file-browser-toolbar, .route-toolbar, .mail-pane-toolbar, .terminal-main-head) {
   box-sizing: border-box;
   padding: var(--toolbar-inset);
+}
+.canvas-toolbar {
+  box-sizing: border-box;
+  /* 与右侧收起抽屉的 36px 圆形按钮保持同心圆与等距边距。 */
+  padding: calc((var(--canvas-toolbar-height) - var(--control-height-md) - 2px) / 2);
 }
 :is(.page-toolbar, .files-toolbar) {
   --segment-compact-height: var(--toolbar-compact-control-height);
@@ -15,16 +23,18 @@
 :is(.page-toolbar, .mail-pane-toolbar, .terminal-main-head) .app-action-button.is-fit {
   height: var(--toolbar-compact-control-height);
   min-height: var(--toolbar-compact-control-height);
-  padding-block: 0;
+  padding: 0 var(--space-sm);
+  font-size: var(--font-size-sm);
+}
+:is(.page-toolbar, .file-browser-toolbar) .page-toolbar__action.app-action-button.is-fit {
+  min-width: var(--toolbar-action-min-width);
 }
 header.mail-pane-toolbar > .search-input {
   height: var(--toolbar-compact-control-height);
   min-height: var(--toolbar-compact-control-height);
 }
-header.mail-pane-toolbar > :is(.icon-btn, .app-action-button.toolbar-icon-action) {
-  width: var(--toolbar-compact-control-height);
+/* 工具栏内的搜索框与日期触发器统一收口到紧凑控件高度，避免默认 36px 撑高整栏。 */
+:is(.page-toolbar, .mail-pane-toolbar, .terminal-main-head) :is(.search-input, .dp-input) {
   height: var(--toolbar-compact-control-height);
-}
-header.mail-pane-toolbar > .toolbar-icon-action {
-  padding-inline: 0;
+  min-height: var(--toolbar-compact-control-height);
 }

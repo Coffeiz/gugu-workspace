@@ -1,4 +1,5 @@
-import { userFileScopeEnabled } from '@gugu/core/agent'
+import { userFileScopeEnabled } from '@gugu/agent/security/shell-policy'
+import { type RunIdentity } from '@gugu/agent/models'
 import type { Pool } from 'pg'
 import type { Kysely } from 'kysely'
 import { createSessionWorkspaceTargetReader } from '@gugu/core/workspaces/shell-target'
@@ -101,4 +102,15 @@ export function createAgentShellSnapshotReader<DB>(
       `, [owner])
     return row?.enabled === true
   }
+}
+
+/** 主运行和子运行按同一入口读取会话的执行范围及实时批准模式。 */
+export async function readAgentSessionShell(
+  read: ReturnType<typeof createAgentShellSnapshotReader>, identity: RunIdentity, interactiveWeb: boolean,
+  automatic: (identity: RunIdentity) => Promise<boolean>, report?: (reason: string) => void,
+) {
+  const readScope = interactiveWeb ? read.interactiveWeb : read
+  const snapshot = await readScope(identity.ownerId, identity.sessionId, report)
+  if (snapshot && !snapshot.facts.userEnabled) report?.('user_disabled')
+  return snapshot?.facts.userEnabled ? { ...snapshot, automaticModeEnabled: await automatic(identity) } : null
 }

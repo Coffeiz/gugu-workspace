@@ -8,7 +8,7 @@
     </div>
 
     <Transition name="flash-fade">
-      <div v-if="flash" class="users-flash">{{ flash }}</div>
+      <div v-if="flash" class="users-flash" :class="{ 'is-error': flashType === 'error' }" :role="flashType === 'error' ? 'alert' : 'status'">{{ flash }}</div>
     </Transition>
 
     <SegmentedTabs v-model="activeTab" :tabs="userTabs" :aria-label="t('adminUsers.title')" class="admin-page-tabs" />
@@ -79,15 +79,7 @@
         </div>
 
         <div class="pagination" v-if="items.length > pageSize">
-          <button class="pg-btn" :disabled="page <= 1" @click="page--">
-            <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor"
-              stroke-width="1.6" stroke-linecap="round"><path d="M9 11L5 7l4-4"/></svg>
-          </button>
-          <span class="pg-info">{{ page }} / {{ totalPages }}</span>
-          <button class="pg-btn" :disabled="page >= totalPages" @click="page++">
-            <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor"
-              stroke-width="1.6" stroke-linecap="round"><path d="M5 11l4-4-4-4"/></svg>
-          </button>
+          <AdminPageControls v-model="page" :total-pages="totalPages" />
         </div>
       </template>
     </div>
@@ -114,6 +106,7 @@
 </template>
 
 <script setup lang="ts">
+import AdminPageControls from '../components/AdminPageControls.vue'
 import { ref, computed, onMounted } from 'vue'
 import { useAdminStore } from '@/stores/admin'
 import { useI18n } from 'vue-i18n'
@@ -133,6 +126,7 @@ const page        = ref(1)
 const pageSize    = 20
 const deleteTarget = ref<any | null>(null)
 const flash = ref('')
+const flashType = ref<'success' | 'error'>('success')
 const deleting    = ref(false)
 const activeTab   = ref<'all' | 'risk'>('all')
 const userTabs = computed(() => [
@@ -202,16 +196,31 @@ async function doDelete() {
   if (!deleteTarget.value) return
   deleting.value = true
   try {
-    const uname = deleteTarget.value.display_name || deleteTarget.value.username
-    const res = await adminStore.authFetch(`/api/v1/admin/users/${deleteTarget.value.id}`, { method: 'DELETE' })
-    let removed: any = null
-    try { removed = (await res.json())?.storage_objects_removed } catch {}
-    items.value = items.value.filter(u => u.id !== deleteTarget.value.id)
+    const target = deleteTarget.value
+    const uname = target.display_name || target.username
+    const res = await adminStore.authFetch(`/api/v1/admin/users/${target.id}`, { method: 'DELETE' })
+    let body: any = null
+    try { body = await res.json() } catch {}
+    if (!res.ok) {
+      deleteTarget.value = null
+      flashType.value = 'error'
+      flash.value = body?.detail || body?.error?.message || t('errors.requestFailed')
+      setTimeout(() => { flash.value = '' }, 4000)
+      return
+    }
+    const removed = body?.storage_objects_removed
+    items.value = items.value.filter(u => u.id !== target.id)
     deleteTarget.value = null
+    flashType.value = 'success'
     // 确认隐私政策「注销后从存储中永久删除」真执行了：展示清除的存储对象数
     flash.value = removed === -1
       ? t('adminUsers.deleteStorageFailed', { name: uname })
       : t('adminUsers.deleteSuccess', { name: uname, count: removed ?? 0 })
+    setTimeout(() => { flash.value = '' }, 4000)
+  } catch {
+    deleteTarget.value = null
+    flashType.value = 'error'
+    flash.value = t('errors.requestFailed')
     setTimeout(() => { flash.value = '' }, 4000)
   } finally {
     deleting.value = false
@@ -249,9 +258,19 @@ onMounted(load)
 
 
 .users-flash {
-  margin: 0 0 14px; padding: 10px 14px; border-radius: 10px;
-  background: rgba(90,180,120,0.12); border: 1px solid rgba(90,180,120,0.28);
-  color: #8fd6a8; font-size: 13px;
+  margin: var(--admin-page-body-gap) var(--admin-page-inset) 0;
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-sm);
+  background: var(--status-success-bg);
+  border: 1px solid color-mix(in srgb, var(--status-success) 32%, transparent);
+  color: var(--status-success);
+  font-size: var(--font-size-ui);
+  line-height: var(--line-height-ui);
+}
+.users-flash.is-error {
+  background: var(--status-danger-bg);
+  border-color: color-mix(in srgb, var(--status-danger) 32%, transparent);
+  color: var(--status-danger);
 }
 .flash-fade-enter-active, .flash-fade-leave-active { transition: opacity 0.3s, transform 0.3s; }
 .flash-fade-enter-from, .flash-fade-leave-to { opacity: 0; transform: translateY(-4px); }
@@ -261,10 +280,10 @@ onMounted(load)
   padding: var(--admin-page-body-gap) var(--admin-page-inset) 0;
 }
 .search-input {
-  height: 34px; padding: 0 var(--space-md); border-radius: 9px;
-  font-size: 13px; outline: none; width: 220px;
+  height: var(--control-height-md); padding: 0 var(--space-md); border-radius: 9px;
+  font-size: var(--font-size-ui); outline: none; width: 220px;
 }
-.toolbar-count { font-size: 12px; color: rgba(255,255,255,0.3); margin-left: var(--space-xs); }
+.toolbar-count { font-size: var(--font-size-sm); color: var(--content-tertiary); margin-left: var(--space-xs); }
 
 /* 刷新按钮 .icon-btn 用 Admin 全局样式（AdminApp.vue） */
 
@@ -281,8 +300,8 @@ onMounted(load)
   display: grid;
   grid-template-columns: 200px 180px 96px 1fr 62px 178px;
   padding: 10px var(--space-lg);
-  font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;
-  color: rgba(255,255,255,0.25);
+  font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); letter-spacing: 0.06em; text-transform: uppercase;
+  color: var(--content-secondary);
   border-bottom: 1px solid var(--panel-divider);
 }
 
@@ -292,67 +311,67 @@ onMounted(load)
   padding: 10px var(--space-lg);
   align-items: center;
   border-bottom: 1px solid var(--panel-divider);
-  font-size: 13px;
+  font-size: var(--font-size-ui);
   transition: background 0.12s;
 }
 .ut-row:last-child { border-bottom: none; }
 .ut-row:hover { background: rgba(255,255,255,0.03); }
 
 .col-user {
-  display: flex; align-items: center; gap: 10px; min-width: 0;
+  display: flex; align-items: center; gap: var(--space-sm); min-width: 0;
 }
 .avatar-circle {
   width: 30px; height: 30px; border-radius: 50%; flex-shrink: 0;
   display: flex; align-items: center; justify-content: center;
-  font-size: 13px; font-weight: 700; color: rgba(255,255,255,0.92);
+  font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); color: rgba(255,255,255,0.92);
 }
-.user-info { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.user-info { display: flex; flex-direction: column; gap: var(--space-xs); min-width: 0; }
 .display-name {
-  font-size: 13px; font-weight: 500; color: rgba(255,255,255,0.82);
+  font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); color: var(--content-primary);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.username { font-size: 11px; color: rgba(255,255,255,0.3); }
+.username { font-size: var(--font-size-xs); color: var(--content-tertiary); }
 
 .col-email {
-  font-size: 12px; color: rgba(255,255,255,0.45);
+  font-size: var(--font-size-sm); color: var(--content-secondary);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   padding-right: var(--space-sm);
 }
-.col-reg  { font-size: 12px; color: rgba(255,255,255,0.3); }
+.col-reg  { font-size: var(--font-size-sm); color: var(--content-tertiary); }
 
 /* 用量列 */
 .usage-wrap {
-  display: flex; align-items: center; gap: 5px; min-width: 0;
+  display: flex; align-items: center; gap: var(--space-xs); min-width: 0;
 }
 .usage-num {
-  font-size: 12px; color: rgba(255,255,255,0.55);
+  font-size: var(--font-size-sm); color: var(--content-body);
   font-variant-numeric: tabular-nums; white-space: nowrap;
 }
 
 .status-tag {
   display: inline-block; padding: 2px var(--space-sm); border-radius: 20px;
-  font-size: 11px; font-weight: 600;
+  font-size: var(--font-size-xs); font-weight: var(--font-weight-medium);
 }
 .status-tag.active { background: rgba(80,180,140,0.12); color: rgba(100,200,160,0.9); }
 .status-tag.banned { background: rgba(220,80,80,0.12); color: rgba(240,120,120,0.9); }
 
-.col-action { display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: nowrap; }
+.col-action { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-xs); flex-wrap: nowrap; }
 .action-btn {
-  padding: 3px 10px; border-radius: 7px; font-size: 12px; cursor: pointer;
+  padding: 3px 10px; border-radius: 7px; font-size: var(--font-size-sm); cursor: pointer;
   white-space: nowrap; flex-shrink: 0;
   border: 1px solid rgba(255,255,255,0.1);
   background: rgba(255,255,255,0.05);
-  color: rgba(255,255,255,0.55);
+  color: var(--content-body);
   transition: all 0.15s;
 }
-.action-btn:hover { background: rgba(255,255,255,0.1); color: rgba(255,255,255,0.85); }
+.action-btn:hover { background: rgba(255,255,255,0.1); color: var(--content-primary); }
 .action-btn.danger { border-color: rgba(220,80,80,0.2); color: rgba(220,100,100,0.7); }
 .action-btn.danger:hover { background: rgba(220,80,80,0.12); color: rgba(240,120,120,0.9); }
 .action-btn.dev { border-color: color-mix(in srgb, var(--action-primary) 35%, transparent); color: rgba(170,175,225,0.9); background: color-mix(in srgb, var(--action-primary) 12%, transparent); }
 
 .dev-badge {
   display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 5px;
-  font-size: 9px; font-weight: 700; letter-spacing: 0.05em; vertical-align: 1px;
+  font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); letter-spacing: 0.05em; vertical-align: 1px;
   background: color-mix(in srgb, var(--action-primary) 18%, transparent); color: rgba(170,175,225,0.95);
   border: 1px solid color-mix(in srgb, var(--action-primary) 35%, transparent);
 }
@@ -361,14 +380,6 @@ onMounted(load)
   display: flex; align-items: center; justify-content: center; gap: var(--space-md);
   padding: 14px var(--space-lg); border-top: 1px solid var(--panel-divider);
 }
-.pg-btn {
-  width: 30px; height: 30px; border-radius: 8px; display: flex; align-items: center; justify-content: center;
-  border: 1px solid rgba(255,255,255,0.09); background: rgba(255,255,255,0.05);
-  color: rgba(255,255,255,0.5); cursor: pointer; transition: all 0.15s;
-}
-.pg-btn:hover:not(:disabled) { background: rgba(255,255,255,0.1); color: rgba(255,255,255,0.85); }
-.pg-btn:disabled { opacity: 0.3; cursor: default; }
-.pg-info { font-size: 12px; color: rgba(255,255,255,0.35); min-width: 60px; text-align: center; }
 
 /* 弹窗公共 */
 .confirm-mask {
@@ -386,23 +397,23 @@ onMounted(load)
   box-shadow: 0 8px 40px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.06);
 }
 .confirm-title {
-  font-size: 16px; font-weight: 700; color: rgba(255,255,255,0.92);
+  font-size: var(--font-size-lg); font-weight: var(--font-weight-medium); color: var(--content-heading);
   margin-bottom: 10px;
 }
 .confirm-desc {
-  font-size: 13px; color: rgba(255,255,255,0.45); line-height: 1.6;
+  font-size: var(--font-size-ui); color: var(--content-secondary); line-height: 1.6;
   margin-bottom: var(--space-xl);
 }
-.confirm-desc strong { color: rgba(255,255,255,0.75); }
-.confirm-actions { display: flex; justify-content: flex-end; gap: 10px; }
+.confirm-desc strong { color: var(--content-primary); }
+.confirm-actions { display: flex; justify-content: flex-end; gap: var(--space-xs); }
 .btn-cancel {
-  padding: 7px 18px; border-radius: 9px; font-size: 13px; cursor: pointer;
+  padding: 7px 18px; border-radius: 9px; font-size: var(--font-size-ui); cursor: pointer;
   border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.06);
-  color: rgba(255,255,255,0.55); transition: all 0.15s;
+  color: var(--content-body); transition: all 0.15s;
 }
-.btn-cancel:hover { background: rgba(255,255,255,0.1); color: rgba(255,255,255,0.8); }
+.btn-cancel:hover { background: rgba(255,255,255,0.1); color: var(--content-primary); }
 .btn-confirm-del {
-  padding: 7px 18px; border-radius: 9px; font-size: 13px; font-weight: 600; cursor: pointer;
+  padding: 7px 18px; border-radius: 9px; font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); cursor: pointer;
   border: none; background: rgba(200,60,60,0.85); color: rgba(255,255,255,0.95);
   transition: all 0.15s;
 }

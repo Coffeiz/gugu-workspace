@@ -2,6 +2,12 @@
 
 Database 负责类型化表访问的基础设施。职责包括 Kysely 实例装配、表类型、驱动、事务和引擎差异，以及结构迁移和校验。领域负责自己的 IR、仓储、权限和业务事务。普通读写使用 Kysely。
 
+## 外部智能体投递错误
+
+桌面外部智能体使用独立 SQLite 账本。`0110_external_questions` 增加临时普通问题表和来源限定的请求索引，随目标会话级联删除。`0111_external_question_indexes` 单独为待答查询和请求状态同步建索引，已应用 0110 的账本可直接升级。原 RPC 认领或续接登记时同事务清除题面，不保存答案正文，过期索引在启动与登记时回收。主库和 PostgreSQL 无结构变化。
+
+迁移 `0107_external_failure` 为 `external_deliveries` 增加可空的 `failure_code`。状态与错误码在同一次终态更新中写入。按会话和投递号校验归属后读取，展示文案从共享目录重建。已知的 WorkBuddy 业务码 `11134` 可独立还原对应分类。旧记录留空，不从历史日志补写，不保存异常正文。详见[运行失败与重试](../external-agents/README.md#运行失败与重试)。
+
 ## 现有入口
 
 | 入口 | 当前用途 |
@@ -61,6 +67,7 @@ pnpm --filter @gugu/core migrate check --database "<数据库文件>"
 - PostgreSQL 共用原有迁移账本和锁。SQLite 在基线初始化或验证后执行逻辑迁移，用 `BEGIN IMMEDIATE` 串行写入独立的逻辑迁移账本，并校验受管理对象。
 - 首条共享迁移 `0049_conversation_role_sequence` 为会话列表按角色查询最新消息提供索引。新增对象若涉及 PostgreSQL 基线已跟踪的表，需要更新基线的结构跟踪规则。
 - `0050_agent_chat_receipts` 为两端加入聊天准入回执表。Core 管理请求指纹与重放，迁移只管理表、唯一键及随会话或消息删除的外键。
+- `0098_session_notifications` 在 SQLite 和 PostgreSQL 建立的 `agent_session_notifications` 仅保留历史记录。智能体关联回报由内部收件箱处理，不再读写该表或重放旧记录。
 
 `src/postgres/test-fixtures/` 保留部分供测试使用的 DDL 夹具。测试仍通过原有子路径访问，正式迁移清单只加载当前基线和逻辑迁移。
 

@@ -1,19 +1,57 @@
 import { describe,expect,it,vi } from 'vitest'
 import { ExecutionError } from "@gugu/sandbox/contracts"
-import type {
-AgentRunnerPorts,
-ProviderEvent,
-RunEvent,
-ToolPort,
-ToolResult
-} from "../../../src/agent/index.js"
-import { createPortableReplyPolicy,createAgentRunner,AgentRunError,RunStoreRejected } from "../../../src/agent/index.js"
-import { createLinkButtonsTools, createWebLinkButtonDeliveryPort } from '../../../src/agent/tools/im/link-buttons.js'
-import { createToolRegistry } from '../../../src/agent/tools/registry.js'
+import type { AgentRunnerPorts, ToolPort } from '@gugu/agent/ports'
+import type { ProviderEvent, RunEvent, ToolResult } from '@gugu/agent/models'
+import { createPortableReplyPolicy } from '@gugu/agent/harness/lifecycle/transition'
+import { createAgentRunner } from '@gugu/agent/harness/index'
+import { AgentRunError, RunStoreRejected } from '@gugu/agent/models'
+import { createLinkButtonsTools, createWebLinkButtonDeliveryPort } from '@gugu/agent/tools/im/link-buttons'
+import { createToolRegistry } from '@gugu/agent/tools/registry'
 import type { Context } from './fixtures.js'
 import { collect,deferred,fixture,identity,replyFacts,stream,toolCall,usage } from './fixtures.js'
 
 describe('Harness Run生命周期与持久化边界', () => {
+  it('未启用观测时不复制上下文，仍正常提交一轮回复', async () => {
+    const f = fixture()
+    const snapshot = vi.fn()
+    f.ports.observationSnapshot = snapshot
+    const result = await collect(createAgentRunner(f.ports).start(identity))
+    expect(result.state.status).toBe('completed')
+    expect(snapshot).not.toHaveBeenCalled()
+  })
+
+  it('存储在事务中拒绝旧租约时不发布伪终态，也不再执行模型请求', async () => {
+    const f = fixture()
+    const write = f.ports.store.commit
+    f.ports.store = { ...f.ports.store, validatesLeaseOnCommit: true, commit: async change => {
+      if (change.events.some(event => event.type === 'final')) throw new RunStoreRejected('lease_lost')
+      await write(change)
+    } }
+    const events: RunEvent[] = []
+    const run = async () => {
+      for await (const event of createAgentRunner(f.ports).start(identity)) events.push(event)
+    }
+    await expect(run()).rejects.toMatchObject({ code: 'lease_lost' })
+    expect(events.some(event => event.type === 'final')).toBe(false)
+    expect(f.ports.provider.stream).toHaveBeenCalledTimes(1)
+  })
+
+  it('无追加输入时沿用已提交上下文，首轮准备耗时不包含模型生成', async () => {
+    const f = fixture()
+    const record = vi.fn()
+    f.ports.observation = { record }
+    const result = await collect(createAgentRunner(f.ports).start(identity))
+    expect(result.state.status).toBe('completed')
+    const start = vi.mocked(f.ports.store.commit).mock.calls.find(([change]) =>
+      change.events.some(event => event.type === 'round_start'))?.[0]
+    expect(start?.reuseCheckpointContext).toBe(true)
+    expect(start?.checkpoint.context).toEqual(vi.mocked(f.ports.provider.stream).mock.calls[0]?.[0].context)
+    expect(record).toHaveBeenCalledWith(expect.objectContaining({
+      name: 'Agent round preparation', round: 1,
+      attributes: expect.objectContaining({ inbox_ms: expect.any(Number), commit_publish_ms: expect.any(Number) }),
+    }))
+  })
+
   it('引导提前结束慢模型输出，并在同一运行的下一轮读入', async () => {
     const f = fixture()
     const input = { key: 1, text: '调整方向', attachments: [], references: [] }
@@ -39,6 +77,9 @@ describe('Harness Run生命周期与持久化边界', () => {
       },
     }))
     const result = await collect(f.harness.start(identity))
+    const steered = vi.mocked(f.ports.store.commit).mock.calls.find(([change]) => change.steeredInputKeys?.includes(input.key))?.[0]
+    expect(steered?.reuseCheckpointContext).toBe(false)
+    expect(steered?.checkpoint.context).toContain(input.text)
     expect(aborted).toBe(true)
     expect(result.state.status).toBe('completed')
     expect(result.events.filter(event => event.type === 'round_start').at(-1)?.payload.steered)
@@ -70,7 +111,7 @@ describe('Harness Run生命周期与持久化边界', () => {
       [{ type: 'usage', usage }, { type: 'complete', text: '', calls: [toolCall] }],
       [{ type: 'complete', text: '合成回复', calls: [] }],
     ])
-    const observations: import('../../../src/agent/observation.js').AgentObservation[] = []
+    const observations: import('@gugu/agent/observation').AgentObservation[] = []
     f.ports.observation = { record: event => observations.push(event) }
     f.ports.context.afterUsage = vi.fn(async context => ({ context, applied: false }))
     await collect(f.harness.start(identity))
@@ -86,8 +127,10 @@ describe('Harness Run生命周期与持久化边界', () => {
       { id: 'call-a', name: 'read_alpha', input: { privateValue: '合成敏感值' } },
       { id: 'call-b', name: 'read_beta', input: {} },
     ] }], [{ type: 'complete', text: '已完成', calls: [] }]])
-    const observations: import('../../../src/agent/observation.js').AgentObservation[] = []
+    const observations: import('@gugu/agent/observation').AgentObservation[] = []
     f.ports.observation = { record: event => observations.push(event) }
+    const logs: import('@gugu/agent/logging').AgentRunLogEvent[] = []
+    f.ports.log = { write: event => logs.push(event) }
     f.ports.tools.plan = vi.fn(async () => ({ mode: 'parallel' as const, maxConcurrency: 2 }))
     f.ports.tools.dispatch = vi.fn(async call => call.name === 'read_alpha'
       ? Promise.reject(new Error('合成异常正文'))
@@ -98,11 +141,14 @@ describe('Harness Run生命周期与持久化边界', () => {
     expect(typeof batch?.durationMs).toBe('number')
     expect(observations.find(event => event.attributes?.errorCode)).toMatchObject({ status: 'error', attributes: { errorCode: 'upstream_failed' } })
     expect(JSON.stringify(observations)).not.toContain('合成异常正文')
+    const log = logs.find(event => event.event === 'agent.tools.parallel_batch')
+    expect(log?.attributes).toMatchObject({ calls: 2, failed: 1 })
+    expect(JSON.stringify(logs)).not.toMatch(/合成敏感值|合成异常正文|privateValue/)
   })
   it('不完整 Provider 轮将实际输出写入 LoopScope，并只写安全结构日志', async () => {
     const f = fixture([[{ type: 'complete', text: '合成截断输出', calls: [], finishReason: 'incomplete', incompleteReason: 'max_output_tokens' }]])
-    const observations: import('../../../src/agent/observation.js').AgentObservation[] = []
-    const logs: import('../../../src/agent/logging.js').AgentRunLogEvent[] = []
+    const observations: import('@gugu/agent/observation').AgentObservation[] = []
+    const logs: import('@gugu/agent/logging').AgentRunLogEvent[] = []
     f.ports.observation = { record: event => observations.push(event) }
     f.ports.log = { write: event => logs.push(event) }
     await collect(f.harness.start(identity))
@@ -165,6 +211,37 @@ describe('Harness Run生命周期与持久化边界', () => {
     expect(f.ports.tools.dispatch).toHaveBeenCalledTimes(31)
     expect(f.histories).toHaveLength(1)
   })
+  it('正文和用量游标一起持久化，最后一个增量后中断再续接只累计一次', async () => {
+    const f = fixture([[
+      { type: 'token', text: '本轮答复', cursor: { sequence: 1, reference: 'cursor-1' } },
+      { type: 'usage', usage, cursor: { sequence: 2, reference: 'cursor-2' } },
+    ]])
+    f.ports.createStreamSanitizer = () => ({ feed: text => text, flush: () => '', checkpoint: () => ({ kind: 'clean' }) })
+    const source = createAgentRunner(f.ports).start(identity)
+    for await (const event of source) {
+      if (event.type === 'token') break
+    }
+    const last = f.records.get(f.idKey(identity))!
+    expect(last).toMatchObject({ text: '本轮答复', providerCursor: { sequence: 2 }, usage })
+    f.ports.provider.recover = vi.fn(async (_request, boundary) => ({ boundary, stream: stream([
+      { type: 'complete', text: '本轮答复', calls: [], cursor: { sequence: 3, reference: 'cursor-3' } },
+    ]) }))
+    const result = await collect(createAgentRunner(f.ports).resume(identity))
+    expect(result.state).toMatchObject({ status: 'completed', totalUsage: usage })
+    expect(result.events.at(-1)?.payload.usage).toEqual(usage)
+    expect(f.ports.provider.stream).toHaveBeenCalledTimes(1)
+    expect(f.histories).toHaveLength(1)
+  })
+
+  it('用量已到而生成回合的上下文固化失败时，终态仍结算一次', async () => {
+    const f = fixture()
+    f.ports.context.afterRound = vi.fn(async () => { throw new Error('固化失败') })
+    const result = await collect(createAgentRunner(f.ports).start(identity))
+    expect(result.state.status).toBe('failed')
+    expect(result.state.totalUsage).toEqual(usage)
+    expect(result.events.at(-1)?.payload.usage).toEqual(usage)
+  })
+
   it('成功历史与用量只提交一次，final在历史之后；重启读取终态不重跑模型', async () => {
     const f = fixture()
     const { state, events } = await collect(f.harness.start(identity))
@@ -510,6 +587,23 @@ describe('Harness Run生命周期与持久化边界', () => {
     expect(f.ports.tools.reconcileAfterUnknown).toHaveBeenCalledExactlyOnceWith(toolCall, { ...identity, roundId: 'run-synthetic:1' }, expect.any(AbortSignal))
   })
 
+  it('实时回复只在历史提交后通知一次，不等待反思、不随恢复重放', async () => {
+    const f = fixture()
+    const gate = deferred<void>()
+    const entered = deferred<void>()
+    Object.assign(f.ports, { runOrigin: 'chat', replyRoute: 'local' })
+    f.ports.onReplyCommitted = vi.fn(() => { f.order.push('reply') })
+    f.ports.context.afterFinal = async () => { entered.resolve(); await gate.promise }
+    const run = collect(f.harness.start(identity))
+    try {
+      await entered.promise
+      expect(f.order.filter(item => item === 'history' || item === 'reply')).toEqual(['history', 'reply'])
+    } finally { gate.resolve() }
+    await run
+    await collect(createAgentRunner(f.ports).resume(identity))
+    expect(f.ports.onReplyCommitted).toHaveBeenCalledExactlyOnceWith(identity)
+  })
+
   it('成功提交与发布后才安排反思，hook失败保持权威终态且不重放业务；error/cancel不反思', async () => {
     const f = fixture()
     f.ports.context.afterFinal = vi.fn(async () => {
@@ -526,8 +620,10 @@ describe('Harness Run生命周期与持久化边界', () => {
     expect(f.ports.context.afterFinal).toHaveBeenCalledTimes(1)
     expect(f.ports.provider.stream).toHaveBeenCalledTimes(1)
     const error = fixture([[{ type: 'error', error: new Error('合成错误') }]])
+    error.ports.onReplyCommitted = vi.fn()
     error.ports.context.afterFinal = vi.fn()
     await collect(error.harness.start(identity))
+    expect(error.ports.onReplyCommitted).not.toHaveBeenCalled()
     expect(error.ports.context.afterFinal).not.toHaveBeenCalled()
   })
 
@@ -564,6 +660,41 @@ describe('Harness Run生命周期与持久化边界', () => {
     expect(events.find((event) => event.type === 'tool_done')?.payload.artifactDisplay).toMatchObject({ kind: 'assistant', files: [attachment] })
     const readOnly = fixture([[{ type: 'complete', text: '', calls: [{ ...toolCall, name: 'update_named_but_readonly' }] }], [{ type: 'complete', text: '完成', calls: [] }]])
     expect((await collect(readOnly.harness.start(identity))).state.mutated).toBe(false)
+  })
+
+  it('批量准备的文件按序进入终态和回放，不标为生图结果', async () => {
+    const files = [{ attach_id: 'synthetic' }, { file_path: '/personal/a.pdf' }]
+    const f = fixture([[{ type: 'complete', text: '', calls: [{ ...toolCall, name: 'send_item' }] }],
+      [{ type: 'complete', text: '', calls: [{ ...toolCall, id: 'second', name: 'send_item', input: { attach_id: 'synthetic' } }] }],
+      [{ type: 'complete', text: '完成', calls: [] }]])
+    f.ports.tools.dispatch = vi.fn<ToolPort['dispatch']>().mockResolvedValueOnce({
+      kind: 'completed', value: '已准备', successful: true, mutated: false, artifact: { kind: 'prepared_files', files },
+    }).mockResolvedValueOnce({ kind: 'completed', value: '已准备', successful: true, mutated: false, artifact: files[0]! })
+    const { state } = await collect(f.harness.start(identity))
+    expect(f.ports.tools.dispatch).toHaveBeenCalledTimes(2)
+    expect(state.files).toEqual(files)
+    const display = state.displayTimeline.find(item => item.files)
+    expect(display?.files).toEqual(files)
+    expect(display).not.toHaveProperty('generatedImageToolCallId')
+    expect((await collect(createAgentRunner(f.ports).resume(identity))).state.files).toEqual(files)
+  })
+
+  it('文件卡以结构化引用展示，名称不进入正文，恢复后仍能区分附件', async () => {
+    const name = '[说明](示例).md'
+    const artifact = { kind: 'object_cards', cards: [{ name, kind: 'file', referenceId: 'drop-synthetic' }] }
+    const call = { ...toolCall, name: 'send_item', input: { path: '/personal/说明.md' } }
+    const f = fixture([[{ type: 'complete', text: '', calls: [call] }], [{ type: 'complete', text: '完成', calls: [] }]])
+    f.ports.tools.dispatch = vi.fn<ToolPort['dispatch']>(async () => ({
+      kind: 'completed', value: { ok: true }, successful: true, mutated: false, artifact,
+    }))
+    const { state, events } = await collect(f.harness.start(identity))
+    const display = { kind: 'assistant', text: '', files: [
+      { name, kind: 'library_file', referenceId: 'drop-synthetic', sourceCallId: call.id },
+    ] }
+    expect(state.files).toEqual([])
+    expect(events.find(event => event.type === 'tool_done')?.payload.artifactDisplay).toEqual(expect.objectContaining(display))
+    const restored = await collect(createAgentRunner(f.ports).resume(identity))
+    expect(restored.state.displayTimeline).toContainEqual(expect.objectContaining(display))
   })
 
   it('链接按钮产物进独立展示卡而不混入附件列表', async () => {
@@ -1089,15 +1220,35 @@ describe('Harness Run生命周期与持久化边界', () => {
 })
 
 it('历史对话工具的实际结果进入 Agent 后续轮次',async()=>{
- const {createSessionReadTool}=await import('../../../src/agent/tools/sessions/directory.js')
- const {createToolRegistry}=await import('../../../src/agent/tools/registry.js')
- const call={id:'read-history',name:'session_read',input:{session_id:7}}
+ const {createSessionReadTool}=await import('@gugu/agent/tools/sessions/directory')
+ const {createToolRegistry}=await import('@gugu/agent/tools/registry')
+ const call={id:'read-history',name:'agent_read',input:{target:'session:7'}}
  const f=fixture([[{type:'complete',text:'',calls:[call]}],[{type:'complete',text:'完成',calls:[]}]])
+ f.ports.context.prepare=async id=>Object.assign([f.idKey(id),'prepared'],{capabilities:{collaborationGrants:['agent_read']}})
  const read=vi.fn(async()=>({session_id:7,title:'合成历史',source:'web',execution_phase:'idle' as const,has_more:false,messages:[{role:'user' as const,content:'合成正文',message_id:1,seq:1,created_at:''}]}))
  f.ports.tools=createToolRegistry({tools:[createSessionReadTool({read,async list(){return []}})],authorize:async()=>true}).tools
  f.ports.context.afterTool=async(context,_call,result)=>[...context,result.kind==='completed'?JSON.stringify(result.value):'unknown']
  const {state}=await collect(f.harness.start(identity))
  expect(state.status).toBe('completed')
- expect(read).toHaveBeenCalledWith(identity,expect.objectContaining({session_id:7,limit:20}),expect.any(AbortSignal))
+ expect(read).toHaveBeenCalledWith(identity,expect.objectContaining({session_id:7,limit:5,view:'timeline',role:'all'}),expect.any(AbortSignal))
  expect(vi.mocked(f.ports.provider.stream).mock.calls[1]![0].context.join('\n')).toContain('合成正文')
+})
+
+it('只提醒实时本地且确有正文的已提交回复，重放、无回执、静默和后台等待不误响', async () => {
+  const { resolveCompletion } = await import('@gugu/agent/harness/lifecycle/completion')
+  const { decideRunNotification } = await import('@gugu/agent/harness/notifications/policy')
+  const event = { identity, type: 'final' as const, payload: { status: 'completed', text: '合成回复' } }
+  const reply = resolveCompletion(event, 'success', 'chat')
+  expect(decideRunNotification(reply, 'local', 'live').kind).toBe('reply')
+  expect(decideRunNotification(reply, 'remote', 'live').kind).toBe('none')
+  expect(decideRunNotification(reply, 'local', 'replay').kind).toBe('none')
+  for (const fact of [
+    resolveCompletion(event, undefined, 'chat'),
+    ...(['im', 'scheduler', 'agent_inbox', 'subagent', 'unknown'] as const).map(origin => resolveCompletion(event, 'success', origin)), resolveCompletion(event, 'silent', 'chat'),
+    resolveCompletion({ ...event, payload: { ...event.payload, backgroundWait: true } }, 'success', 'chat'),
+    resolveCompletion({ ...event, payload: { ...event.payload, text: ' ' } }, 'success', 'chat'),
+    resolveCompletion({ ...event, type: 'tool_done' }, 'success', 'chat'),
+    ...['cancelled', 'unknown', 'failed'].map(status =>
+      resolveCompletion({ ...event, payload: { ...event.payload, status } }, 'success', 'chat')),
+  ]) expect(decideRunNotification(fact, 'local', 'live').kind).toBe('none')
 })

@@ -135,3 +135,22 @@ test('管理配置仅公开和保存搜索限额，保留桌面限额原值', as
     await rm(root, { recursive: true, force: true })
   }
 })
+
+test('图片搜索从旧配置读取，切换默认服务不丢失密钥或暴露明文', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'image-search-admin-'))
+  const path = join(root, 'override.json')
+  const app = Fastify()
+  try {
+    await writeFile(path, JSON.stringify({ search: { similar_image_default_count: 9, baidu_qianfan_api_key: 'synthetic-a' } }))
+    registerAdminConfigRoutes(app, { path, env: {}, requireAdmin: async () => {} })
+    const url = '/api/v1/admin/config'
+    assert.equal((await app.inject({ url })).json().data.search.image_search_default_count, 9)
+    const patch = (search: object) => app.inject({ method: 'PATCH', url, payload: { patch: { search } } })
+    assert.equal((await patch({ image_search_provider: 'unknown' })).statusCode, 422)
+    assert.equal((await patch({ image_search_provider: 'deepseek', image_search_deepseek_api_key: 'synthetic-b', baidu_qianfan_api_key: '' })).statusCode, 200)
+    const visible = (await app.inject({ url })).json().data.search
+    assert.equal(visible.image_search_deepseek_api_key, '****')
+    assert.equal(visible.baidu_qianfan_api_key, '****')
+    assert.equal(JSON.parse(await readFile(path, 'utf8')).search.baidu_qianfan_api_key, 'synthetic-a')
+  } finally { await app.close(); await rm(root, { recursive: true, force: true }) }
+})

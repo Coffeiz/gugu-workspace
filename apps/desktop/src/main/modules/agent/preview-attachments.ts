@@ -3,7 +3,7 @@ import { mkdtemp, open, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DESKTOP_CHANNELS, MAX_FRAME } from '@gugu/core/desktop'
-import { CHAT_ATTACHMENT_STAGING_BYTES } from '@gugu/core/agent/attachments/staging'
+import { CHAT_ATTACHMENT_STAGING_BYTES } from '@gugu/agent/attachments/staging'
 import { DesktopError } from '../../core-host.js'
 import type { IpcHandlers } from '../../adapters/ipc/types.js'
 

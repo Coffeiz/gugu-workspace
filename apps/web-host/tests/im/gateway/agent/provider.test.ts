@@ -7,11 +7,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import type { Pool } from 'pg'
-import { contextAccessScopeHash, stableJson } from '@gugu/core/agent'
+import { contextAccessScopeHash } from '@gugu/agent/context/prepare'
+import { stableJson } from '@gugu/agent/context/history/canonical-history'
 import { resolveImAccess, resolveImActor, type ImActor, type ImBotAccess } from '@gugu/core/im/access'
 import { agentContextAccessScope } from '../../../../src/modules/agent/llm/access.js'
 import { readConfiguredAgentProviderSettings } from '../../../../src/modules/agent/llm/settings.js'
-import { createConfiguredImAgentProviderBinding, freezeImAgentProviderScope } from '../../../../src/modules/im/gateway/agent/provider.js'
+import { MissingImModel, createConfiguredImAgentProviderBinding, freezeImAgentProviderScope } from '../../../../src/modules/im/gateway/agent/provider.js'
 
 const owner = '00000000-0000-4000-8000-000000000091'
 const identity = { ownerId: owner, sessionId: '1', runId: 'synthetic-run' }
@@ -78,13 +79,14 @@ function credential(): ByokCredential {
   const envelope = encryptByokEnvelope('synthetic-byok-token', 'synthetic-master', 1)
   return { provider: 'openai', api_format: 'openai', base_url: 'https://byok.example.test', model: 'synthetic-byok-model',
     encrypted_value: envelope.ciphertext, nonce: envelope.nonce, encrypted_data_key: envelope.encryptedDataKey, key_version: 1,
-    max_tokens: null, context_tokens: 4096, thinking: null, reasoning_effort: null, reasoning_persistence: 'off',
+    max_tokens: null, context_tokens: 4096, thinking: null, reasoning_persistence: 'off',
     image: false, video: false, audio: false, image_detail: 'auto', web_search_enabled: false }
 }
 /** 仅 PG repeatable-read 协议的可控替身；无真实 PG、Provider 或平台请求。 */
-function database(row: ByokCredential | null = null) {
+function database(row: ByokCredential | null = null, modelId: string | null = null) {
   const statements: string[] = [], owners: unknown[] = []
   const client = { async query(sql: string, params?: unknown[]) { statements.push(sql)
+    if (sql.includes('FROM agent_sessions')) return { rows: [{ model_id: modelId }] }
     if (sql.includes('FROM user_provider_bindings')) return { rows: row ? [{ credential_id: 1 }] : [] }
     if (sql.includes('FROM user_provider_credentials')) { owners.push(params?.[0]); return { rows: row ? [{ id: 1, ...row }] : [], rowCount: row ? 1 : 0 } }
     return { rows: [], rowCount: 0 }
@@ -139,8 +141,26 @@ test('群成员不加载 owner 上下文，模型配置与权限变更后不重�
   const version = await binding.accessVersion(identity, member, bot, true)
   assert.equal(initial.selection.contextScopeKey, version)
   await assert.rejects(binding.bindRun(identity, { ...member, allowedToolNames: ['web_search'] }, bot, true, null, recovery), /配置或访问范围已变化/)
-  await writeFile(paths.configPath, JSON.stringify({ ai: { provider: 'openai', model: 'synthetic-model-b', context_tokens: 8192 } }))
+  await writeFile(paths.configPath, JSON.stringify({ ai: { provider: 'openai', model: 'synthetic-model-b', api_key: 'synthetic-platform-token', context_tokens: 8192 } }))
   assert.notEqual(await binding.accessVersion(identity, member, bot, true), version)
+  await assert.rejects(binding.bindRun(identity, member, bot, true, null, recovery), /模型配置或访问范围已变化/)
+  await writeFile(paths.configPath, JSON.stringify({ ai: { provider: 'openai', model: 'synthetic-model-b', context_tokens: 8192 } }))
+  await assert.rejects(binding.accessVersion(identity, member, bot, true), e => e instanceof MissingImModel && e.issue === 'default')
   await assert.rejects(binding.bindRun(identity, member, bot, true, null, recovery), /原模型预设已不可用，无法恢复/)
   initial.release()
+}))
+
+test('IM 新运行按当前默认模型选择，失效绑定不改投，区分缺省配置与免密本地模型', posixOnly, async () => temporary(async paths => {
+  async function version(id: string | null) {
+    const binding = await createConfiguredImAgentProviderBinding({ ...paths, ...database(null, id),
+      environment: environment(), permissionIdentity: 'synthetic-policy', versionSecret: 'synthetic-secret' })
+    return binding.accessVersion(identity, actor(), bot, true)
+  }
+  assert.ok(await version(null))
+  for (const id of ['preset:removed', '71', 'invalid-id'])
+    await assert.rejects(version(id), e => e instanceof MissingImModel && e.issue === 'selection')
+  await writeFile(paths.configPath, '{}')
+  await assert.rejects(version(null), e => e instanceof MissingImModel && e.issue === 'default')
+  await writeFile(paths.configPath, JSON.stringify({ ai: { provider: 'local', model: 'synthetic', api_key: '' } }))
+  assert.ok(await version(null))
 }))

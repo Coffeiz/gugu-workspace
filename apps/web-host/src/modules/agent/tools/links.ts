@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
-import type { ImLinkButtonSender } from '@gugu/core/tools'
-import { validateLinkButtons } from '@gugu/core/tools'
-import type { RunIdentity } from '@gugu/core/agent'
+import type { ImLinkButtonSender } from '@gugu/agent/tools/im/link-buttons'
+import { validateLinkButtons } from '@gugu/agent/tools/im/link-buttons'
+import type { RunIdentity } from '@gugu/agent/models'
 
 /** 飞书凭据和目标只能由 Host 根据运行身份解析，不能从工具参数读取。 */
 export interface FeishuLinkButtonTarget { botId:string; receiveId:string; accessToken:string }

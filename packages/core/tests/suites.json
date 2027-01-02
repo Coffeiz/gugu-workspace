@@ -1,4 +1,9 @@
 {
+  "tests/sessions/session-rename-and-usage.test.ts": {
+    "markers": [],
+    "layer": "L2",
+    "purpose": "contract"
+  },
   "tests/agent/subagent/delivery-store.test.ts": {
     "markers": [],
     "layer": "L2",
@@ -114,6 +119,11 @@
     "layer": "L1",
     "purpose": "contract"
   },
+  "tests/agent/tools/send-batch.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
   "tests/agent/tools/send-file.test.ts": {
     "markers": [],
     "layer": "L1",
@@ -187,6 +197,21 @@
   "tests/im/access.test.ts": {
     "markers": [],
     "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/business-slices/mind-tasks.test.ts": {
+    "markers": [],
+    "layer": "L2",
+    "purpose": "contract"
+  },
+  "tests/business-slices/clients-calendar.test.ts": {
+    "markers": [],
+    "layer": "L2",
+    "purpose": "contract"
+  },
+  "tests/projects/business-slice.test.ts": {
+    "markers": [],
+    "layer": "L2",
     "purpose": "contract"
   },
   "tests/projects/relative-references.test.ts": {
@@ -1379,6 +1404,11 @@
     "layer": "L1",
     "purpose": "contract"
   },
+  "tests/agent/rag/session-index-plan.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
   "tests/agent/rag/ttl-cache.test.ts": {
     "markers": [],
     "layer": "L1",
@@ -1591,6 +1621,11 @@
     "layer": "L1",
     "purpose": "contract"
   },
+  "tests/scheduled-tasks/scene-tools.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
   "tests/scheduled-tasks/run-now-read.test.ts": {
     "markers": [],
     "layer": "L2",
@@ -1624,6 +1659,11 @@
     "purpose": "contract"
   },
   "tests/agent/tools/delete-item.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/agent/external-guides.test.ts": {
     "markers": [],
     "layer": "L1",
     "purpose": "contract"

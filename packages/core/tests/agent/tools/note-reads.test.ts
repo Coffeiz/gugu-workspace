@@ -1,4 +1,4 @@
-import { formatToolResult } from '../../../src/agent/providers/tool-result-format.js'
+import { formatToolResult } from '@gugu/agent/providers/tool-result-format'
 import { randomUUID } from 'node:crypto'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -6,12 +6,12 @@ import { join } from 'node:path'
 import { sql } from 'kysely'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { dataContext } from '../../../src/contracts/index.js'
-import { initializeSqlite, openSqliteRuntime } from '../../../src/data/sqlite.js'
-import type { SqlDataRuntime } from '../../../src/data/runtime.js'
+import { initializeSqlite, openSqliteRuntime } from '@gugu/core/host/worker-data'
+import type { SqlDataRuntime } from '@gugu/core/host/worker-data'
 import { createAgentMindReader, extractMindReferences } from '../../../src/mind/note-read.js'
-import { createNoteReadTools } from '../../../src/agent/tools/note/index.js'
-import { createSearchToolsTool } from '../../../src/agent/tools/meta/index.js'
-import { createToolRegistry } from '../../../src/agent/tools/registry.js'
+import { createNoteReadTools } from '../../../src/mind/agent-note-tools.js'
+import { createSearchToolsTool } from '@gugu/agent/tools/meta/index'
+import { createToolRegistry } from '@gugu/agent/tools/registry'
 import { collect, fixture } from '../run/fixtures.js'
 
 let folder:string,core:SqlDataRuntime,owner:string,other:string,allowed:boolean,projectId:number,foreignId:number
@@ -124,4 +124,22 @@ it('实际Agent续轮接收笔记读取结果和Schema发现，Provider与RunSto
  f.ports.context.afterTool=async(context,_call,result)=>[...context,result.kind==='completed'?JSON.stringify(result.value):'unknown']
  expect((await collect(f.harness.start(identity()))).state.status).toBe('completed')
  expect(vi.mocked(f.ports.provider.stream).mock.calls[1]![0].context.join('\n')).toContain('当前文件名')
+})
+
+it('同一笔记按标题可发现，外部索引无法通过正文、通配符或画布便签探测内容', async () => {
+  const { readExternalTool } = await import('@gugu/agent-host/desktop/external-read')
+  const search = (query: string) => readExternalTool(core, owner, { name: 'note_search', args: { query } }, new AbortController().signal)
+  await seed(10, owner, 'note', '月报', '正文线索', '正文线索')
+  expect(await dispatch('note_search', { query: '正文线索' })).toMatchObject({ value: { matches: [{ node_id: 10 }] } })
+  const end = { has_more: false, next_offset: null }
+  expect(await search('正文线索')).toEqual({ ...end, matches: [] })
+  const get = (node_id: number) => readExternalTool(core, owner, { name: 'note_get', args: { node_id } }, scope().signal)
+  const detail = await get(10)
+  expect(detail).toEqual({ node: { node_id: 10, version: 1, title: '月报', content_md: '正文线索' } })
+  const text = formatToolResult('note_get', JSON.stringify(detail), false)
+  expect(text).toContain('L1:正文线索')
+  expect(text.match(/正文线索/g)).toHaveLength(1)
+  for (const id of [2, 3, 4, 5, 999]) expect(await get(id)).toEqual({ error: '笔记不存在或不可访问' })
+  expect(await search('%')).toEqual({ ...end, matches: [] })
+  expect(await search('重构')).toEqual({ ...end, matches: [{ node_id: 1, title: '重构😀' }] })
 })

@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h, nextTick, ref } from 'vue'
 import { installEnterDirective } from '@/directives/enter'
-import SessionTitleEdit from '@/components/common/gugu-chat/sessions/SessionTitleEdit.vue'
+import SessionTitleEdit from '@/components/common/chat/sessions/SessionTitleEdit.vue'
 
 vi.mock('vue-i18n', async (importOriginal) => {
   const actual = await importOriginal<typeof import('vue-i18n')>()
@@ -21,11 +21,11 @@ Object.defineProperty(HTMLElement.prototype, 'innerText', {
 type MountedEditor = { app: ReturnType<typeof createApp>; host: HTMLDivElement }
 const mountedEditors: MountedEditor[] = []
 
-function mountEditor(header: boolean, onRename = vi.fn()) {
+function mountEditor(header: boolean, onRename = vi.fn(), title = '原会话标题', running = false) {
   const host = document.createElement('div')
   document.body.appendChild(host)
   const app = createApp(defineComponent({
-    setup: () => () => h(SessionTitleEdit, { title: '原会话标题', onRename, header }),
+    setup: () => () => h(SessionTitleEdit, { title, onRename, header, running }),
   }))
   installEnterDirective(app)
   app.mount(host)
@@ -214,4 +214,14 @@ describe('GuguChat 顶部标题栏改名', () => {
     pressEnter(input)
     expect(mounted.onRename).toHaveBeenCalledWith('双击改名')
   })
+})
+
+it('长标题运行时从首字到末字依次起跳，中间不重启波浪', () => {
+  const title = 'DeepSeek Harness · example-workspace'
+  const { host } = mountEditor(false, vi.fn(), title, true)
+  const letters = Array.from(host.querySelectorAll<HTMLElement>('.running-wave-character'))
+  expect(letters.map(el => el.textContent).join('')).toBe(title)
+  const delays = letters.map(el => parseFloat(el.style.animationDelay))
+  expect(delays[0]).toBe(0)
+  expect(delays.slice(1).every((value, i) => value > delays[i]!)).toBe(true)
 })

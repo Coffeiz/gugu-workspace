@@ -1,5 +1,5 @@
 import type { SelectionDraft } from '@/components/common/selection/selectionDraft'
-import type { ChatReference } from '@/components/common/gugu-chat/chatTypes'
+import type { ChatReference } from '@/components/common/chat/chatTypes'
 import type { DesktopReply } from '@gugu/core/desktop'
 
 export type DroppedReferenceReply = DesktopReply<{ type: 'file' | 'folder'; id: string; label: string }>
@@ -21,16 +21,16 @@ const desktop = window as Window & {
     panelReady: () => void
     panelEntered: () => void
     panelClosing: () => void
-    panelClose: () => void
+    panelClose: (state?: string) => void
     dropReferences: (references: readonly ChatReference[], selection?: Omit<SelectionDraft, 'reference'>) => void
     onDroppedReferences: (listener: (references: ChatReference[], selection?: Omit<SelectionDraft, 'reference'>) => void) => () => void
     onDroppedReference: (listener: (reply: DroppedReferenceReply) => void) => () => void
     onCloseChat: (listener: (animated: boolean) => void) => () => void
     setChatVisible: (visible: boolean) => void
     attach: () => Promise<boolean>
-    openMainReference: (type: ChatReference['type'] | 'mail' | 'mail-draft' | 'canvas' | 'note' | 'scheduled-task', id: ChatReference['id']) => Promise<DesktopReply<null>>
-    onOpenMainReference: (listener: (type: ChatReference['type'] | 'mail' | 'mail-draft' | 'canvas' | 'note' | 'scheduled-task', id: ChatReference['id']) => void) => () => void
-    onOpenChat: (listener: (id?: number) => void) => () => void
+    openMainReference: (type: ChatReference['type'] | 'mail' | 'mail-draft' | 'canvas' | 'note' | 'scheduled-task' | 'agent-session', id: ChatReference['id']) => Promise<DesktopReply<null>>
+    onOpenMainReference: (listener: (type: ChatReference['type'] | 'mail' | 'mail-draft' | 'canvas' | 'note' | 'scheduled-task' | 'agent-session', id: ChatReference['id']) => void) => () => void
+    onOpenChat: (listener: (id?: number, restored?: string) => void) => () => void
     notifyInbox?: (locale: string) => void
     notificationPermission?: (action?: 'status' | 'request') => Promise<NotificationPermission | 'unsupported'>
     onOpenNotifications?: (listener: () => void) => () => void

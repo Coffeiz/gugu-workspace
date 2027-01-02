@@ -193,8 +193,8 @@ async function save() {
 </template>
 
 <style scoped>
-.mail-account-form { display: grid; gap: var(--space-sm); max-height: min(80vh, 720px); overflow: auto; --card-actions-inset: var(--space-lg); padding: var(--space-lg) var(--card-actions-inset) 0; }
-.mail-account-form h2 { margin: 0; font-size: var(--font-size-lg); }
+.mail-account-form { display: grid; gap: var(--space-sm); max-height: min(80vh, 720px); overflow: auto; --card-actions-inset: var(--card-close-inset); padding: var(--card-close-inset) var(--card-actions-inset) 0; }
+.mail-account-form h2 { margin: 0; font-size: var(--font-size-lg); font-weight: var(--font-weight-semibold); line-height: 1.35; }
 .mail-server-fields { display: grid; gap: var(--space-sm); margin-top: var(--space-sm); }
 .mail-checkbox { display: flex; align-items: center; gap: var(--space-xs); }
 .mail-form-hint { margin: 0; color: var(--content-secondary); }
@@ -203,7 +203,7 @@ form.mail-account-form > span,
 .mail-server-fields > span {
   color: var(--content-secondary);
   font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-semibold);
+  font-weight: var(--font-weight-medium);
   line-height: var(--line-height-ui);
 }
 .mail-account-form [role="alert"] { margin: 0; color: var(--status-danger); }

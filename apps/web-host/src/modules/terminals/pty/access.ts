@@ -1,4 +1,4 @@
-import { evaluateSandboxShell, type ShellPolicyFacts } from '@gugu/core/agent'
+import { evaluateSandboxShell, type ShellPolicyFacts } from '@gugu/agent/security/shell-policy'
 import type { TerminalListItem } from '@gugu/core/terminals/list'
 
 /** 输入与取消均重新检查 owner、终端入口、PTY 开关及 Shell 执行范围。 */

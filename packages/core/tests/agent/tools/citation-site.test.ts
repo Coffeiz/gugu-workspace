@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { createCitationSiteLookup, readCitationSiteName } from '../../../src/agent/tools/citation-site.js'
+import { createCitationSiteLookup, readCitationSiteName } from '@gugu/agent/tools/citation-site'
 
 it('优先读取网站声明的名称，也支持结构化发布者和无元数据页面', () => {
   const publisher = '<script type="application/ld+json">{"@graph":[{"publisher":{"name":"发布者"}}]}</script>'

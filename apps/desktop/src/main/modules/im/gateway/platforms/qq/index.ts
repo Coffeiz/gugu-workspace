@@ -1,17 +1,18 @@
-import { classifyGatewayGroupMessage, groupDisabledNoticeText, type ImReceivedMessage } from '@gugu/gateway'
+import { supportsImConfirmationText, classifyGatewayGroupMessage, groupDisabledNoticeText, type ImReceivedMessage } from '@gugu/gateway'
 import { readImReceivedInteraction } from '@gugu/gateway'
 import type { DesktopGroupDisabledNotice } from '../../group-disabled-notice.js'
 import type { DesktopImTextConsumer } from '../../interactions/text.js'
-import { desktopImGroupToolAllowed } from '@gugu/core/agent/scenes/im'
+import { desktopImGroupToolAllowed } from '@gugu/agent/scenes/im/index'
 import { transcribeDesktopImFile, type DesktopImVoice } from '../../inbound/voice.js'
 import { resolveImActor } from '@gugu/core/im/access'
 import { defaultUserBotGroupSettings, updateUserBotGroupTools, userBotGroupFileToolsAllowed } from '@gugu/core/im/user-bots'
 import { createHash } from 'node:crypto'
 import { desktopTransportOptions } from '@gugu/model-gateway/node'
+import { stripThinking } from '@gugu/model-gateway/providers'
 import type { NodeProviderTransportOptions } from '@gugu/model-gateway/node'
 import { isExplicitImCancel, parseImControlCommand } from '@gugu/core/im/shortcut'
 import { appendQqQuotedMediaNotices, describeQqMedia, type QqQuotedMediaFailure, type QqMediaRequirement, createQqInboundPreparation, createQqFaceResolver, processQqMedia, handleQqBinding, formatQqInlineImages, parseQqMessage, QqMediaIngressError } from '@gugu/gateway/qq'
-import { createImMediaBudget, createGatewaySupervisor, imSemanticText, qqInteractionEventId, readImReceivedMessage, parseImReceivedMessage, IM_MEDIA_BATCH_BYTES, IM_MEDIA_MAX_FILES, IM_MEDIA_MAX_FILE_BYTES } from '@gugu/gateway'
+import { isImConfirmationNumber, createImMediaBudget, createGatewaySupervisor, imSemanticText, qqInteractionEventId, readImReceivedMessage, parseImReceivedMessage, IM_MEDIA_BATCH_BYTES, IM_MEDIA_MAX_FILES, IM_MEDIA_MAX_FILE_BYTES } from '@gugu/gateway'
 import { createPersistentQqProjection, createQqChartPreparation, createQqMediaUploader, sendQqChart, createQqClient, createQqConnection, createQqSender, createQqSocketFactory } from '@gugu/gateway/qq'
 import type { createDesktopQqPairing } from '../../../connect/platforms/qq/index.js'
 import type { createDesktopImCallback } from '../../interactions/callback.js'
@@ -20,9 +21,10 @@ import { DesktopError } from '../../../../../core-host.js'
 import { DesktopAttachmentReadLimitError, readDesktopAgentAttachment } from '../../../../agent/attachments.js'
 import { desktopImEventKey, type createDesktopImInbox, type DesktopImFile } from '../../inbound/inbox.js'
 
-import { createDesktopImProjectionReceipts } from '../../delivery/projection.js'
+import { createDesktopImProjectionReceipts, createMemoryImProjectionReceipts } from '../../delivery/projection.js'
 
-type ProjectionRuntime = { observeUpload?: Parameters<typeof createQqMediaUploader>[0]['observe']; dataDirectory?: string; references?: ReturnType<typeof import('./references.js').createDesktopQqReferences>; voice?: DesktopImVoice; host: Parameters<typeof createDesktopImProjectionReceipts>[0]; encryption: Parameters<typeof createDesktopImProjectionReceipts>[1] }
+type ProjectionRuntime = { observeTextFailure?: Parameters<typeof createQqSender>[0]['observeTextFailure']
+  observeUpload?: Parameters<typeof createQqMediaUploader>[0]['observe']; dataDirectory?: string; references?: ReturnType<typeof import('./references.js').createDesktopQqReferences>; voice?: DesktopImVoice; host: Parameters<typeof createDesktopImProjectionReceipts>[0]; encryption: Parameters<typeof createDesktopImProjectionReceipts>[1] }
 type Transport = NonNullable<Parameters<typeof createQqClient>[0]['transport']>
 
 function groupConnectionId(botId: string, groupId: string, userId: string) {
@@ -45,7 +47,8 @@ export function createDesktopQqGateway(pairing: Pick<ReturnType<typeof createDes
     async connect(bot, signal) {
       const connection = { platform: 'qq', ownerId: 'desktop', botId: bot.appId } as const
       const client = createQqClient({ appId: bot.appId, appSecret: bot.appSecret, sandbox: false, transport: transport(), resolveGateway: resolve, resolveProxy })
-      const sender = createQqSender({ botId: bot.appId, client, sanitizeText: text => text,
+      const sender = createQqSender({ botId: bot.appId, client, sanitizeText: stripThinking,
+        observeTextFailure: runtime?.observeTextFailure,
         sequences: {
           async nextPassive({ messageId, maxReplies }) {
             return runtime ? runtime.host.request<number | null>('im.qq.sequence', { botId: bot.appId, messageId,
@@ -57,6 +60,22 @@ export function createDesktopQqGateway(pairing: Pick<ReturnType<typeof createDes
           },
         },
       })
+      async function sendCard(target: Parameters<typeof sender.interaction>[0], prompt: Parameters<typeof sender.interaction>[1],
+        authorize: () => Promise<boolean>) {
+        const current = await readActive()
+        if (!current || !await authorize()) return null
+        const group = target.chatType === 'group'
+        const messageFormat = group ? current.groupMessageFormat ?? 'compat' : current.privateMessageFormat
+        // 仅双选确认支持数字回复，普通选择和凭据仍走原生按钮。
+        const receipt = supportsImConfirmationText(prompt)
+          ? await sender.interaction({ ...target, messageFormat }, prompt, active, authorize)
+          : await sender.keyboard(target, [prompt.title || '请选择', prompt.body].filter(Boolean).join('\n'), prompt, active, authorize)
+        if (receipt.outcome !== 'accepted' || receipt.platformMessageIds.length !== 1) {
+          if (!active.aborted) report?.(receipt.outcome === 'rejected' ? 'qq_prompt_rejected' : 'qq_prompt_unknown')
+          return null
+        }
+        return 'delivery' in receipt && receipt.delivery === 'text' ? 'text:' + receipt.platformMessageIds[0]! : receipt.platformMessageIds[0]!
+      }
       const mediaTransport = runtime ? transport() : undefined
       const faces = mediaTransport ? createQqFaceResolver({ transport: mediaTransport, report }) : undefined
       const uploader = mediaTransport ? createQqMediaUploader({ client, transport: mediaTransport, observe: runtime?.observeUpload }) : undefined
@@ -101,13 +120,13 @@ export function createDesktopQqGateway(pairing: Pick<ReturnType<typeof createDes
         }
         delivery ??= dispatch({ connection, connectionId, userId, signal: active, authorize, ...(uploader ? { media: { platform: 'qq' as const, sender, mediaUpload: uploader } } : {}),
           ...(callback ? { async sendPrompt(prompt: Parameters<typeof sender.keyboard>[2], recipient: string) {
-            const receipt = await sender.keyboard({ id: recipient, chatType: 'c2c' },
-              [prompt.title || '请确认操作', prompt.body].filter(Boolean).join('\n'), prompt, active, authorize)
-            return receipt.outcome === 'accepted' && receipt.platformMessageIds.length === 1 ? receipt.platformMessageIds[0]! : null
+            return sendCard({ id: recipient, chatType: 'c2c' }, prompt, authorize)
           } } : {}),
           ...(runtime && uploader ? { async createStream(target) {
-            const receipts = createDesktopImProjectionReceipts(runtime.host, runtime.encryption,
-              { platform: 'qq', connectionId, eventKey: target.eventKey, runId: target.runId })
+            const receipts = target.inMemory
+              ? createMemoryImProjectionReceipts('qq')
+              : createDesktopImProjectionReceipts(runtime.host, runtime.encryption,
+                  { platform: 'qq', connectionId, eventKey: target.eventKey, runId: target.runId })
             const checkpoint = await receipts.projection.read()
             const current = await readActive()
             if (!checkpoint.version && (checkpoint.plain || current?.privateMessageFormat !== 'markdown' || !current.privateStreamingEnabled)) return
@@ -176,9 +195,7 @@ export function createDesktopQqGateway(pairing: Pick<ReturnType<typeof createDes
             ...(callback ? { async sendGroupPrompt(prompt: Parameters<typeof sender.keyboard>[2], event: ImReceivedMessage) {
               const canSend = async () => !active.aborted && event.scope.chatId === groupId && await authorizeMessage(event)
               if (!await canSend()) return null
-              const receipt = await sender.keyboard({ id: groupId, chatType: 'group' },
-                [prompt.title || '请选择', prompt.body].filter(Boolean).join('\n'), prompt, active, canSend)
-              return receipt.outcome === 'accepted' && receipt.platformMessageIds.length === 1 ? receipt.platformMessageIds[0]! : null
+              return sendCard({ id: groupId, chatType: 'group', messageId: event.eventId }, prompt, canSend)
             } } : {}),
             ...(uploader ? { media: { platform: 'qq' as const, sender, mediaUpload: uploader } } : {}),
             async sendOwnerPrivate(text) {
@@ -263,7 +280,15 @@ export function createDesktopQqGateway(pairing: Pick<ReturnType<typeof createDes
                 }, groupId)
               return
             }
-            await callback(connection, scopeFor(userId), userId, { ...data }, authorize)
+            if (action.operator !== userId) return
+            try {
+              const result = await callback(connection, scopeFor(userId), userId, { ...data }, authorize)
+              if (result.accepted) return
+            } catch (error) {
+              report?.('qq-interaction-resume-failed', error)
+            }
+            if (await authorize()) await sender.text({ id:userId,chatType:'c2c',messageFormat:'compat' },
+              '暂时无法确认这次选择是否生效。请在咕咕客户端查看原会话，已处理的操作无需重复提交。',signal,authorize)
             return
           }
           const group = kind === 'GROUP_AT_MESSAGE_CREATE' || kind === 'GROUP_MESSAGE_CREATE'
@@ -318,15 +343,18 @@ export function createDesktopQqGateway(pairing: Pick<ReturnType<typeof createDes
           }
           if ((!group && current.userId !== userId) || current.bindingEventId === event.eventId || signal.aborted) return
           if (group && event.scope.chatId && current.groupReplyMode !== 'record_only'
-            && semantic.trim() && !slash && !cancelControl && !parsed.mediaItems.length && !parsed.quoteRequest) {
+            && semantic.trim() && !slash && !cancelControl && !parsed.mediaItems.length
+            && (!parsed.quoteRequest || (mentioned && isImConfirmationNumber(semantic)))) {
             const connectionId = groupConnectionId(bot.appId, event.scope.chatId, current.userId)
             const authorizeText = async () => {
               const latest = await readActive()
               return !signal.aborted && latest?.userId === current.userId
                 && latest?.groupChatEnabled === true && latest.groupReplyMode !== 'record_only'
             }
-            if (await authorizeText() && await consumeGroupText?.({ ...event, text: semantic },
-              connectionId, desktopImEventKey(event), authorizeText, signal)) return
+            if (await authorizeText() && await consumeGroupText?.(event,
+              connectionId, desktopImEventKey(event), authorizeText, signal,
+              (text, authorize) => sender.text({ id: event.scope.chatId!, chatType: 'group',
+                messageId: event.eventId, messageFormat: 'compat' }, text, signal, authorize))) return
           }
           const disposition = group ? groupDisposition(current.groupReplyMode) : 'reply'
           if (!disposition) return
@@ -363,10 +391,13 @@ export function createDesktopQqGateway(pairing: Pick<ReturnType<typeof createDes
               const latest = await readActive()
               if (latest && await authorize()) {
                 try {
-                  await sender.text({ id: groupId ?? userId, chatType: group ? 'group' : 'c2c',
-                    messageId: event.platformMessageId ?? event.eventId,
+                  // 被动回复绑定原消息 id，platformMessageId 可能是引用索引 msg_idx。
+                  const receipt = await sender.text({ id: groupId ?? userId, chatType: group ? 'group' : 'c2c',
+                    messageId: event.eventId,
                     messageFormat: group ? latest.groupMessageFormat ?? 'compat' : latest.privateMessageFormat },
                   reply, signal, authorize)
+                  if (!signal.aborted && receipt.outcome !== 'accepted')
+                    report?.(receipt.outcome === 'rejected' ? 'qq_control_reply_rejected' : 'qq_control_reply_unknown')
                 } catch (error) { if (!signal.aborted) report?.('qq_cancel_reply', error) }
               }
               return
@@ -479,7 +510,7 @@ export function createDesktopQqGateway(pairing: Pick<ReturnType<typeof createDes
               const latest = await readActive()
               if (!latest) return
               await sender.text({ id: groupId ?? userId, chatType: group ? 'group' : 'c2c',
-                messageId: event.platformMessageId ?? event.eventId,
+                messageId: event.eventId,
                 messageFormat: group ? latest.groupMessageFormat ?? 'compat' : latest.privateMessageFormat },
               error.notice, noticeSignal, authorizeNotice)
             } catch { /* 保留原附件失败诊断。 */ }

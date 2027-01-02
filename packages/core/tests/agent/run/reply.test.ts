@@ -1,6 +1,6 @@
 import { describe,expect,it } from 'vitest'
-import type { ReplyFacts } from "../../../src/agent/index.js"
-import { decideReply,goalCompleted,initialReplyState,stripGoalMarker,toolReplyProgress } from "../../../src/agent/index.js"
+import type { ReplyFacts } from '@gugu/agent/models'
+import { decideReply, goalCompleted, initialReplyState, stripGoalMarker, toolReplyProgress } from '@gugu/agent/harness/lifecycle/transition'
 
 const facts: ReplyFacts = {
   empty: false, narration: false, announcesIntent: false, endsWithColon: false, toolProgressOnly: false,

@@ -36,7 +36,7 @@ defineProps({ visible: Boolean })
   border: 2px dashed color-mix(in srgb, var(--action-primary) 45%, transparent); border-radius: 20px;
   color: var(--action-primary);
 }
-.drop-hint { font-size: 16px; font-weight: 700; color: var(--text-primary); }
+.drop-hint { font-size: var(--font-size-lg); font-weight: var(--font-weight-medium); color: var(--text-primary); }
 
 .drop-fade-enter-active, .drop-fade-leave-active { transition: opacity 0.18s; }
 .drop-fade-enter-from, .drop-fade-leave-to { opacity: 0; }

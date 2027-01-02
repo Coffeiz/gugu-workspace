@@ -92,7 +92,14 @@ export function desktopScheduledTasks<DB>(db: Kysely<DB>, ownerId: string) {
         WHERE id=${id} AND user_id=${key} AND execution_mode='instruction'
           AND last_run_at=${sqliteTime(new Date(fireAt).toISOString())}`.execute(db)
     },
-    async get(id: number, eventId: number | null | 'all' = null) { return projectScheduledTaskForWeb(await get(id, eventId), false) },
+    async get(id: number, eventId: number | null | 'all' = null, external = false) {
+      const row = await get(id, eventId)
+      const empty = (list: unknown) => list == null || (Array.isArray(list) && list.length === 0)
+      if (external && (row.event_id !== null || row.channels !== 'web' || row.filesystem_authorization_grant_id !== null ||
+          !empty(row.authorized_tools) || !empty(row.email_attachment_file_paths)))
+        throw new CoreError('invalid_request', '仅支持无额外授权的独立桌面任务')
+      return projectScheduledTaskForWeb(row, false)
+    },
     async create(input: unknown, eventId: number | null = null, targets: readonly DesktopScheduleImTarget[] = []) {
       const body = { ...validateFields(input, targets), event_id: eventId } as unknown as ScheduledTaskCreateInput
       if (eventId !== null) {

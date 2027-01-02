@@ -1,5 +1,5 @@
 import { sql } from 'kysely'
-import { appendDesktopAgentTurn, createDesktopAgentSession } from '../../../src/agent/sessions/desktop.js'
+import { appendDesktopAgentTurn, createDesktopAgentSession } from '../../../src/sessions/desktop.js'
 import { userMemoryVectorChunkKey } from '../../../src/byok/vector-rebuild.js'
 import { expect, it, vi } from 'vitest'
 import type { ProviderTransport } from '@gugu/model-gateway/providers/contracts'
@@ -7,9 +7,9 @@ import { createServer } from 'node:http'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createDesktopMemoryFiles } from '../../../src/agent/memory/desktop-files.js'
+import { createDesktopMemoryFiles } from '../../../src/memory/agent-desktop-files.js'
 import { initializeSqlite, openSqliteRuntime } from '../../../src/data/sqlite.js'
-import { clearSqliteAgentMemory, createSqliteAgentMemoryRagVectors, createSqliteAgentMemoryVectorSearch, createSqliteMemorySearch } from '../../../src/agent/memory/sqlite.js'
+import { clearSqliteAgentMemory, createSqliteAgentMemoryRagVectors, createSqliteAgentMemoryVectorSearch, createSqliteMemorySearch } from '../../../src/memory/agent-sqlite.js'
 
 const owner = 'f17421a3-8520-4c8b-92e5-736882f4bd82'
 

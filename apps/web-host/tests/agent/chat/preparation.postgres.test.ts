@@ -3,9 +3,9 @@ import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
 import { Pool } from 'pg'
 import { migratePostgres } from '@gugu/database/postgres'
-import { registerAgentRunStartupLocked } from '../../../src/modules/agent/run/start.js'
+import { registerAgentRunStartupLocked } from '@gugu/agent-store/run/postgres/start'
 import { createPostgresAgentChatPreparation, createPostgresWebChatSession, type AgentChatPreparationPorts } from '../../../src/modules/agent/chat/prepare.js'
-import { decryptAgentDispatchInput, enqueueAgentRunLocked } from '../../../src/modules/agent/run/dispatch.js'
+import { decryptAgentDispatchInput, enqueueAgentRunLocked } from '@gugu/agent-store/run/postgres/dispatch'
 const url = process.env.GUGU_WEBUI_TEST_DATABASE_URL
 
 test('隔离 PG 新会话和问候先于用户消息提交，附件或队列失败回滚所有数据', { skip: !url && '需要隔离 PostgreSQL' }, async () => {
@@ -18,7 +18,7 @@ test('隔离 PG 新会话和问候先于用户消息提交，附件或队列失�
     await pool.query('CREATE TABLE claims (message_id integer REFERENCES agent_messages(id))')
     let fail = ''
     const ports: AgentChatPreparationPorts = {
-      createSession: createPostgresWebChatSession,
+      automaticModeEnabled: true, createSession: createPostgresWebChatSession,
       registerStartup: registerAgentRunStartupLocked,
       async enqueueDispatch(client, identity, input, ttl) { await enqueueAgentRunLocked(client, 'synthetic-secret', identity, input, ttl); if (fail === 'dispatch') throw new Error('调度失败') },
       async resolveAttachments() { return { cards: [{ attach_id: 'synthetic' }], attachIds: ['synthetic'] } },
@@ -30,7 +30,7 @@ test('隔离 PG 新会话和问候先于用户消息提交，附件或队列失�
     const owner = randomUUID()
     // 生产身份行也是Web/IM创建的共同串行点；只创建本随机schema的合成owner。
     await pool.query("INSERT INTO users(id,username,email,hashed_password) VALUES($1,'synthetic','synthetic@example.test','synthetic')",[owner])
-    const firstInput = { message: '测试', greeting: '  欢迎  ', client_message_id: 'client-1' }
+    const firstInput = { approval_mode: 'confirm' as const, message: '测试', greeting: '  欢迎  ', client_message_id: 'client-1' }
     const attempts = await Promise.all([
       prepare(owner, firstInput, 'run-1', { mode: 'direct' }),
       prepare(owner, firstInput, 'retry', { mode: 'direct' }),
@@ -44,10 +44,15 @@ test('隔离 PG 新会话和问候先于用户消息提交，附件或队列失�
     const messages = (await pool.query('SELECT id, role, content, message_seq, client_message_id FROM agent_messages ORDER BY message_seq')).rows
     assert.deepEqual(messages.map(row => [row.role, row.content, Number(row.message_seq)]), [['assistant', '欢迎', 1], ['user', '测试', 2]])
     assert.equal(messages[1].id, result.userMessageId); assert.equal(messages[1].client_message_id, 'client-1')
+    const approvals = async () => (await pool.query('SELECT session_id,mode,run_id FROM agent_session_approvals')).rows
+    assert.deepEqual(await approvals(), [{ session_id: result.sessionId, mode: 'confirm', run_id: '' }])
+    await assert.rejects(prepare(owner, { session_id: result.sessionId, approval_mode: 'auto', message: '覆盖' },
+      'override', { mode: 'direct' }), { code: 'invalid_request' })
     const firstJob = (await pool.query(`SELECT source_id,operation,status,generation,pending_source_ids FROM rag_index_jobs WHERE user_id=$1 AND source_type='conversation'`, [owner])).rows[0]
     assert.deepEqual(firstJob, { source_id: '', operation: 'refresh', status: 'queued', generation: 1, pending_source_ids: [] })
     for (fail of ['attachment', 'queue']) {
-      await assert.rejects(prepare(owner, { message: '回滚' }, `run-${fail}`, { mode: 'direct' }))
+      await assert.rejects(prepare(owner, { message: '回滚', approval_mode: 'auto' }, `run-${fail}`, { mode: 'direct' }))
+      assert.deepEqual(await approvals(), [{ session_id: result.sessionId, mode: 'confirm', run_id: '' }])
       assert.equal(Number((await pool.query('SELECT count(*) FROM agent_sessions')).rows[0].count), 1)
       assert.equal(Number((await pool.query('SELECT count(*) FROM agent_messages')).rows[0].count), 2)
       assert.equal(Number((await pool.query('SELECT count(*) FROM claims')).rows[0].count), 1)

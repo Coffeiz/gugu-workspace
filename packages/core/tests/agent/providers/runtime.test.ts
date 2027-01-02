@@ -1,13 +1,19 @@
-import { historyCompactionMessages } from '../../../src/agent/run/history-compaction.js'
-import { formatToolResult, formatToolResults } from '../../../src/agent/providers/tool-result-format.js'
+import { historyCompactionMessages } from '@gugu/agent/harness/persistence/history-compaction'
+import { formatToolResult, formatToolResults } from '@gugu/agent/providers/tool-result-format'
 import { createHash } from 'node:crypto'
 import { describe, expect, it, vi } from 'vitest'
-import { buildFixedRequestPrefix } from '../../../src/agent/context/assemble.js'
-import { formatSqliteAgentOverview } from '../../../src/agent/context/sqlite-overview.js'
-import type { ContextSourcePorts, CanonicalContextPorts, AgentRunnerPorts } from '../../../src/agent/ports.js'
-import type { CanonicalRunContext, CanonicalMessage, Json, ProviderEvent } from '../../../src/agent/models.js'
-import { agentContextSnapshotPrefix, createWebAgentContextBuilder, contextAccessScopeHash, createCanonicalContextPort, createCanonicalRunner, createCanonicalSourceLoader, createCompactionSummarizer, isEarlyExit, MessageArea, stableJson } from '../../../src/agent/index.js'
-import { connectProviderHarness } from '../../../src/agent/providers/runtime.js'
+import { buildFixedRequestPrefix } from '@gugu/agent/context/assemble'
+import { formatSqliteAgentOverview } from '../../../src/runtime/context-sqlite-overview.js'
+import type { ContextSourcePorts, CanonicalContextPorts, AgentRunnerPorts } from '@gugu/agent/ports'
+import type { CanonicalRunContext, CanonicalMessage, Json, ProviderEvent } from '@gugu/agent/models'
+import { agentContextSnapshotPrefix, createWebAgentContextBuilder } from '@gugu/agent/context/builder'
+import { contextAccessScopeHash, createCanonicalSourceLoader } from '@gugu/agent/context/prepare'
+import { createCanonicalContextPort } from '@gugu/agent/context/assemble'
+import { createCanonicalRunner } from '@gugu/agent/harness/create-harness'
+import { createCompactionSummarizer } from '@gugu/agent/context/compaction'
+import { isEarlyExit } from '@gugu/agent/models'
+import { MessageArea, stableJson } from '@gugu/agent/context/history/canonical-history'
+import { DEFAULT_PROVIDER_CONTINUATION_TTL_MS, connectProviderHarness } from '@gugu/agent/providers/runtime'
 import { ProviderError, classifyProviderError, providerErrorMessage } from '@gugu/model-gateway/providers/errors'
 import { openaiPolicy } from '@gugu/model-gateway/providers/openai/driver'
 import { streamWithRetry } from '@gugu/model-gateway/providers/retry'
@@ -15,11 +21,11 @@ import { InProcessPrefixCoordinator, providerCacheSupported } from '@gugu/model-
 import type { PrefixCoordinator } from '@gugu/model-gateway/providers/cache'
 import { ProviderClientPool, providerConfigKey } from '@gugu/model-gateway/providers/client-pool'
 import { ProviderStreamSanitizer, stripThinking } from '@gugu/model-gateway/providers/sanitize'
-import { runContextBranch } from '../../../src/agent/memory/reflection.js'
+import { runContextBranch } from '@gugu/agent/memory/reflection'
 import type { JsonObject, ProviderHttpRequest, ProviderTransport } from '@gugu/model-gateway/providers/contracts'
 import type { ProviderConfig, ProviderWire } from '@gugu/model-gateway/providers/contracts'
 import type { ProviderProbeSink, ProviderRequestProbe } from '@gugu/model-gateway/providers/cache-probe'
-import type { AgentObservation, AgentObservationPort } from '../../../src/agent/observation.js'
+import type { AgentObservation, AgentObservationPort } from '@gugu/agent/observation'
 import { RequestProbe } from '@gugu/model-gateway/providers/cache-probe'
 import { requestJson } from '@gugu/model-gateway/providers/http'
 import { listProviderModels, normalizedApiKey, providerDiagnosticRequest } from '@gugu/model-gateway/providers/diagnostics'
@@ -66,7 +72,7 @@ function setup(scripts: readonly ProviderScript[], options: { config?: ProviderC
       input: { ...identity, fixedPrefix: options.requestPrefix ?? [], history: (options.history ?? []).map((message, index) => ({ ...identity, id: `history-${index}`, messageSeq: index + 1, ...message, ...(Array.isArray(message.content) ? { contentJson: message.content, content: '' } : {}) })), preparedRag: { tail: [] }, extraReminder: options.extraReminder, currentUser: { persistedMessageId: 'current', message: { role: 'user', content: currentContent } } } }),
     preparation: { buildRag: async () => ({ tail: [] }) },
     prepareRequest: async () => ({ prefix: options.requestPrefix ?? [], dynamicTail: options.extraReminder ? [{ role: 'user', content: `[system-reminder]\n${options.extraReminder}\n[/system-reminder]` }] : [] }),
-    references: { dehydrate: async entry => mediaCodec(entry.message, false) as import('../../../src/agent/models.js').CanonicalMessage, hydrate: async entry => mediaCodec(entry.message, true) as import('../../../src/agent/models.js').CanonicalMessage },
+    references: { dehydrate: async entry => mediaCodec(entry.message, false) as import('@gugu/agent/models').CanonicalMessage, hydrate: async entry => mediaCodec(entry.message, true) as import('@gugu/agent/models').CanonicalMessage },
     compaction: { summarize: vi.fn(async () => { throw new Error('不应触发压缩') }) },
     finalization: { complete: vi.fn(async () => undefined) },
     currentRequest: () => { throw new Error('Provider接线应替换该端口') },
@@ -164,6 +170,78 @@ function chat(data: JsonObject) { return `data: ${JSON.stringify(data)}\n\ndata:
 const tool = (raw: string) => chat({ choices: [{ delta: { tool_calls: [{ index: 0, id: 'call-a', function: { name: 'lookup', arguments: raw } }] }, finish_reason: 'tool_calls' }] })
 const final = chat({ choices: [{ delta: { content: '已整理合成结果。' }, finish_reason: 'stop' }], usage: { prompt_tokens: 7, completion_tokens: 3 } })
 
+it('提问恢复后只精简模型请求，单选使用选项列表且原回执不变', async () => {
+  const value = setup([final])
+  const context = createCanonicalContextPort({ ...value.context, currentRequest: value.provider.currentRequest })
+  const signal = new AbortController().signal
+  const initial = await context.prepare(identity, signal)
+  if (isEarlyExit(initial)) throw new Error('合成提问应准备成功')
+  const call = { id: 'ask-one', name: 'ask_user', input: { title: '合成选择' } }
+  let state = await context.afterRound(initial, { text: '', calls: [call] }, 1)
+  const pending = { id: 'question-test', kind: 'question' as const, toolCall: call }
+  state = await context.afterTool(state, call, { kind: 'waiting', interaction: pending }, 1)
+  const answer = { kind: 'choice', option_id: 'c', prompt_id: 328, status: 'selected', text: '选项 C', value: 'c' }
+  state = await context.resumeInteraction(state, pending, {
+    interactionId: pending.id, receiptId: 'test', status: 'answered', value: answer,
+  })
+  const original = structuredClone(state)
+  await all(value.provider.stream({ identity, context: state, round: 2, replyChoice: 'reply', signal }))
+  const body = value.sent[0]!.body as { messages: { tool_call_id?: string; content: string | { text: string }[] }[] }
+  const content = body.messages.find(message => message.tool_call_id === call.id)!.content
+  expect(typeof content === 'string' ? content : content[0]!.text)
+    .toBe('[tool_result]ask_user · success\n[kind]choice\n[option_ids]c\n[text]选项 C')
+  expect(state).toEqual(original)
+  expect(JSON.stringify(state)).toContain('prompt_id')
+})
+
+it('提问的多选补充、纯自定义和多题按调用匹配，不重复拼接或误拆选项', () => {
+  const receipt = (value: Json) => JSON.stringify({ status: 'answered', interaction_id: 'internal', value })
+  const base = { kind: 'choice', status: 'selected', prompt_id: 1 }
+  const multi = receipt({ ...base, option_id: 'a', selected_option_ids: ['a', 'c'], value: ['a', 'c'],
+    text: '甲、丙\n补充', custom_answer: '补充' })
+  const custom = receipt({ ...base, option_id: '__custom_reply__', value: '自填', text: '自填', custom_answer: '自填' })
+  const batch = receipt({ kind: 'question', status: 'answered', prompt_id: 2, option_id: '__submit_questions__',
+    value: null, text: '已提交全部答案', answers: [
+      { question_id: 'color', option_ids: ['blue', 'red'] }, { question_id: 'note', text: '第一行\n第二行' },
+    ] })
+  const messages: CanonicalMessage[] = [
+    { role: 'tool', tool_name: 'ask_user', content: multi },
+    { role: 'tool', tool_name: 'ask_user', content: custom },
+    { role: 'assistant', content: [{ type: 'tool_call', id: 'batch', name: 'ask_user', arguments: JSON.stringify({
+      questions: [{ id: 'color', options: [{ id: 'red', label: '红' }, { id: 'blue', label: '蓝' }] }],
+    }) }] },
+    { role: 'user', content: [{ type: 'tool_result', tool_call_id: 'batch', content: batch }] },
+  ]
+  const original = structuredClone(messages)
+  const result = formatToolResults(messages)
+  expect(result[0]?.content).toBe('[tool_result]ask_user · success\n[kind]choice\n[option_ids]a,c\n[text]甲、丙\n[custom_answer]补充')
+  expect(result[1]?.content).toBe('[tool_result]ask_user · success\n[kind]choice\n[custom_answer]自填')
+  expect(result[3]?.content).toMatchObject([{ content: expect.stringContaining(
+    'success\n[answers]\n  [1]\n    [question_id]color\n    [option_ids]blue,red\n    [text]蓝、红\n  [2]\n    [question_id]note\n    [text]\n',
+  ) }])
+  expect(result[3]?.content).toMatchObject([{ content: expect.stringContaining('第一行\n第二行') }])
+  expect(messages).toEqual(original)
+  expect(formatToolResult('ask_user', multi, false)).toContain('[selected_option_ids]')
+  const project = (content: string) => formatToolResults([{ role: 'tool', tool_name: 'ask_user', content }])[0]?.content
+  expect(project(receipt({ ...base, option_id: 'x,y', value: false }))).toContain('[option_ids]\n  [1]x,y\n[value]false')
+  expect(project(receipt({ kind: 'question', status: 'answered', option_id: null, value: null, text: '自由回答' })))
+    .toBe('[tool_result]ask_user · success\n[kind]question\n[text]自由回答')
+  expect(project('{"status":"cancelled","interaction_id":"internal","code":"user_denied"}'))
+    .toBe('[tool_result]ask_user · cancelled\n[code]user_denied')
+})
+
+it('提问未成功时保留终态和诊断，不把同形的第三方回执当作问答', () => {
+  for (const status of ['expired', 'aborted', 'failed', 'error']) {
+    const content = JSON.stringify({ status, interaction_id: 'internal', code: 'reason',
+      value: { kind: 'question', prompt_id: 2, status } })
+    const [ask, other] = formatToolResults(['ask_user', 'mcp_test_ask_user'].map(tool_name => ({ role: 'tool', tool_name, content })))
+    expect(ask?.content).toContain('[tool_result]ask_user · ' + status + '\n[code]reason')
+    expect(ask?.content).not.toMatch(/interaction_id|prompt_id/)
+    expect(other?.content).toContain('[interaction_id]internal')
+    expect(other?.content).toContain('[prompt_id]2')
+  }
+})
+
 it('两次压缩后主模型请求按原工具回执填入合成表单，摘要和探针不含字段值', async () => {
   const fields = { phone: '00087654321', documentNumber: '00000019000202000X' }
   const observations: AgentObservation[] = []
@@ -203,9 +281,9 @@ it('两次压缩后主模型请求按原工具回执填入合成表单，摘要�
   const body = value.sent[0]?.body as { messages: { role: string; tool_call_id?: string; content: string }[] }
   const receipt = body.messages.find(message => message.role === 'tool' && message.tool_call_id === call.id)
   for (const [key, text] of Object.entries(fields))
-    expect(receipt!.content).toContain('[question_id]' + key + '\n      [text]' + text)
+    expect(receipt!.content).toContain('[question_id]' + key + '\n    [text]' + text)
   expect(body.messages.some(message => message.tool_call_id === oldCall.id)).toBe(false)
-  expect(JSON.stringify(body.messages)).not.toMatch(/session_read|session_search/)
+  expect(JSON.stringify(body.messages)).not.toMatch(/agent_read|session_search/)
   expect(summarize).toHaveBeenCalledTimes(2)
   expect(probes).toEqual([])
   for (const field of [oldAnswer, ...Object.values(fields)]) {
@@ -261,9 +339,13 @@ describe('真实Provider到Canonical Harness组合', () => {
       { type: 'message_stop' },
     )],
   ])('%s 的思考流在正文前只发布一次无正文的状态事件', async (protocol, script) => {
-    const value = setup([script], { config: protocolFixture(protocol).config })
+    const observations: AgentObservation[] = []
+    const value = setup([script], { config: protocolFixture(protocol).config, observation: { record: event => observations.push(event) } })
     const { events, state } = await collect(value.harness.start(identity))
     expect(state.status).toBe('completed')
+    const timing = observations.find(event => event.kind === 'provider' && event.name === 'timing')
+    expect(timing?.attributes).toMatchObject({ firstThinkingMs: expect.any(Number), firstVisibleTokenMs: expect.any(Number) })
+    expect(Number(timing?.attributes?.firstThinkingMs)).toBeLessThanOrEqual(Number(timing?.attributes?.firstVisibleTokenMs))
     const thinking = events.filter(event => event.type === 'provider_thinking')
     expect(thinking).toHaveLength(1)
     expect(thinking[0]?.payload).toEqual({})
@@ -305,7 +387,7 @@ describe('真实Provider到Canonical Harness组合', () => {
     const request = requests[0]!
     const timings = observations.filter(event => event.kind === 'provider' && event.name === 'timing')
     expect(timings).toHaveLength(2)
-    expect(timings[0]?.attributes).toMatchObject({ attempt: 1, outcome: 'completed', firstStreamEventMs: expect.any(Number), streamEndMs: expect.any(Number) })
+    expect(timings[0]?.attributes).toMatchObject({ attempt: 1, outcome: 'completed', requestStartMs: expect.any(Number), firstStreamEventMs: expect.any(Number), streamEndMs: expect.any(Number) })
     expect(timings[0]?.attributes).not.toHaveProperty('firstVisibleTokenMs')
     expect(timings[1]?.attributes).toMatchObject({ firstVisibleTokenMs: expect.any(Number), responseHeadersMs: expect.any(Number) })
     expect(requests).toHaveLength(2)
@@ -512,7 +594,7 @@ describe('真实Provider到Canonical Harness组合', () => {
     const context = await createCanonicalContextPort(value.context).prepare(identity, new AbortController().signal)
     if (isEarlyExit(context)) throw new Error('合成上下文不应早退')
     const continuationRef = await value.provider.stageContinuation({ identity, round: 1, modelIdentity: context.modelIdentity, accessScopeHash: context.accessScopeHash, areaDigest: context.prepared.digest, value: { private: '合成私有续接' } })
-    if (kind === '过期') now = 15 * 60_000
+    if (kind === '过期') now = DEFAULT_PROVIDER_CONTINUATION_TTL_MS
     if (kind === '成功收尾') value.provider.finishRun(identity)
     const target = kind === '跨Run' ? { ...identity, runId: 'other-run' } : identity
     const stream = value.provider.stream({ identity: target, context: { ...context, identity: target, continuationRef }, round: 2, replyChoice: 'reply', signal: new AbortController().signal })
@@ -646,7 +728,7 @@ describe('真实Provider到Canonical Harness组合', () => {
     expect(completion.projection?.modelIdentity).toBe('model-a')
     expect(stableJson(completion)).not.toContain('api_key')
     const projection = completion.projection as import('@gugu/model-gateway/providers/contracts').ProviderProjection
-    await expect(value.provider.completeBranch({ ...identity, ownerId: 'foreign-owner', modelIdentity: 'model-a', stableSystem: '固定人格', delta: '分支', tools: [], projection: projection as import('../../../src/agent/models.js').OpaqueProviderProjection<ProviderWire> })).rejects.toMatchObject({ code: 'input_rejected' })
+    await expect(value.provider.completeBranch({ ...identity, ownerId: 'foreign-owner', modelIdentity: 'model-a', stableSystem: '固定人格', delta: '分支', tools: [], projection: projection as import('@gugu/agent/models').OpaqueProviderProjection<ProviderWire> })).rejects.toMatchObject({ code: 'input_rejected' })
     expect(value.sent).toHaveLength(1)
     await value.provider.close()
   })
@@ -900,8 +982,8 @@ it('模型投影统一包装工具并保留历史原文、调用配对和原生�
   expect(blocks[5]!.content).toBe('[tool_result]lookup · success\n[untouched]true')
   expect(blocks[6]!.content).toContain('[todo_count]2')
   expect(blocks[7]!.content).toContain(' · error\n[error]阶段不存在\n[hint]请检查阶段键')
-  expect(blocks[8]!.content).toContain('[from]2026-11-23\n[to]2026-11-30\n[items]')
-  expect(blocks[8]!.content).toContain('[event_id]7')
+  expect(blocks[8]!.content).toContain('[from]2026-11-23\n[to]2026-11-30\n[items:3]')
+  expect(blocks[8]!.content).toContain('kind|date|title|event_id|project_id\ndeadline|2026-11-26|材料截止|8|~\nproject_deadline|2026-11-25|合成项目|~|42\nevent|2026-11-25|开会|7|42')
   expect(messages).toEqual(original)
   const media: CanonicalMessage[] = [{ role: 'user', content: [{
     type: 'tool_result', tool_name: 'global_search', tool_call_id: 'media',
@@ -981,7 +1063,18 @@ it('笔记只去除有正文替代的预览，检索总量、空结果和异常�
   expect(note).not.toContain('冗余')
   expect(note).toBe('[tool_result]note_get · success\n[node]\n  [version]9\n  [content]L1:# 标题')
   expect(format('note_get', { node: { ...detail, content_md: '' } })).toContain('[content]""')
-  expect(format('note_search', { matches: [detail, { preview: '仅摘要' }] })).toContain('[preview]仅摘要')
+  const search = format('note_search', { matches: [
+    { ...detail, node_id: 17, content_md: '# 标题\n\n  原文' },
+    { node_id: 18, preview: '仅摘要' },
+    { ...detail, node_id: 19, content_md: '' },
+  ] })
+  expect(search).toContain('[node_id]17')
+  expect(search).toContain('[version]9')
+  expect(search).toContain('L1:# 标题\nL2:\nL3:  原文')
+  expect(search).toContain('[preview]仅摘要')
+  expect(search).toContain('[content]""')
+  expect(search).not.toMatch(/冗余|\[(?:content_md|content_plain|numbered_content)\]/u)
+  expect(search.match(/\[content\]/gu)).toHaveLength(2)
   for (const name of ['note_create', 'note_update', 'note_restore'])
     expect(format(name, { note: detail })).not.toContain('冗余')
   expect(format('global_search', { query: '示例', queries: ['示例'], total: 12 })).not.toContain('[query]')

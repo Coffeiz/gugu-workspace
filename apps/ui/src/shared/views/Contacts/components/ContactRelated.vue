@@ -111,7 +111,7 @@ button { color: var(--content-primary); font: inherit; cursor: pointer; }
   flex-wrap: wrap;
   justify-content: center;
   align-items: center;
-  gap: 3px 6px;
+  gap: var(--space-xs) var(--space-sm);
   min-width: 0;
   min-block-size: 40px;
   padding: 4px 6px;
@@ -135,14 +135,14 @@ button { color: var(--content-primary); font: inherit; cursor: pointer; }
   background: var(--sidebar-item-active);
   box-shadow: var(--sidebar-item-selected-shadow);
 }
-.related-types button[aria-pressed='true'] .related-label { font-weight: var(--font-weight-bold); }
+.related-types button[aria-pressed='true'] .related-label { font-weight: var(--font-weight-medium); }
 .related-types button:active:not(:disabled) { transform: translateY(1px); }
 .related-types button:focus-visible { outline: 2px solid var(--action-outline); outline-offset: 1px; }
 .related-symbol { flex: none; }
 .related-label {
   min-width: 0;
   font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-semibold);
+  font-weight: var(--font-weight-medium);
   line-height: var(--line-height-body);
   overflow-wrap: anywhere;
 }
@@ -181,7 +181,7 @@ li button {
   text-align: start;
   transition: background-color var(--motion-hover-control) var(--motion-ease-standard);
 }
-li button:is(:hover, :focus-visible) { background: var(--sidebar-item-hover); }
+li button:is(:hover, :focus-visible) { background: var(--surface-soft); }
 li span { flex: 1 1 8rem; min-width: 0; overflow-wrap: anywhere; font-size: var(--font-size-body); font-weight: var(--font-weight-medium); line-height: var(--line-height-body); }
 time { color: var(--content-secondary); font-size: var(--font-size-sm); line-height: var(--line-height-body); font-variant-numeric: tabular-nums; }
 </style>

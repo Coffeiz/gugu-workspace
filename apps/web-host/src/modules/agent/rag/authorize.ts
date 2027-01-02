@@ -1,7 +1,8 @@
-import { canonicalAgentToolName } from '@gugu/core/agent'
-import type { CanonicalRunPreparationPorts, RunIdentity } from '@gugu/core/agent'
+import { canonicalAgentToolName } from '@gugu/agent/tools/configuration'
+import type { CanonicalRunPreparationPorts } from '@gugu/agent/ports'
+import type { RunIdentity } from '@gugu/agent/models'
 import type { Pool } from 'pg'
-import type { AgentDispatchLease } from '../run/dispatch.js'
+import type { AgentDispatchLease } from '@gugu/agent-store/run/postgres/dispatch'
 
 const RAG_TOOLS = new Set(['session_search', 'search_memory', 'use_skill', 'list_skills'])
 const SKILL_WRITE_TOOLS = ['create_skill', 'update_skill'] as const
@@ -58,7 +59,7 @@ export type WebCalendarCanvasToolName =
 export function createWebAgentRagRunAuthorization(
   pool: Pick<Pool, 'query'>,
   lease: AgentDispatchLease,
-  options: { enabledPins?: boolean; enabledUnpin?: boolean; enabledShell?: boolean; enabledCalendarCanvasTools?: readonly WebCalendarCanvasToolName[]; enabledSessions?: boolean; enabledSessionSend?: boolean; enabledTime?: boolean; enabledRemember?: boolean; enabledKnowledgeRead?: boolean; enabledKnowledgeWrites?: boolean; enabledKnowledgeDelete?: boolean; enabledGlobalSearch?: boolean; enabledAskUser?: boolean; enabledSkillManagement?: boolean; enabledSkillDelete?: boolean; enabledNoteWrites?: boolean; enabledCallTool?: boolean; enabledMcpManagement?: boolean; enabledScheduledTaskWrites?: boolean; enabledScheduledTaskDelete?: boolean; enabledSendEmail?: boolean; enabledHttpGet?: boolean; enabledWebSearch?: boolean; enabledWebDownload?: boolean; enabledSimilarImageSearch?: boolean; enabledDeepResearch?: boolean; enabledLinkButtons?: boolean; enabledMediaView?: boolean; enabledImageGeneration?: boolean; enabledFilePresent?: boolean; enabledFileDelete?: boolean; enabledSaveAttachment?: boolean; enabledRecentAttachments?: boolean; enabledSendFile?: boolean; enabledCalendarRead?: boolean; enabledUpcoming?: boolean; enabledClientTools?: boolean; enabledClientDelete?: boolean; enabledProjectOverview?: boolean; enabledProjectCreation?: boolean; enabledProjectMutations?: boolean; enabledProjectDelete?: boolean; enabledWorkspaces?: boolean; enabledWorkspaceMutations?: boolean; enabledWorkspaceCreation?: boolean; enabledProjectWorkspaceBinding?: boolean; enabledUndoLastAction?: boolean; enabledScheduledTasks?: boolean; enabledTrashList?: boolean; enabledTrashRestore?: boolean; enabledTrashPurge?: boolean; enabledCanvasReads?: boolean; enabledCanvasPlaceableSearch?: boolean; enabledCanvasCreate?: boolean; enabledCanvasMutations?: boolean; enabledNoteReads?: boolean; enabledNoteLifecycle?: boolean } = {},
+  options: { enabledPins?: boolean; enabledUnpin?: boolean; enabledShell?: boolean; enabledCalendarCanvasTools?: readonly WebCalendarCanvasToolName[]; enabledSessions?: boolean; enabledSessionSend?: boolean; enabledTime?: boolean; enabledRemember?: boolean; enabledKnowledgeRead?: boolean; enabledKnowledgeWrites?: boolean; enabledKnowledgeDelete?: boolean; enabledGlobalSearch?: boolean; enabledAskUser?: boolean; enabledSkillManagement?: boolean; enabledSkillDelete?: boolean; enabledNoteWrites?: boolean; enabledCallTool?: boolean; enabledMcpManagement?: boolean; enabledScheduledTaskWrites?: boolean; enabledScheduledTaskDelete?: boolean; enabledSendEmail?: boolean; enabledHttpGet?: boolean; enabledWebSearch?: boolean; enabledWebDownload?: boolean; enabledImageSearch?: boolean; enabledDeepResearch?: boolean; enabledLinkButtons?: boolean; enabledMediaView?: boolean; enabledImageGeneration?: boolean; enabledFilePresent?: boolean; enabledFileDelete?: boolean; enabledSaveAttachment?: boolean; enabledRecentAttachments?: boolean; enabledSendFile?: boolean; enabledCalendarRead?: boolean; enabledUpcoming?: boolean; enabledClientTools?: boolean; enabledClientDelete?: boolean; enabledProjectOverview?: boolean; enabledProjectCreation?: boolean; enabledProjectMutations?: boolean; enabledProjectDelete?: boolean; enabledWorkspaces?: boolean; enabledWorkspaceMutations?: boolean; enabledWorkspaceCreation?: boolean; enabledProjectWorkspaceBinding?: boolean; enabledUndoLastAction?: boolean; enabledScheduledTasks?: boolean; enabledTrashList?: boolean; enabledTrashRestore?: boolean; enabledTrashPurge?: boolean; enabledCanvasReads?: boolean; enabledCanvasPlaceableSearch?: boolean; enabledCanvasCreate?: boolean; enabledCanvasMutations?: boolean; enabledNoteReads?: boolean; enabledNoteLifecycle?: boolean } = {},
   registeredTools?: () => readonly string[],
 ): {
   configuration: CanonicalRunPreparationPorts['configuration']
@@ -78,7 +79,7 @@ export function createWebAgentRagRunAuthorization(
     ...(options.enabledScheduledTaskDelete === true ? ['delete_scheduled_task'] : []),
     ...(options.enabledMcpManagement === true ? ['manage_mcp_servers'] : []),
     ...(options.enabledCallTool === true ? ['call_tool'] : []),
-    ...(options.enabledSimilarImageSearch === true ? ['similar_image_search'] : []),
+    ...(options.enabledImageSearch === true ? ['image_search'] : []),
     ...(options.enabledHttpGet === true ? ['http_get'] : []),
     ...(options.enabledWebDownload === true ? ['web_download'] : []),
     ...(options.enabledWebSearch === true ? ['web_search'] : []),
@@ -96,8 +97,8 @@ export function createWebAgentRagRunAuthorization(
     ...(options.enabledSaveAttachment === true ? FILE_SAVE_ATTACHMENT_TOOLS : []),
     ...(options.enabledRecentAttachments === true ? FILE_RECENT_ATTACHMENT_TOOLS : []),
     ...(options.enabledSendFile === true ? FILE_SEND_TOOLS : []),
-    ...(options.enabledSessions ? ['session_list', 'session_read'] : []),
-    ...(options.enabledSessionSend ? ['session_send'] : []),
+    ...(options.enabledSessions ? ['agent_list', 'agent_read', 'session_interact', 'agent_set'] : []),
+    ...(options.enabledSessionSend ? ['agent_send'] : []),
     ...(options.enabledTime === true ? TIME_TOOLS : []),
     ...(options.enabledRemember === true ? ['remember'] : []),
     ...(options.enabledKnowledgeRead === true ? KNOWLEDGE_TOOLS : []),

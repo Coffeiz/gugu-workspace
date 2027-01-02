@@ -7,12 +7,12 @@ import { Worker } from 'node:worker_threads'
 import { sql } from 'kysely'
 import { expect, it } from 'vitest'
 import { initializeSqlite, openSqliteRuntime } from '../../../src/data/sqlite.js'
-import { createSqlAgentInteractionHistory } from '../../../src/agent/sessions/interaction-history.js'
+import { createSqlAgentInteractionHistory } from '@gugu/agent-store/sessions/interaction-history'
 
-import { createSqliteInteractionActivator } from '../../../src/agent/interactions/sqlite-activate.js'
-import { createSqliteInteractionProjection } from '../../../src/agent/interactions/sqlite-projection.js'
-import { consumeSqliteInteraction, consumeSqliteInteractionChoice, consumeSqliteInteractionText } from '../../../src/agent/interactions/sqlite-consume.js'
-import { createAgentInteractionDescription } from '../../../src/agent/interactions/prompt-description.js'
+import { createSqliteInteractionActivator } from '@gugu/agent-store/interaction/activate'
+import { createSqliteInteractionProjection } from '@gugu/agent-host/sqlite/interaction-projection'
+import { consumeSqliteInteraction, consumeSqliteInteractionChoice, consumeSqliteInteractionText } from '@gugu/agent-host/sqlite/interaction-consume'
+import { createAgentInteractionDescription } from '@gugu/agent/interactions/prompt-description'
 
 it('桌面交互提示绑定到运行，重复激活复用原选项且隔离其他 owner', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'gugu-interaction-')), path = join(dir, 'core.db')

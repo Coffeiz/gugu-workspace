@@ -42,3 +42,16 @@ export function allowsDesktopRequest(window: 'main' | 'chat', channel: string, c
 }
 
 export type ChatEvent = typeof channels.agentRunChanged | typeof channels.telegramConnectionChanged | typeof channels.preferencesChanged
+
+/** 桌面本地库只有一个账号。主进程先认领再选窗，窗口重建或焦点切换不重复提示。 */
+export function createDesktopReplyRouter() {
+  const received = new Set<string>()
+  return (sessionId: number, runId: string, panelFocused: boolean, main: (() => void) | undefined, panel: () => void) => {
+    const key = JSON.stringify([sessionId, runId])
+    if (received.has(key)) return
+    received.add(key)
+    if (received.size > 256) received.delete(received.values().next().value!)
+    if (panelFocused || !main) panel()
+    else main()
+  }
+}

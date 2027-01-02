@@ -1,4 +1,4 @@
-import { createPostgresAgentRunStore } from '../../../../src/modules/agent/run/store.js'
+import { createPostgresAgentRunStore } from '@gugu/agent-host/postgres/store'
 import { migratePostgres } from '@gugu/database/postgres'
 import { createDiskTrash } from '../../../../src/modules/files/trash/disk.js'
 import assert from 'node:assert/strict'
@@ -15,7 +15,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import { Pool, type PoolClient } from 'pg'
-import { parseAgentKnowledgeEntry, serializeAgentKnowledgeEntry, type AgentKnowledgeEntry } from '@gugu/core/agent/knowledge/entry'
+import { parseAgentKnowledgeEntry, serializeAgentKnowledgeEntry, type AgentKnowledgeEntry } from '@gugu/agent/knowledge/entry'
 import { listUserSkillBundles, readUserSkillBundle } from '@gugu/core/skills'
 import { startServer } from '../../../../src/main.js'
 import { createRedisValueReader } from '../../../../src/adapters/cache/redis-events.js'
@@ -91,6 +91,9 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
   const pool = new Pool({ connectionString: url.toString() })
   const root = await mkdtemp(join(tmpdir(), 'gugu-agent-chat-main-'))
   const requests: string[] = []
+  let parallelArrivals = 0
+  let overlapped = false
+  const parallelGate = Promise.withResolvers<void>()
   let ordinaryNoteId: number | undefined
   let agentCreatedClientId: number | undefined
   let scheduledTaskId: number | undefined
@@ -118,6 +121,15 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
     const turnStart = messages.findLastIndex(message => message.role === 'user'
       && !JSON.stringify(message.content).includes('[system-reminder]'))
     const input = JSON.stringify(messages.slice(Math.max(0, turnStart)))
+    if (stream && input.includes('跨会话并发合成输入')) {
+      if (++parallelArrivals === 2) parallelGate.resolve()
+      if (parallelArrivals === 1) {
+        overlapped = await Promise.race([
+          parallelGate.promise.then(() => true),
+          new Promise<boolean>(resolve => setTimeout(() => resolve(false), 5000).unref()),
+        ])
+      }
+    }
     const afterCancellation = input.includes('取消后继续的合成输入')
     if (input.includes('等待取消的合成输入') && !afterCancellation) {
       response.once('close', () => { cancelledProviderClosed = true })
@@ -510,7 +522,7 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
       } }] }, finish_reason: 'tool_calls' }
       : needsRead
         ? { delta: { tool_calls: [{ index: 0, id: 'synthetic-read', type: 'function', function: {
-          name: 'call_tool', arguments: '{"tool_name":"session_read","arguments":{"session_id":1}}',
+          name: 'call_tool', arguments: '{"tool_name":"agent_read","arguments":{"target":"session:1"}}',
         } }] }, finish_reason: 'tool_calls' }
         : needsTime
           ? { delta: { tool_calls: [{ index: 0, id: 'synthetic-time', type: 'function', function: {
@@ -786,19 +798,19 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
     const catalog = await host.app.inject({ url: stateLabelUrl, headers: adminHeaders })
     assert.equal(catalog.statusCode, 200)
     const toolRows = catalog.json().tools
-    assert.deepEqual(toolRows.find((row: { key: string }) => row.key === 'session_search'),
-      { key: 'session_search', default: '搜历史对话', custom: '', label: '搜历史对话' })
+    assert.deepEqual(toolRows.find((row: { key: string }) => row.key === 'agent_read'),
+      { key: 'agent_read', default: '查看智能体', custom: '', label: '查看智能体' })
     assert.deepEqual(toolRows.find((row: { key: string }) => row.key === 'list_projects'),
       { key: 'list_projects', default: '查询项目列表', custom: '', label: '查询项目列表' })
     const setLabel = await host.app.inject({ method: 'PUT', url: stateLabelUrl, headers: adminHeaders, payload: {
-      overrides: { session_search: ' 查找既有报告 | 查找旧会话 ', list_projects: '查询项目列表' },
+      overrides: { agent_read: ' 查找既有报告 | 查找旧会话 ', list_projects: '查询项目列表' },
     } })
     assert.equal(setLabel.statusCode, 200)
     assert.deepEqual(setLabel.json(), { ok: true, count: 1 })
     const savedLabels = await host.app.inject({ url: stateLabelUrl, headers: adminHeaders })
     assert.equal(savedLabels.statusCode, 200)
-    assert.deepEqual(savedLabels.json().tools.find((row: { key: string }) => row.key === 'session_search'),
-      { key: 'session_search', default: '搜历史对话', custom: '查找既有报告 | 查找旧会话', label: '查找既有报告 | 查找旧会话' })
+    assert.deepEqual(savedLabels.json().tools.find((row: { key: string }) => row.key === 'agent_read'),
+      { key: 'agent_read', default: '查看智能体', custom: '查找既有报告 | 查找旧会话', label: '查找既有报告 | 查找旧会话' })
     const searchRequestStart = requests.length
     const response = await chat('查找我之前的合成报告。')
     const sse = await response.text()
@@ -811,10 +823,10 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
     assert.ok(sessionEvent, sse)
     const responseSessionId = (JSON.parse(sessionEvent.slice('data: '.length)) as { session_id: number }).session_id
     const toolEvents = sse.split('\n').filter(line => line.startsWith('data: ')).map(line => JSON.parse(line.slice(6)))
-      .filter(event => event.type === 'display_event' && event.item.toolName === 'session_search')
+      .filter(event => event.type === 'display_event' && event.item.toolName === 'agent_read' && event.item.toolCallId === 'synthetic-history')
     assert.ok(toolEvents.length >= 2)
     const readEvents = sse.split('\n').filter(line => line.startsWith('data: ')).map(line => JSON.parse(line.slice(6)))
-      .filter(event => event.type === 'display_event' && event.item.toolName === 'session_read')
+      .filter(event => event.type === 'display_event' && event.item.toolName === 'agent_read' && event.item.toolCallId === 'synthetic-read')
     assert.ok(readEvents.length >= 2, '历史搜索结果应可继续驱动真实历史正文读取工具')
     const label = toolEvents[0].item.toolLabelOverride
     assert.ok(['查找既有报告', '查找旧会话'].includes(label))
@@ -825,7 +837,7 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
     const historyBody = history.json()
     assert.ok(Array.isArray(historyBody.timelineEvents), `历史消息响应缺少时间线：${JSON.stringify(historyBody)}`)
     assert.ok(historyBody.timelineEvents.some((item: { toolName?: string; toolLabelOverride?: string }) =>
-      item.toolName === 'session_search' && item.toolLabelOverride === label),
+      item.toolName === 'agent_read' && item.toolLabelOverride === label),
     `历史时间线缺少工具标签 ${String(label)}：${JSON.stringify(historyBody.timelineEvents)}`)
     assert.doesNotMatch(sse, /"type":"error"|异主机密标记/u)
     assert.equal(searchRequests.length, 3, sse)
@@ -836,8 +848,8 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
     assert.ok(Array.isArray(historyContent))
     const historyText = (historyContent as Array<{ text?: unknown }>).find(block => typeof block.text === 'string')?.text
     assert.equal(typeof historyText, 'string')
-    const historyResult = (await decodeToolValue(historyText as string)) as { messages: Array<{ role: string; content: string }> }
-    assert.deepEqual(historyResult.messages.map(({ role, content }) => ({ role, content })), [{ role: 'user', content: '月球校验：己方合成报告状态已完成。' }])
+    const historyResult = (await decodeToolValue(historyText as string)) as { rounds: Array<{ messages: Array<{ role?: string; content?: string }> }> }
+    assert.deepEqual(historyResult.rounds.flatMap(round => round.messages).filter(item => item.role).map(({ role, content }) => ({ role, content })), [{ role: 'user', content: '月球校验：己方合成报告状态已完成。' }])
     assert.ok(searchRequests.every(body => !body.includes('异主机密标记')))
     assert.deepEqual((await pool.query("SELECT status FROM agent_run_checkpoints WHERE user_id=$1 ORDER BY session_id", [owner])).rows,
       [{ status: 'completed' }, { status: 'completed' }, { status: 'completed' }])
@@ -1614,6 +1626,19 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
     assert.equal(noteDeleteResponse.status, 200, noteDeleteSse)
     assert.match(noteDeleteSse, /"type":"done"/u)
     assert.ok(noteDeleteSse.includes('note_delete'))
+    const noteConfirmationLine = noteDeleteSse.split('\n').find(line => line.startsWith('data: ') && line.includes('"type":"interaction_required"'))
+    assert.ok(noteConfirmationLine, noteDeleteSse)
+    const noteConfirmation = JSON.parse(noteConfirmationLine.slice(6)) as { prompt_id: number; options: Array<{ id: string; token: string }> }
+    const noteToken = noteConfirmation.options.find(option => option.id === 'confirm')?.token
+    assert.ok(noteToken)
+    const noteResume = await fetch(base + `/api/v1/agent/interactions/${noteConfirmation.prompt_id}/resume`, {
+      method: 'POST', headers: { ...auth, 'content-type': 'application/json' },
+      body: JSON.stringify({ token: noteToken }), signal: AbortSignal.timeout(4000),
+    })
+    assert.equal(noteResume.status, 200, await noteResume.clone().text())
+    await waitFor(async () => (await pool.query(
+      'SELECT 1 FROM mind_nodes WHERE id=$1 AND user_id=$2 AND deleted_at IS NOT NULL', [ownerNoteId, owner],
+    )).rowCount === 1, AbortSignal.timeout(8000), () => '笔记删除确认后仍未落库')
     const softDeletedNote = await pool.query<{ deleted_at: Date | null; version: number; content_md: string }>(
       'SELECT deleted_at,version,content_md FROM mind_nodes WHERE id=$1 AND user_id=$2', [ownerNoteId, owner],
     )
@@ -1717,7 +1742,7 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
     const canvasFocusText = (canvasFocusContent as Array<{ text?: unknown }>).find(block => typeof block.text === 'string')?.text
     assert.equal(typeof canvasFocusText, 'string')
     assert.deepEqual((await decodeToolValue(canvasFocusText as string)), {
-      canvas_id: ownerCanvasId, item_id: ownerCanvasItemId, node_id: ownerCanvasNodeId, title: '月球画布节点', focus_link: `gugu://focus-canvas/${ownerCanvasId}/${ownerCanvasNodeId}`,
+      canvas_id: ownerCanvasId, item_id: ownerCanvasItemId, node_id: ownerCanvasNodeId, title: '月球画布节点',
     })
     const canvasPlaceableResponse = await chat('搜索可放入画布的合成项目。', 4)
     const canvasPlaceableSse = await canvasPlaceableResponse.text()
@@ -1852,6 +1877,18 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
       assert.equal(reflection.userMessageId, String(archiveUserMessageId), '队列锚点必须指向本 Run 已提交的 owner 消息')
       assert.equal('userMessage' in reflection, false, '队列只保存已提交消息锚点，不复制聊天正文')
       assert.equal(JSON.stringify(reflection).includes('查找我之前的合成报告'), false)
+    }
+
+    // 两个独立会话必须在首个流结束前都进入模型，并且都能提交终态。
+    const parallelReplies = await Promise.all([1, 2].map(async index => {
+      const reply = await chat('跨会话并发合成输入' + index)
+      assert.equal(reply.status, 200)
+      return reply.text()
+    }))
+    assert.equal(overlapped, true)
+    for (const reply of parallelReplies) {
+      assert.match(reply, /"type":"done"/u)
+      assert.doesNotMatch(reply, /"type":"error"/u)
     }
 
     await host.close()

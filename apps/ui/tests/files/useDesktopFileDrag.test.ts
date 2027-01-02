@@ -32,8 +32,8 @@ it('左键拖动在窗内继续跟手，越界后只交接一次且不提交内�
   card.setPointerCapture = () => { captured = true }
   card.releasePointerCapture = () => { captured = false }
   const pointer = { pointerType: 'mouse', pointerId: 1, button: 0, buttons: 1, isPrimary: true }
-  const move = (clientX: number, buttons = 1) => {
-    window.dispatchEvent(new PointerEvent('pointermove', { ...pointer, clientX, clientY: 10, buttons }))
+  const move = (clientX: number, clientY = 10) => {
+    window.dispatchEvent(new PointerEvent('pointermove', { ...pointer, clientX, clientY }))
   }
   card.addEventListener('pointerdown', event => track(event, 'file:synthetic', start))
   try {
@@ -44,7 +44,10 @@ it('左键拖动在窗内继续跟手，越界后只交接一次且不提交内�
       type: 'move-visual-update', objectId: 'file:synthetic', sessionId: 'synthetic-session', phase: 'active',
       rect: { x: 10, y: 10, width: 100, height: 100 },
     })
+    move(window.innerWidth / 2, window.innerHeight / 2)
+    expect(nativeDrag.toPng).not.toHaveBeenCalled()
     move(20)
+    move(15)
     expect(captured).toBe(true)
     expect(start).not.toHaveBeenCalled()
     image.resolve('data:image/png;base64,synthetic')

@@ -5,11 +5,12 @@ import { sql } from 'kysely'
 import { expect, it } from 'vitest'
 import { initializeSqlite, openSqliteRuntime } from '@gugu/core/data'
 import { createDesktopAgentSession } from '@gugu/core/host/sessions'
-import { createSqliteAgentAdmission } from '@gugu/core/host/run'
-import type { RunCheckpoint } from '@gugu/core/agent'
-import { createSqliteAgentRunStore, createSqliteAgentRunLeasePort } from '@gugu/core/agent'
-import { loadSqliteAgentRunSecret } from '@gugu/core/agent'
-import { createSqliteToolConfirmation } from '@gugu/core/host/sessions'
+import { createSqliteAgentAdmission } from '@gugu/agent-host/sqlite/admission'
+import type { RunCheckpoint } from '@gugu/agent/models'
+import { createSqliteAgentRunStore } from '@gugu/agent-host/sqlite/store'
+import { createSqliteAgentRunLeasePort } from '@gugu/agent-store/run/sqlite/store'
+import { loadSqliteAgentRunSecret } from '@gugu/agent-host/sqlite/secret'
+import { createSqliteToolConfirmation } from '@gugu/agent-host/sqlite/confirmation'
 
 it('桌面聊天能读取已持久化的 MCP 确认，撤权后拒绝准备', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-searcher-mcp-'))

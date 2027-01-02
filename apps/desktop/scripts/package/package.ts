@@ -124,7 +124,7 @@ const sidecarKey = fast ? fingerprintPaths([
 await runCachedStep('core-sidecar', sidecarKey, [join(sidecarTarget, 'manifest.json')], async () => {
   run(join(desktop, 'scripts/build/prepare-sidecar.ts'), sea ? ['--sea'] : [])
   if (fast) run(join(desktop, 'scripts/verify/smoke-sidecar.ts'), sea ? ['--root', sidecarTarget] : [])
-}, !existsSync(join(sidecarTarget, 'host/dist/runtime/desktop-loopscope-worker.js')))
+}, !existsSync(join(sidecarTarget, 'host/dist/observation/loopscope-worker.js')))
 
 // 缓存键必须包含最终写入产物的地址，否则改了 origins.json 仍会命中旧产物。
 const packagedOrigins = resolveOrigins('official')
@@ -138,6 +138,12 @@ const desktopBuildKey = fast ? fingerprintPaths([
 ], toolchain + ':' + packagedOrigins.release + ':' + packagedOrigins.cloud) : ''
 await runCachedStep('desktop-main', desktopBuildKey, [
   join(desktop, 'dist/main/index.cjs'),
+  join(desktop, 'dist/main/storage.js'),
+  join(desktop, 'dist/main/history.js'),
+  join(desktop, 'dist/main/wallet.js'),
+  join(desktop, 'dist/main/catalog.js'),
+  join(desktop, 'dist/main/conversations.js'),
+  join(desktop, 'dist/main/rename.js'),
   join(desktop, 'dist/preload/index.cjs'),
   join(desktop, 'dist/preload/chat-fab.cjs'),
   join(desktop, 'dist/preload/mac-privacy-helper.cjs'),

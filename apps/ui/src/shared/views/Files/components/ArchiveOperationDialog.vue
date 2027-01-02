@@ -77,15 +77,15 @@ function submit() {
   padding: 20px var(--card-close-safe-area) 16px 24px;
   border-bottom: 1px solid var(--file-dialog-divider);
 }
-.archive-dialog-header h2 { margin: 0; color: var(--content-primary); font-size: 16px; font-weight: 700; }
-.archive-dialog-body { display: grid; gap: 16px; padding: 20px 24px; }
-.archive-field { display: grid; gap: 7px; color: var(--content-secondary); font-size: 12px; }
-.archive-field input { width: 100%; min-width: 0; box-sizing: border-box; height: 36px; }
-.archive-message { margin: 0; padding: 9px 11px; border-radius: var(--radius-xs); font-size: 12px; line-height: 1.5; }
+.archive-dialog-header h2 { margin: 0; color: var(--content-primary); font-size: var(--font-size-lg); font-weight: var(--font-weight-semibold); }
+.archive-dialog-body { display: grid; gap: var(--space-lg); padding: 20px var(--space-xl); }
+.archive-field { display: grid; gap: var(--space-sm); color: var(--content-secondary); font-size: var(--font-size-sm); }
+.archive-field input { min-width: 0; }
+.archive-message { margin: 0; padding: 9px 11px; border-radius: var(--radius-xs); font-size: var(--font-size-sm); line-height: 1.5; }
 .archive-message.is-error { color: var(--danger-fg); background: var(--danger-bg); }
 .archive-message.is-success { color: var(--status-success); background: var(--status-success-bg); }
 .archive-dialog-footer {
-  display: flex; justify-content: flex-end; gap: 8px;
+  display: flex; justify-content: flex-end; gap: var(--space-sm);
 
 }
 .archive-spinner {

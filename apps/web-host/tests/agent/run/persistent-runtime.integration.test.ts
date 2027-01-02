@@ -1,4 +1,7 @@
 import { checkpointContextSql } from '../../helpers/checkpoint-schema.js'
+import { compileLogicalMigrations } from '../../../../../packages/database/src/migrations/plan.js'
+import { agentActivity } from '../../../../../packages/database/src/migrations/0100_agent_activity.js'
+import { agentRunRounds } from '../../../../../packages/database/src/migrations/0103_agent_run_rounds.js'
 import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdtemp, rm } from 'node:fs/promises'
@@ -7,15 +10,17 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { Pool } from 'pg'
 import { createPostgresRuntime, tablesSql } from '@gugu/core/data'
-import { createKnowledgeDeleteTool, createMcpManagementCreateOperations, createMcpManagementEditOperations, createMcpManagementRemoveOperations, createMcpManagementTool, createScheduledTaskDeleteTool, createToolRegistry } from '@gugu/core/tools'
+import { createKnowledgeDeleteTool } from '@gugu/agent/tools/knowledge/index'
+import { createMcpManagementCreateOperations, createMcpManagementEditOperations, createMcpManagementRemoveOperations, createMcpManagementTool, createScheduledTaskDeleteTool } from '@gugu/core/tools'
+import { createToolRegistry } from '@gugu/agent/tools/registry'
 import { createApp } from '../../../src/app.js'
 import { createUserToken } from '../../../src/modules/auth/session/token.js'
-import { createPostgresAgentRunStore } from '../../../src/modules/agent/run/store.js'
-import { createPostgresAgentRunLeasePort } from '../../../src/modules/agent/run/lease.js'
-import { createPostgresInteractionConsumeStore } from '../../../src/modules/agent/interactions/consume.js'
-import { createInteractionResumeEnqueuer, createPostgresInteractionResumeQueue } from '../../../src/modules/agent/interactions/resume.js'
-import { createPostgresInteractionProjection } from '../../../src/modules/agent/interactions/projection.js'
-import { createPostgresInteractionActivator } from '../../../src/modules/agent/interactions/activate.js'
+import { createPostgresAgentRunStore } from '@gugu/agent-host/postgres/store'
+import { createPostgresAgentRunLeasePort } from '@gugu/agent-store/run/postgres/lease'
+import { createPostgresInteractionConsumeStore } from '@gugu/agent-store/interaction/postgres/consume'
+import { createInteractionResumeEnqueuer, createPostgresInteractionResumeQueue } from '@gugu/agent-store/interaction/postgres/resume'
+import { createPostgresInteractionProjection } from '@gugu/agent-store/interaction/postgres/projection'
+import { createPostgresInteractionActivator } from '@gugu/agent-store/interaction/postgres/activate'
 import { createPostgresTrustedIntentStore } from '../../../src/modules/agent/interactions/intents.js'
 import { createTrustedPromptDescriptions } from '../../../src/modules/agent/interactions/prompts.js'
 import { createWebAgentConfirmationAuthorization, createWebAgentToolConfirmation } from '../../../src/modules/agent/tools/confirm.js'
@@ -26,27 +31,32 @@ import { hasScheduledEmailAuthorization } from '@gugu/core/tasks/execution-read'
 import { createLocalAgentKnowledgeDeletePort, createLocalAgentKnowledgeWritePort } from '../../../src/modules/agent/tools/knowledge/write.js'
 import { createLocalAgentKnowledgeReadStore } from '../../../src/modules/agent/rag/knowledge.js'
 import { applyRagIndexMigration } from '@gugu/database/postgres/migrations/0011_rag_index'
-import { createKnowledgeRagSource, createSqlRagPersistentIndexReader, createSqlRagRebuildWorker } from '@gugu/core/agent/rag'
-import { parseAgentKnowledgeEntry } from '@gugu/core/agent/knowledge/entry'
+import { createKnowledgeRagSource, createSqlRagPersistentIndexReader, createSqlRagRebuildWorker } from '@gugu/core/rag'
+import { parseAgentKnowledgeEntry } from '@gugu/agent/knowledge/entry'
 import { createMcpServerConfigLister } from '@gugu/core/mcp/server-list'
 import { createFilesystemAuthorizationConfirmationStore } from '../../../src/modules/agent/sandbox/confirmations.js'
 import { createAgentInteractionRespondService } from '../../../src/modules/agent/interactions/respond.js'
 import { createAgentSecretInteractionService } from '../../../src/modules/agent/interactions/secret.js'
-import { createPostgresSecretInteraction } from '../../../src/modules/agent/interactions/secrets.js'
+import { createPostgresSecretInteraction } from '@gugu/agent-store/interaction/postgres/secrets'
 import { createByokEnvelope } from '../../../src/modules/byok/crypto.js'
-import { projectAgentRunEvent } from '../../../src/modules/agent/run/events.js'
-import { consumeInteractionAction } from '@gugu/core/agent/interactions/consume-action'
-import { createAgentChatService, createAgentInteractionDescription, createAgentRunner, processOneInteraction, stableJson,
-  type AgentRunnerPorts, type CanonicalContextPorts, type RunIdentity } from '@gugu/core/agent'
+import { projectAgentRunEvent } from '@gugu/agent/harness/events/event-projection'
+import { consumeInteractionAction } from '@gugu/agent/interactions/consume-action'
+import { createAgentChatService } from '@gugu/agent/chat-service'
+import { createAgentInteractionDescription } from '@gugu/agent/interactions/prompt-description'
+import { createAgentRunner } from '@gugu/agent/harness/index'
+import { processOneInteraction } from '@gugu/agent/interactions/recovery-worker'
+import { stableJson } from '@gugu/agent/context/history/canonical-history'
+import { type AgentRunnerPorts, type CanonicalContextPorts } from '@gugu/agent/ports'
+import { type RunIdentity } from '@gugu/agent/models'
 import { ProviderStreamSanitizer, stripThinking } from '@gugu/model-gateway/providers'
-import { createPersistentAgentRuntime } from '../../../src/modules/agent/run/runtime.js'
+import { createPersistentAgentRuntime } from '@gugu/agent-host/postgres/runtime'
 import { createRedisAgentCancellationCommands, createRedisFilesystemAuthorizationCommands } from '../../../src/adapters/cache/redis-events.js'
 import { createRedisLiveSubscription } from '../../../src/adapters/cache/redis-live-subscription.js'
 
 const databaseUrl = process.env.GUGU_WEBUI_TEST_DATABASE_URL, redisUrl = process.env.GUGU_WEBUI_TEST_REDIS_URL
 const digest = (value: unknown) => createHash('sha256').update(stableJson(value)).digest('hex')
 test('隔离 PG 和 Redis 下 Agent 执行、取消、归属与 outbox 重放', { skip: !(databaseUrl && redisUrl) && '需要显式隔离 PG 与 Redis', timeout: 30000 }, async t => {
-  const schema = `gugu_agent_e2e_${randomUUID().replaceAll('-', '')}`, owner = '00000000-0000-4000-8000-000000000111', other = '00000000-0000-4000-8000-000000000112'
+  const schema = `gugu_agent_e2e_${randomUUID().replaceAll('-', '')}`, owner: string = randomUUID(), other: string = randomUUID()
   const admin = new Pool({ connectionString: databaseUrl, max: 1 })
   await admin.query(`CREATE SCHEMA "${schema}"`)
   const pool = new Pool({ connectionString: databaseUrl, options: `-c search_path=${schema}`, max: 8 })
@@ -60,6 +70,9 @@ test('隔离 PG 和 Redis 下 Agent 执行、取消、归属与 outbox 重放', 
     await pool.query(`CREATE TABLE agent_run_leases (user_id uuid, session_id integer, run_id text, token text, fence bigint, expires_at timestamptz, created_at timestamptz, updated_at timestamptz, PRIMARY KEY(user_id,session_id))`)
     await pool.query(`CREATE TABLE agent_run_checkpoints (user_id uuid, session_id integer, run_id text, version bigint, sequence bigint, status text, phase text, nonce bytea, payload bytea, created_at timestamptz, updated_at timestamptz, PRIMARY KEY(user_id,session_id,run_id))`)
     await pool.query(checkpointContextSql)
+    for (const step of compileLogicalMigrations('postgres', [agentActivity, agentRunRounds]).flatMap(m => m.statements)) {
+      await pool.query(step.sql)
+    }
     await pool.query(`CREATE TABLE agent_run_events (user_id uuid, session_id integer, run_id text, event_id text, sequence bigint, nonce bytea, payload bytea, created_at timestamptz, acknowledged_at timestamptz, PRIMARY KEY(user_id,session_id,run_id,event_id), UNIQUE(user_id,session_id,run_id,sequence))`)
     await pool.query(`CREATE TABLE agent_run_interaction_receipts (user_id uuid, session_id integer, run_id text, receipt text, created_at timestamptz, PRIMARY KEY(user_id,session_id,run_id,receipt))`)
     await pool.query('INSERT INTO users VALUES ($1), ($2)', [owner, other])

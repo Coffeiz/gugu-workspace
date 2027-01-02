@@ -1,4 +1,4 @@
-import { filterConfiguredAgentTools } from '@gugu/core/agent'
+import { filterConfiguredAgentTools } from '@gugu/agent/tools/configuration'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { mkdir, mkdtemp, readFile, readdir, rm, symlink, unlink, writeFile } from 'node:fs/promises'

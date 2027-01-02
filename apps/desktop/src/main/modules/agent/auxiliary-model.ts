@@ -1,4 +1,4 @@
-import { imageGenerationDestination } from '@gugu/core/tools/media-generation'
+import { imageGenerationDestination } from '@gugu/agent/tools/media-generation/index'
 import { SEEDREAM_IMAGE_MODEL } from '@gugu/model-gateway/providers/volcengine/models'
 import { createHash } from 'node:crypto'
 import { DESKTOP_CHANNELS } from '@gugu/core/desktop'
@@ -13,9 +13,9 @@ import {
   transcribeCompatibleAsr, transcribeMiniMax,
   type AsrDependencies, type AsrMedia, type ProviderConfig,
 } from '@gugu/model-gateway/providers'
-import { supportsConfiguredVoiceModel } from '@gugu/core/agent/config/voice-availability'
+import { supportsConfiguredVoiceModel } from '@gugu/agent/config/voice-availability'
 import { createImVoiceTranscriber, IM_VOICE_MAX_NATIVE_BYTES, type ImVoiceSelection } from '@gugu/gateway/media'
-import type { RagQueryEmbeddingSettings } from '@gugu/core/agent/rag'
+import type { RagQueryEmbeddingSettings } from '@gugu/core/rag'
 import { createNodeProviderTransport, desktopTransportOptions } from '@gugu/model-gateway/node'
 import { createEncryptedDesktopStore, readEncryptedStoreOrReset } from '../auth/store.js'
 import { DesktopError } from '../../core-host.js'

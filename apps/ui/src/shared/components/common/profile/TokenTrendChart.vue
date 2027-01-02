@@ -109,10 +109,10 @@ const chartOpts = computed(() => lineChartOptions({
 <style scoped>
 .ttc-card { border: 1px solid var(--subpanel-border); border-radius: var(--radius-xs); background: var(--subpanel-bg); padding: var(--space-sm) var(--space-md) var(--space-sm); }
 .ttc-header { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-sm); flex-wrap: wrap; margin-bottom: var(--space-xs); }
-.ttc-title { color: var(--content-tertiary); font-size: 12px; }
+.ttc-title { color: var(--content-tertiary); font-size: var(--font-size-sm); }
 .ttc-stats { display: flex; align-items: baseline; gap: var(--space-xs); flex-wrap: wrap; }
-.ttc-stat { color: var(--content-primary); font-size: 13px; font-variant-numeric: tabular-nums; }
-.ttc-stat em { font-style: normal; color: var(--content-tertiary); font-size: 11px; margin-right: var(--space-xs); }
+.ttc-stat { color: var(--content-primary); font-size: var(--font-size-ui); font-variant-numeric: tabular-nums; }
+.ttc-stat em { font-style: normal; color: var(--content-tertiary); font-size: var(--font-size-xs); margin-right: var(--space-xs); }
 .ttc-sep { color: var(--content-tertiary); opacity: 0.5; }
 .ttc-chart { position: relative; height: 180px; }
 </style>

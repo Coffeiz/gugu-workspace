@@ -37,7 +37,7 @@ afterEach(() => {
 })
 
 describe('LlmPresetEditor', () => {
-  it('编辑模型名且新模型能力不支持通用思考开关时，说明仍保持显示', async () => {
+  it('编辑模型名时重新请求新模型的能力预览', async () => {
     mocks.authFetch.mockResolvedValue({
       ok: true,
       json: async () => ({ provider: 'openai-compatible', generic_thinking_toggle_supported: false }),
@@ -52,6 +52,7 @@ describe('LlmPresetEditor', () => {
       max_tokens: 1000,
       context_tokens: 4000,
       thinking: '',
+      web_search_enabled: false,
       image: false,
       video: false,
       audio: false,
@@ -60,6 +61,7 @@ describe('LlmPresetEditor', () => {
     host = document.createElement('div')
     document.body.appendChild(host)
     app = createApp(LlmPresetEditor, {
+      probeFeedback: null,
       draft,
       visible: true,
       isNew: false,
@@ -74,14 +76,12 @@ describe('LlmPresetEditor', () => {
       modelError: '',
       modelMenuOpen: false,
       modelOptions: [],
-      filteredModels: [],
       probingDim: null,
     })
     app.mount(host)
     await flushUi()
 
-    const hint = () => document.body.querySelector('.thinking-hint')?.textContent
-    expect(hint()).toContain('profileByokUi.genericThinkingHint')
+    expect(document.body.querySelector('.thinking-hint')).toBeNull()
 
     const modelInput = document.body.querySelector('.model-picker input') as HTMLInputElement
     modelInput.value = 'model-new'
@@ -89,6 +89,7 @@ describe('LlmPresetEditor', () => {
     await flushUi()
 
     expect(mocks.authFetch).toHaveBeenCalledTimes(2)
-    expect(hint()).toContain('profileByokUi.genericThinkingHint')
+    const secondCallBody = JSON.parse(String(mocks.authFetch.mock.calls[1]?.[1]?.body || '{}'))
+    expect(secondCallBody.model).toBe('model-new')
   })
 })

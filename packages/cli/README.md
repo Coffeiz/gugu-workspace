@@ -1,5 +1,7 @@
 # @gugu/cli
 
+本页列出本机可用命令。[多智能体协作](../../docs/agent/15-AGENT-COLLABORATION.md)说明会话创建和首发收据，[CLI 与 MCP 对照](../../docs/prds/PRD-CLI-1-多端命令行与外部Agent接入.md#cli-与-mcp-查询对照)列出入口差异。
+
 咕咕 Desktop 的本机命令行客户端。业务操作由正在运行的 Desktop 提供。
 
 安装版启动后自动建立本机连接。macOS 首次启动尝试注册 `~/.local/bin/gugu`，若终端的 PATH 未包含该目录，可直接运行 `~/.local/bin/gugu --help`。Windows 安装器将安装目录下的 CLI 目录加入当前用户 PATH，打开新终端即可调用。CLI 使用安装包自带的 Node。
@@ -21,6 +23,11 @@ node packages/cli/dist/bin.js canvas items 12
 | `note` | list、create、update、delete |
 | `canvas` | list、create、update、delete、items、relations |
 | `schedule` | list、get、create、update、delete |
+| `agent` | create |
+
+`gugu agent create --fields '{"items":[{"title":"资料整理"},{"driver":"codex","title":"代码核对"}]}' --yes`
+
+桌面 CLI 没有发起会话，单建与批建均需显式传入 `--yes`。每批 1–8 项，省略 `driver` 使用咕咕，省略 `task` 不启动模型。附任务可能产生费用。检查 `data.items` 与 `data.created_count`，部分失败退出码为 1，结果待核对为 3。重新执行命令是新请求，切勿整批重复提交。
 
 新建和更新用 `--fields JSON` 提交桌面端业务字段。项目更新需要当前 `version`。笔记新建使用 `contentMd`，画布新建使用 `title`，日程新建使用 `title` 和 `date`。删除需要 `--yes`，日程删除还需用 `--fields '{"version":1}'` 传入当前版本。项目列表支持 `--archived` 或 `--deleted`，用响应中的 `nextOffset` 作为下一次的 `--offset`。
 

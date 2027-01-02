@@ -1,10 +1,11 @@
 import type { Pool, PoolClient } from 'pg'
-import type { CanonicalCompletionInput, CanonicalFinalizationPort, CanonicalRunContext, RunCheckpoint, RunIdentity } from '@gugu/core/agent'
-import type { ProviderRuntime } from '@gugu/core/providers'
+import type { CanonicalCompletionInput, RunIdentity } from '@gugu/agent/models'
+import type { CanonicalFinalizationPort } from '@gugu/agent/ports'
+import type { ProviderRuntime } from '@gugu/agent/providers/index'
 import type { ImActor } from '@gugu/core/im/access'
-import type { AgentRunHistoryWrite } from '../../../agent/run/store.js'
+import type { StagePostgresHistory } from '@gugu/agent-host/postgres/history'
 import type { ImAgentReconstructorOptions } from '../agent/reconstruct.js'
-import type { AgentUsageConfig } from '../../../agent/run/usage.js'
+import type { AgentUsageConfig } from '@gugu/agent-store/run/postgres/usage'
 
 export type ImReflectionScope = { type:'owner'|'group'|'platform-user'; id:string }
 /** 不含wire/凭据。来源来自成功history事务中的真实v3调度与密封入站收据。 */
@@ -55,7 +56,7 @@ export interface ImReflectionServiceOptions {
   leaseMs?:number
   pollMs?:number
 }
-export type ImReflectionHistoryHook=(client:PoolClient,identity:RunIdentity,history:AgentRunHistoryWrite<CanonicalRunContext>,checkpoint:RunCheckpoint<CanonicalRunContext>)=>Promise<void>
+export type ImReflectionHistoryHook = StagePostgresHistory
 export interface ImReflectionService {
   historyHook:ImReflectionHistoryHook
   stageCompaction?(client:PoolClient,identity:RunIdentity,coveredUserIds:readonly string[]):Promise<void>

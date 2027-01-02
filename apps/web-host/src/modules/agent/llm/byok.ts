@@ -10,7 +10,7 @@ function resolveByokLlmWithValue<T extends Record<string, unknown>>(base: T, row
     model: row.model || base.model, image: row.image, video: row.video, audio: row.audio, image_detail: row.image_detail, is_byok: true, web_search_enabled: row.web_search_enabled,
     ollama_api_mode: row.provider === 'ollama' && ['', 'native'].includes(row.api_format) ? 'native' : 'openai',
     ...(row.max_tokens == null ? {} : { max_tokens: row.max_tokens }), ...(row.context_tokens == null ? {} : { context_tokens: row.context_tokens }),
-    thinking: row.thinking, reasoning_effort: row.reasoning_effort || '', reasoning_persistence: row.reasoning_persistence }
+    thinking: row.thinking, reasoning_persistence: row.reasoning_persistence }
 }
 
 export function resolveByokLlm<T extends Record<string, unknown>>(base: T, row: ByokCredential | null, decryptValue: (row: ByokCredential) => string, defaultBaseUrl: (provider: string, format: string) => string, strict = false): T {

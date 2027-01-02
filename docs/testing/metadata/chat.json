@@ -134,5 +134,69 @@
     "productionEntry": "聊天回复提示音与桌面站内通知",
     "keyBehavior": "聊天内聚焦时静音，切出、收起和后台会话各提醒一次且重复事件不补响；桌面站内通知经主进程投递，权限状态从原生宿主刷新，拒绝时不投递",
     "ci": "frontend"
+  },
+  "apps/ui/tests/chat/composables/useSessionApproval.test.ts": {
+    "domain": "chat",
+    "layer": "L2",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/shared/components/common/gugu-chat/sessions/useSessionApproval.ts",
+    "keyBehavior": "切换会话时保持权限状态与目标一致",
+    "ci": "frontend"
+  },
+  "apps/ui/tests/chat/persistent-run-indicator.test.ts": {
+    "domain": "chat",
+    "layer": "L1",
+    "owner": "apps/ui/src/shared/components/common/gugu-chat/common/PersistentRunIndicator.vue",
+    "productionEntry": "apps/ui/src/shared/components/common/gugu-chat/common/PersistentRunIndicator.vue",
+    "keyBehavior": "持续计时来源切换、到期与续期保持一致",
+    "ci": "frontend"
+  },
+  "apps/ui/e2e/chat-tool-drawer.spec.ts": {
+    "domain": "chat-tools",
+    "layer": "L3",
+    "owner": "apps/ui/src/shared/components/common/gugu-chat/messages/tools",
+    "productionEntry": "apps/ui/src/shared/components/common/gugu-chat/messages/tools/GuguChatToolActivity.vue",
+    "keyBehavior": "工具抽屉展开收起与高度动画交互回归",
+    "ci": "manual"
+  },
+  "apps/ui/tests/chat/turn-summary.test.ts": {
+    "domain": "chat-tools",
+    "layer": "L1",
+    "owner": "apps/ui/src/shared/components/common/chat/messages/tools",
+    "productionEntry": "apps/ui/src/shared/components/common/chat/messages/tools/turnSummary.ts",
+    "keyBehavior": "工作摘要分段、问答与引导前后保留智能视图和导航、耗时回退",
+    "ci": "frontend"
+  },
+  "apps/ui/tests/chat/local-path-links.test.ts": {
+    "domain": "chat-rendering",
+    "layer": "L1",
+    "owner": "apps/ui/src/shared/components/common/chat/messages",
+    "productionEntry": "apps/ui/src/shared/components/common/chat/messages/markdown.ts",
+    "keyBehavior": "正文与行内代码中的本地文件、文件夹路径渲染为链接，跳过围栏代码块、危险路径与普通 URL",
+    "ci": "frontend"
+  },
+  "apps/ui/tests/chat/turn-artifacts.test.ts": {
+    "domain": "chat-tools",
+    "layer": "L1",
+    "owner": "apps/ui/src/shared/components/common/chat/messages/tools",
+    "productionEntry": "apps/ui/src/shared/components/common/chat/messages/tools/turnArtifacts.ts",
+    "keyBehavior": "send_item 回执按文件库引用去重并区分文件与文件夹，批量部分失败只保留已发送项",
+    "ci": "frontend"
+  },
+  "apps/ui/tests/chat/composables/useSessionSnapshots.test.ts": {
+    "domain": "chat",
+    "layer": "L1",
+    "owner": "apps/ui/src/shared/components/common/chat/sessions/useSessionSnapshots.ts",
+    "productionEntry": "apps/ui/src/shared/components/common/chat/sessions/useSessionSnapshots.ts",
+    "keyBehavior": "会话快照缓存与账号隔离",
+    "ci": "ui"
+  },
+  "apps/ui/tests/chat/streamPerformance.test.ts": {
+    "domain": "chat",
+    "layer": "L2",
+    "owner": "apps/ui/src/shared/components/common/chat/",
+    "productionEntry": "apps/ui/src/shared/components/common/chat/",
+    "keyBehavior": "流式渲染、工具行与表格更新的性能边界",
+    "ci": "ui"
   }
 }

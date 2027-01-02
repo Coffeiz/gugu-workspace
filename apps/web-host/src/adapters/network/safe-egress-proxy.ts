@@ -1,6 +1,6 @@
 import { lookup } from 'node:dns/promises'
 import { isIP } from 'node:net'
-import { createAgentWebEgress } from '@gugu/core/tools'
+import { createAgentWebEgress } from '@gugu/agent/tools/web/streamed-http-get'
 import { ProviderError } from '@gugu/model-gateway/providers'
 import { createNodeProviderTransport } from '@gugu/model-gateway/node'
 import type { SafeEgressReadSettings } from '@gugu/core/preferences/safe-egress'

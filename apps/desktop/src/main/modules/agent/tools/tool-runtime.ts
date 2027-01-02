@@ -1,25 +1,27 @@
+import { collaborationEventName, collaborationDirectory } from '@gugu/agent/tools/agents/directory'
 import type { SqlDataRuntime } from '@gugu/core/data'
-import type { PreparedToolDefinition, RunIdentity } from '@gugu/core/agent'
-import type { ToolPort } from '@gugu/core/agent'
-import type { ToolDefinition } from '@gugu/core/tools'
+import type { PreparedToolDefinition, RunIdentity } from '@gugu/agent/models'
+import type { ToolPort } from '@gugu/agent/ports'
+import type { ToolDefinition } from '@gugu/agent/tools/contracts'
 import type { AgentSkillRuntimePorts } from '@gugu/core/skills'
 import type { McpToolLookup } from '@gugu/core/mcp/tool-directory'
+import type { AgentUsagePort } from '@gugu/agent/tools/agents/usage'
 import type { createDesktopMcpCrypto } from '@gugu/core/host/tools'
-import type { createOwnerToolRegistry } from '@gugu/core/tools/owner'
+import type { createOwnerToolRegistry } from '@gugu/agent-host/tools/owner'
 import { createNodeProviderTransport, desktopTransportOptions, type NodeProviderTransportOptions } from '@gugu/model-gateway/providers/transport/node'
 import { createDesktopMcpAgentRuntime } from '@gugu/core/mcp/desktop-agent-runtime'
-import { createChatToolRegistry } from '@gugu/core/agent/scenes/chat'
+import { createChatToolRegistry } from '@gugu/agent-host/tools/chat'
 import { createMcpAgentToolPorts, type AgentMcpToolPortsOptions } from '@gugu/core/mcp/agent-tools'
-import { createToolRegistry } from '@gugu/core/tools'
-import { createSearchToolsTool, createUseSkillTool } from '@gugu/core/tools'
-import { createTimeTool, type ToolClock } from '@gugu/core/host/tools'
-import { createCallToolAdapter, rejectAdapterCall, resolveCallTool } from '@gugu/core/host/tools'
-import { createGroupContextSearchTool } from '@gugu/core/tools'
+import { createToolRegistry } from '@gugu/agent/tools/registry'
+import { createSearchToolsTool, createUseSkillTool } from '@gugu/agent/tools/meta/index'
+import { createTimeTool, type ToolClock } from '@gugu/agent/tools/time/index'
+import { createCallToolAdapter, rejectAdapterCall, resolveCallTool } from '@gugu/agent/tools/meta/call-adapter'
+import { createGroupContextSearchTool } from '@gugu/agent/tools/im/group-context'
 import { createDesktopGroupContextSearch } from '@gugu/core/host/im'
 import { desktopImGroupRunEvent } from '@gugu/core/host/im'
-import { createHttpGetTool, type HttpGetPort } from '@gugu/core/tools'
-import { imCanUseTool, imFilePathPermission, imUnavailableTool } from '@gugu/core/agent/scenes/im'
-import { canonicalAgentToolName } from '@gugu/core/agent'
+import { createHttpGetTool, type HttpGetPort } from '@gugu/agent/tools/web/index'
+import { imCanUseTool, imFilePathPermission, imUnavailableTool } from '@gugu/agent/scenes/im/index'
+import { canonicalAgentToolName } from '@gugu/agent/tools/configuration'
 
 export function createDesktopToolRuntime(options: {
   db: SqlDataRuntime['db']
@@ -45,22 +47,24 @@ export function createDesktopToolRuntime(options: {
   researchAvailable: unknown
   imageSearchAvailable: unknown
   deepResearch: ToolDefinition
-  similarImageSearch: ToolDefinition
+  imageSearch: ToolDefinition
+  memberImageSearch?: ToolDefinition
   webSearch: ToolDefinition | undefined
   httpGet: HttpGetPort
   viewMedia: ToolDefinition
   sendFile: ToolDefinition | undefined
   memberSendFile?: ToolDefinition
   delegationTools: () => readonly ToolDefinition[]
+  agentUsage?: AgentUsagePort
 }) {
   const { db, ownerId, sessionId, interactive, imSession, groupChat, registry, mcpCrypto,
     resolveProxy, authorize, hostRequest, configuredAgentTools, desktopPrivateImOwner, skills, agentClock,
     groupScheduleList, scheduleWrites, scheduleImTarget, researchAvailable, imageSearchAvailable, deepResearch,
-    similarImageSearch, webSearch, httpGet, sendFile, delegationTools } = options
+    imageSearch, webSearch, httpGet, sendFile, delegationTools, agentUsage } = options
   // 可用性只决定是否开放新调用。已有调用的收据查询保留原工具的参数校验与运行授权。
   const recoveryTools = [
     ...(researchAvailable === true ? [] : [deepResearch]),
-    ...(imageSearchAvailable === true ? [] : [similarImageSearch]),
+    ...(imageSearchAvailable === true ? [] : [imageSearch]),
   ]
   const unavailableSearch = new Set(recoveryTools.map(tool => tool.definition.name))
   const searchRecovery = createToolRegistry({ tools: recoveryTools, authorize }).tools
@@ -93,12 +97,12 @@ export function createDesktopToolRuntime(options: {
     },
   }
   const groupDefinitions = [
-    createTimeTool(agentClock), createCallToolAdapter(), createSearchToolsTool(identity => configuredTools(identity)),
+    createTimeTool(agentClock), createCallToolAdapter(), createSearchToolsTool(identity => configuredTools(identity), groupSkillRegistry),
     createUseSkillTool(skills),
     groupScheduleList, ...scheduleWrites,
     createGroupContextSearchTool(createDesktopGroupContextSearch(db, identity => authorizeGroupTool(identity, 'group_context_search'))),
     ...(webSearch ? [webSearch] : []),
-    ...(imageSearchAvailable === true ? [similarImageSearch] : []),
+    ...(imageSearchAvailable === true ? [imageSearch] : []),
     createHttpGetTool(httpGet), options.viewMedia,
     ...(sendFile ? [sendFile] : []),
   ]
@@ -130,28 +134,44 @@ export function createDesktopToolRuntime(options: {
     tools: delegationTools(), authorize,
   }) : undefined
   const delegationNames = new Set(delegation?.catalog().map(tool => tool.name))
-  async function configuredTools(identity: RunIdentity, lookup?: McpToolLookup): Promise<PreparedToolDefinition[]> {
+  async function authorizedTools(identity: RunIdentity, lookup?: McpToolLookup): Promise<PreparedToolDefinition[]> {
     if (groupTools) {
       const [group, delegated] = await Promise.all([
         groupTools.capabilities(identity, lookup),
-        lookup || !delegation ? [] : delegation.capabilities(identity),
+        lookup?.server || !delegation ? [] : delegation.capabilities(identity),
       ])
       const allowedDelegation = await Promise.all(delegated.filter(tool => delegationNames.has(tool.name)
         && canonicalAgentToolName(tool.name) !== 'call_tool').map(async tool =>
         await authorizeGroupTool(identity, tool.name) ? tool : null))
-      const memberSchema = options.memberSendFile?.definition.schema
-      const visible = memberSchema && group.some(tool => tool.name === 'send_item')
+      const restricted = group.some(tool => tool.name === 'send_item' || tool.name === 'image_search')
         && !await authorizeGroupTool(identity, imFilePathPermission)
-        ? group.map(tool => tool.name === 'send_item' ? { ...tool, schema: memberSchema } : tool)
-        : group
+      const visible = restricted ? group.map(tool => {
+        const member = tool.name === 'send_item' ? options.memberSendFile : tool.name === 'image_search' ? options.memberImageSearch : undefined
+        return member ? { ...tool, schema: member.definition.schema } : tool
+      }) : group
       return [...visible, ...allowedDelegation.filter((tool): tool is PreparedToolDefinition => tool !== null)]
     }
     const actor = imSession ? await desktopPrivateImOwner(identity) : null
     if (imSession && !actor) return []
     const definitions = [...await mcpTools.capabilities(identity, lookup),
-      ...(lookup || !delegation ? [] : await delegation.capabilities(identity))]
+      ...(lookup?.server || !delegation ? [] : await delegation.capabilities(identity))]
     const allowed = new Set(await configuredAgentTools(definitions.map(tool => tool.name).filter(name => !actor || imCanUseTool(actor, name))))
     return definitions.filter(tool => allowed.has(tool.name))
+  }
+  async function configuredTools(identity: RunIdentity, lookup?: McpToolLookup) {
+    let definitions = await authorizedTools(identity, lookup)
+    // 与 packages/agent/src/context/prepare.ts 的动态 gate 对齐：无在线且支持额度查询的驱动时不暴露 agent_usage。
+    if (definitions.some(tool => tool.name === 'agent_usage')) {
+      const drivers = agentUsage ? await agentUsage.drivers(identity).catch(() => null) : null
+      if (!drivers || !drivers.length) definitions = definitions.filter(tool => tool.name !== 'agent_usage')
+    }
+    const names = collaborationDirectory(definitions).tools.map(t => t.name).filter(n => n.startsWith('agent_'))
+    if (!names.length) return definitions
+    const allowed = new Set(await configuredAgentTools(names))
+    const denied = names.filter(n => !allowed.has(n))
+    if (!denied.length) return definitions
+    return definitions.map(tool => /^(session|agent)_/.test(tool.name) ?
+      { ...tool, schema: { ...tool.schema, disabledCollaboration: denied } } : tool)
   }
   async function mayForward(name: string, identity: RunIdentity, signal?: AbortSignal) {
     const allowed = new Set((await configuredTools(identity, name.startsWith('mcp_') ? { names: [name] } : undefined)).map(tool => tool.name))
@@ -183,6 +203,9 @@ export function createDesktopToolRuntime(options: {
       return { call: { ...target.call, adapter: 'call_tool' } }
     },
     async dispatch(call, scope) {
+      const action = collaborationEventName(call.name, call.input)
+      if (action.startsWith('agent_') && !(await configuredAgentTools([action], scope.signal)).length)
+        return rejectAdapterCall('工具不存在或未开放')
       if (imSession && !groupTools) {
         const actor = await desktopPrivateImOwner(scope.identity, scope.signal)
         if (!actor || !imCanUseTool(actor, call.name)) {
@@ -195,7 +218,7 @@ export function createDesktopToolRuntime(options: {
         return delegation.tools.dispatch(call, scope)
       }
       if (groupTools) return groupTools.tools.dispatch(call, {
-        ...scope, discoverRelatedTools: () => configuredTools(scope.identity),
+        ...scope, discoverRelatedTools: lookup => configuredTools(scope.identity, lookup),
       })
       if (delegation && delegationNames.has(call.name)) {
         if (!(await configuredAgentTools([call.name], scope.signal)).length) return rejectAdapterCall('工具不存在或未开放')

@@ -4,8 +4,8 @@ import { asciiDecimalDigits, isDecimalDigits } from '@gugu/core/shared/unicode-d
 import { QqApiError } from './client.js';
 import type { createQqClient } from './client.js';
 
-export const QQ_ATTACHMENT_MAX_BYTES = 100 * 1024 * 1024;
-export const QQ_IMAGE_MAX_BYTES = 30 * 1024 * 1024;
+import { QQ_ATTACHMENT_MAX_BYTES, QQ_IMAGE_MAX_BYTES } from '../../runtime/media/limits.js';
+export { QQ_ATTACHMENT_MAX_BYTES, QQ_IMAGE_MAX_BYTES };
 const QQ_VOICE_MAX_BYTES = 20 * 1024 * 1024;
 const prefixBytes = 10_002_432;
 type Stage = 'input' | 'prepare' | 'part' | 'finish' | 'complete' | 'close';

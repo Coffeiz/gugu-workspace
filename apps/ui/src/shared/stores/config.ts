@@ -3,7 +3,7 @@ import { ref, reactive } from 'vue'
 import { useAdminStore } from './admin'
 
 // 后端对密码类字段返回 "****"，前端拿到后清空，存回时跳过空值（视为"未修改"）
-const PASSWORD_FIELDS = new Set(['password', 'api_key', 'oss_access_key_id', 'oss_access_key_secret', 'tavily_api_key', 'baidu_qianfan_api_key', 'deep_research_baidu_api_key', 'deep_research_you_api_key'])
+const PASSWORD_FIELDS = new Set(['password', 'api_key', 'oss_access_key_id', 'oss_access_key_secret', 'tavily_api_key', 'baidu_qianfan_api_key', 'image_search_deepseek_api_key', 'deep_research_baidu_api_key', 'deep_research_you_api_key'])
 
 function sanitizeForEdit(obj: Record<string, unknown>) {
   const out: Record<string, unknown> = {}
@@ -115,12 +115,12 @@ export const useConfigStore = defineStore('config', () => {
       deep_research_you_api_key: '',
       max_results: 5,
       rag_index_ttl_seconds: 30 * 24 * 3600,
-      similar_image_provider: 'baidu_qianfan',
-      similar_image_enabled: false,
+      image_search_provider: 'baidu_qianfan',
       baidu_qianfan_api_key: '',
-      similar_image_default_count: 15,
-      similar_image_timeout_seconds: 20,
-      similar_image_limit_daily: 10,
+      image_search_deepseek_api_key: '',
+      image_search_default_count: 15,
+      image_search_timeout_seconds: 20,
+      image_search_limit_daily: 10,
     },
     smtp: {
       enabled: true,
@@ -163,7 +163,15 @@ export const useConfigStore = defineStore('config', () => {
       if (data.im) Object.assign(cfg.im, data.im)
       if (data.agent)   Object.assign(cfg.agent,   data.agent)
       if (data.quota)   Object.assign(cfg.quota,   data.quota)
-      if (data.search)  Object.assign(cfg.search,  sanitizeForEdit(data.search))
+      if (data.search) {
+        const search = sanitizeForEdit(data.search)
+        for (const name of ['provider', 'default_count', 'limit_daily', 'timeout_seconds']) {
+          const key = 'image_search_' + name
+          if (!(key in search) && 'similar_image_' + name in search) search[key] = search['similar_image_' + name]
+          delete search['similar_image_' + name]
+        }
+        Object.assign(cfg.search, search)
+      }
       if (data.smtp) {
         secretSet.smtpPassword = data.smtp.password === '****'
         Object.assign(cfg.smtp, sanitizeForEdit(data.smtp))
@@ -198,7 +206,9 @@ export const useConfigStore = defineStore('config', () => {
       }
       for (const [section, vals] of Object.entries(cleanPatch)) {
         const target = (cfg as Record<string, Record<string, unknown>>)[section]
-        if (target) Object.assign(target, vals)
+        if (target) Object.assign(target, section === 'search'
+          ? Object.fromEntries(Object.entries(vals).map(([key, value]) => [key, PASSWORD_FIELDS.has(key) ? '' : value]))
+          : vals)
       }
       if (cleanPatch.embedding?.api_key) secretSet.embeddingApiKey = true
       if (cleanPatch.smtp?.password) secretSet.smtpPassword = true

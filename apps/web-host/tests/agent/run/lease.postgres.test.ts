@@ -2,9 +2,9 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { Pool } from 'pg'
 import test from 'node:test'
-import { RunStoreRejected, type RunIdentity } from '@gugu/core/agent'
-import { createPostgresAgentRunStartupStore } from '../../../src/modules/agent/run/start.js'
-import { createPostgresAgentRunLeasePort } from '../../../src/modules/agent/run/lease.js'
+import { RunStoreRejected, type RunIdentity } from '@gugu/agent/models'
+import { createPostgresAgentRunStartupStore } from '@gugu/agent-store/run/postgres/start'
+import { createPostgresAgentRunLeasePort } from '@gugu/agent-store/run/postgres/lease'
 
 const databaseUrl = process.env.GUGU_WEBUI_TEST_DATABASE_URL
 const ownerId = '00000000-0000-4000-8000-000000000081'

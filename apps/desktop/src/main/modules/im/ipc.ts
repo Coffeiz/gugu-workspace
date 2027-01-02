@@ -5,28 +5,38 @@ import { DESKTOP_CHANNELS, type DesktopImConnectionState } from '@gugu/core/desk
 import type { createDesktopQqPairing } from './connect/platforms/qq/index.js'
 import type { createDesktopWechatPairing } from './connect/platforms/wechat/index.js'
 import type { createDesktopFeishuPairing } from './connect/platforms/feishu/index.js'
+import { isDesktopCredentialDecryptError } from '../auth/store.js'
 import { DesktopError } from '../../core-host.js'
 import type { IpcHandlers } from '../../adapters/ipc/types.js'
 import type { createDesktopTelegramGateway } from './gateway/platforms/telegram/index.js'
 
 export function telegramHandlers(gateway: ReturnType<typeof createDesktopTelegramGateway>): IpcHandlers {
+  async function execute(command: unknown) {
+    if (command && typeof command === 'object' && 'action' in command) {
+      switch (command.action) {
+        case 'status': return gateway.snapshot()
+        case 'bindingCode': return gateway.bindingCode()
+        case 'save': return gateway.save('input' in command ? command.input : null)
+        case 'enable': return gateway.enable()
+        case 'disable': return gateway.disable()
+        case 'updateGroupSettings':
+          if ('patch' in command && command.patch && typeof command.patch === 'object' && !Array.isArray(command.patch))
+            return gateway.updateGroupSettings(command.patch as never)
+        case 'setPrivateStreaming':
+          if ('enabled' in command && typeof command.enabled === 'boolean') return gateway.setPrivateStreaming(command.enabled)
+      }
+    }
+    throw new DesktopError('invalid_request', 'Telegram 网关操作无效')
+  }
   return {
     [DESKTOP_CHANNELS.telegramGateway]: async command => {
-      if (command && typeof command === 'object' && 'action' in command) {
-        switch (command.action) {
-          case 'status': return gateway.snapshot()
-          case 'bindingCode': return gateway.bindingCode()
-          case 'save': return gateway.save('input' in command ? command.input : null)
-          case 'enable': return gateway.enable()
-          case 'disable': return gateway.disable()
-          case 'updateGroupSettings':
-            if ('patch' in command && command.patch && typeof command.patch === 'object' && !Array.isArray(command.patch))
-              return gateway.updateGroupSettings(command.patch as never)
-          case 'setPrivateStreaming':
-            if ('enabled' in command && typeof command.enabled === 'boolean') return gateway.setPrivateStreaming(command.enabled)
-        }
+      try {
+        return await execute(command)
+      } catch (error) {
+        if (error instanceof DesktopError && isDesktopCredentialDecryptError(error))
+          throw new DesktopError('credential_decrypt', error.message)
+        throw error
       }
-      throw new DesktopError('invalid_request', 'Telegram 网关操作无效')
     },
   }
 }

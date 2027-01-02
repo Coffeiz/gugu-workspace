@@ -36,15 +36,14 @@ html[data-theme][data-family] :is(
   -webkit-backdrop-filter: none;
 }
 
-.popup-menu-host > .popup-menu-item + .popup-menu-item { margin-block-start: var(--option-gap); }
-
 /* Item paint is scoped to real generic popup containers. Do not target .popup-menu-item globally:
    AppSidebar's settings menu deliberately has its own edge-to-edge pseudo-element hover geometry. */
 html[data-theme][data-family] :is(.popup-menu, .popup-menu-dark) .popup-menu-item {
   color: var(--popup-item-fg);
   transition:
     color var(--motion-hover-control) var(--motion-ease-standard),
-    background-color var(--motion-hover-control) var(--motion-ease-standard);
+    background-color var(--motion-hover-control) var(--motion-ease-standard),
+    font-weight var(--motion-hover-control) var(--motion-ease-standard);
 }
 html[data-theme][data-family] :is(.popup-menu, .popup-menu-dark) .popup-menu-item:hover:not(:disabled) {
   color: var(--popup-item-fg);
@@ -76,7 +75,8 @@ html[data-theme][data-family] :is(.dp-period, .dp-nav, .dp-day, .dp-year-btn, .d
   transition:
     color var(--motion-hover-control) var(--motion-ease-standard),
     background-color var(--motion-hover-control) var(--motion-ease-standard),
-    box-shadow var(--motion-hover-control) var(--motion-ease-standard);
+    box-shadow var(--motion-hover-control) var(--motion-ease-standard),
+    font-weight var(--motion-hover-control) var(--motion-ease-standard);
 }
 html[data-theme][data-family] .dp-period-caret {
   transition: transform var(--motion-hover-control) var(--motion-ease-standard);
@@ -120,9 +120,14 @@ html[data-theme][data-family] :is(.menu-pop-leave-active, .dp-pop-leave-active, 
     opacity var(--popup-leave-duration) var(--popup-leave-easing),
     transform var(--popup-leave-duration) var(--popup-leave-easing);
 }
-html[data-theme][data-family] :is(.menu-pop-enter-from, .menu-pop-leave-to, .dp-pop-enter-from, .dp-pop-leave-to) {
+html[data-theme][data-family] :is(.dp-pop-enter-from, .dp-pop-leave-to) {
   opacity: 0;
   transform: scale(.96) translateY(-2px);
+}
+/* 菜单弹层带有 backdrop-filter，缩放过渡结束时会引发 SVG 图标亚像素回弹，改用纯位移保持布局稳定。 */
+html[data-theme][data-family] :is(.menu-pop-enter-from, .menu-pop-leave-to) {
+  opacity: 0;
+  transform: translateY(-2px);
 }
 html[data-theme][data-family] :is(.notif-pop-enter-from, .notif-pop-leave-to) {
   opacity: 0;

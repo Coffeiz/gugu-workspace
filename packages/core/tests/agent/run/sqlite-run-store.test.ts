@@ -1,7 +1,9 @@
+import { createSqliteEffectQueue, stageSessionEffect } from '@gugu/agent-store/effects/sqlite'
+import { sqliteAgentBindings } from '@gugu/agent-host/sqlite/bindings'
 import { initialCheckpoint } from '../../fixtures/run-checkpoint.js'
-import { flushBackgroundWaits, registerBackgroundWait } from '../../../src/agent/subagent/background-wait.js'
-import { createAgentInbox } from '../../../src/agent/subagent/inbox.js'
-import { desktopFileReferenceKey, readDesktopTurnReferences, resolveDesktopChatReferences } from '../../../src/agent/sessions/desktop-references.js'
+import { flushBackgroundWaits, registerBackgroundWait } from '@gugu/agent-store/subagent/background-wait'
+import { createAgentInbox } from '@gugu/agent-store/subagent/inbox'
+import { desktopFileReferenceKey, readDesktopTurnReferences, resolveDesktopChatReferences } from '../../../src/sessions/desktop-references.js'
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdtemp, rename, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -9,33 +11,37 @@ import { join } from 'node:path'
 import { sql } from 'kysely'
 import { expect, it, vi } from 'vitest'
 import { initializeSqlite, openSqliteRuntime } from '../../../src/data/sqlite.js'
-import { createDesktopAgentSession, readDesktopAgentMessages } from '../../../src/agent/sessions/desktop.js'
-import { createSubagentDeliveryStore } from '../../../src/agent/subagent/delivery-store.js'
-import { createSqliteAgentRunLeasePort, createSqliteAgentRunStore } from '../../../src/agent/run/sqlite-store.js'
-import { createAgentRunCodec } from '../../../src/agent/run/codec.js'
-import { createDesktopAgentEventReader } from '../../../src/runtime/desktop-agent-events.js'
-import { createDesktopMemoryFiles } from '../../../src/agent/memory/desktop-files.js'
-import { createSqliteRememberMemory } from '../../../src/agent/memory/sqlite.js'
-import { compactDesktopSession } from '../../../src/runtime/desktop-manual-compaction.js'
-import { applyRememberEdit } from '../../../src/agent/memory/remember.js'
-import { settleExclusiveSqliteAgentRuns, settleStoppedSqliteAgentRun } from '../../../src/agent/run/sqlite-recovery.js'
-import { loadSqliteAgentRunSecret } from '../../../src/agent/run/sqlite-secret.js'
-import { createSqliteAgentPersistence, createSqliteAgentRuntime } from '../../../src/agent/run/sqlite-runtime.js'
-import { admitSqliteBackgroundWake, createSqliteAgentAdmission } from '../../../src/agent/run/sqlite-admission.js'
-import { createSqliteAgentRunCoordination } from '../../../src/agent/run/sqlite-coordination.js'
-import { applySqliteAgentSnapshot, createSqliteAgentSessionSource } from '../../../src/agent/context/sqlite-source.js'
-import { savePreparedContext } from '../../../src/agent/context/history/attachment-refs.js'
-import { prepareContext } from '../../../src/agent/context/assemble.js'
-import { selectSessionHistory, restoreHistoryForRequest } from '../../../src/agent/context/history/ordering.js'
-import { formatAgentHistoryMessageTime } from '../../../src/agent/context/history/time.js'
-import { contentText } from '../../../src/agent/context/compaction.js'
-import { MessageArea, stableJson } from '../../../src/agent/context/history/canonical-history.js'
-import { createSessionRagSource } from '../../../src/agent/rag/session-index-source.js'
-import { createSqlRagRebuildWorker } from '../../../src/agent/rag/rebuild-worker.js'
-import { writeSqliteAgentHistory } from '../../../src/agent/run/sqlite-history.js'
-import { contextAccessScopeHash, createCanonicalSourceLoader } from '../../../src/agent/context/prepare.js'
+import { createDesktopAgentSession } from '../../../src/sessions/desktop.js'
+import { readDesktopAgentMessages } from '@gugu/agent-host/sessions/desktop'
+import { createSubagentDeliveryStore } from '@gugu/agent-store/subagent/registration'
+import { createSqliteAgentRunLeasePort } from '@gugu/agent-store/run/sqlite/store'
+import { createSqliteAgentRunStore } from '@gugu/agent-host/sqlite/store'
+import { createAgentRunCodec } from '@gugu/agent/harness/persistence/codec'
+import { createDesktopAgentEventReader } from '@gugu/agent-host/desktop/agent-events'
+import { createDesktopMemoryFiles } from '../../../src/memory/agent-desktop-files.js'
+import { createSqliteRememberMemory } from '../../../src/memory/agent-sqlite.js'
+import { compactDesktopSession } from '@gugu/agent-host/desktop/manual-compaction'
+import { applyRememberEdit } from '@gugu/agent/memory/remember'
+import { settleExclusiveSqliteAgentRuns, settleStoppedSqliteAgentRun } from '@gugu/agent-host/sqlite/recovery'
+import { loadSqliteAgentRunSecret } from '@gugu/agent-host/sqlite/secret'
+import { createSqliteAgentPersistence, createSqliteAgentRuntime } from '@gugu/agent-host/sqlite'
+import { admitSqliteBackgroundWake } from '@gugu/agent-store/run/sqlite/admission'
+import { createSqliteAgentAdmission } from '@gugu/agent-host/sqlite/admission'
+import { createSqliteAgentRunCoordination } from '@gugu/agent-store/run/sqlite/coordination'
+import { applySqliteAgentSnapshot } from '@gugu/agent-store/context/source'
+import { createSqliteAgentSessionSource } from '@gugu/agent-host/sqlite/source'
+import { savePreparedContext } from '@gugu/agent/context/history/attachment-refs'
+import { prepareContext } from '@gugu/agent/context/assemble'
+import { selectSessionHistory, restoreHistoryForRequest } from '@gugu/agent/context/history/ordering'
+import { formatAgentHistoryMessageTime } from '@gugu/agent/context/history/time'
+import { contentText } from '@gugu/agent/context/compaction'
+import { MessageArea, stableJson } from '@gugu/agent/context/history/canonical-history'
+import { createSessionRagSource } from '../../../src/rag/session-index-source.js'
+import { createSqlRagRebuildWorker } from '../../../src/rag/rebuild-worker.js'
+import { writeSqliteAgentHistory } from '@gugu/agent-host/sqlite/history'
+import { contextAccessScopeHash, createCanonicalSourceLoader } from '@gugu/agent/context/prepare'
 import { ProviderStreamSanitizer, stripThinking } from '@gugu/model-gateway/providers'
-import type { CanonicalRunContext, CurrentUser, RunCheckpoint, RunEvent } from '../../../src/agent/models.js'
+import type { CanonicalRunContext, CurrentUser, RunCheckpoint, RunEvent } from '@gugu/agent/models'
 
 it('桌面快照重启后可恢复，未变上下文复用密文且提交失败不会推进版本', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-sqlite-checkpoint-context-'))
@@ -537,6 +543,7 @@ it('共享聊天服务通过 SQLite 原子登记，重复发送只重放同一�
       const source = createSqliteAgentSessionSource(runtime.db)
       const committed = [] as Array<Promise<Awaited<ReturnType<typeof readDesktopAgentMessages>>>>
       const { store, leases, createChat } = createSqliteAgentPersistence<CanonicalRunContext>({
+        bindings: sqliteAgentBindings,
         db: runtime.db,
         secret: '合成密钥',
         admission: { onCommitted: identity => {
@@ -613,12 +620,12 @@ it('共享聊天服务通过 SQLite 原子登记，重复发送只重放同一�
       const first = await collect(await service.start(ownerId, input, undefined))
       const second = await collect(await service.start(ownerId, input, undefined))
       expect(first.map(event => event.type)).toEqual(['session_id', 'done'])
-      expect(second).toEqual(first)
+      expect(second).toEqual(first.map(event => ({ ...event, replayed: true })))
       expect(starts).toBe(1)
       expect(await admission.active(ownerId, session.id)).toEqual({ identity: null, executionState: 'idle' })
       const runId = String(first[0]?.run_id)
       const resumed = await service.resume(ownerId, session.id, undefined, runId)
-      expect(resumed && await collect(resumed)).toEqual(first.slice(1))
+      expect(resumed && await collect(resumed)).toEqual(second.slice(1))
       expect(await service.resume(randomUUID(), session.id, undefined, runId)).toBeNull()
       const rows = await sql<{ content: string; history_anchor_seq: number | null }>`
         SELECT content,history_anchor_seq FROM agent_messages WHERE session_id=${session.id} ORDER BY message_seq`.execute(runtime.db)
@@ -701,6 +708,7 @@ it('SQLite 共享 Agent 实际执行模型请求，下一轮读取已落库的�
       const keyPath = path + '.agent-run-key'
       if (process.platform !== 'win32') expect((await stat(keyPath)).mode & 0o777).toBe(0o600)
       const agent = createSqliteAgentRuntime({
+        bindings: sqliteAgentBindings,
         db: runtime.db, secret, admission: {},
         projection: { async interaction() { throw new Error('测试不触发交互') } },
         context: {
@@ -753,7 +761,7 @@ it('SQLite 共享 Agent 实际执行模型请求，下一轮读取已落库的�
         expect(requests.at(-1)).toContain('合成模型回复')
         expect(requests.at(-1)).toContain('第二条合成提问')
         const replay = await agent.service.resume(ownerId, session.id, undefined, String(first[0]?.run_id))
-        const replayed = first.slice(1).map(event => event.type === 'display_event' ? { ...event, replayed: true } : event)
+        const replayed = first.slice(1).map(event => ['display_event', 'done'].includes(event.type) ? { ...event, replayed: true } : event)
         expect(replay && await collect(replay)).toEqual(replayed)
         const readEvents = createDesktopAgentEventReader(runtime.db, path, ownerId)
         const runId = String(first[0]?.run_id)
@@ -776,7 +784,8 @@ it('SQLite 共享 Agent 实际执行模型请求，下一轮读取已落库的�
         expect(wakeAnchor).not.toBeNull()
         const wakeEvents = await collect(agent.harness.start(wake))
         expect(wakeEvents.at(-1)).toMatchObject({ type: 'final', payload: { status: 'completed' } })
-        expect(requests.at(-1)).toContain('timedOut')
+        expect(requests.at(-1)).toContain('[timed_out]true')
+        expect(requests.at(-1)).toContain('[tool_result]agent_wait')
         expect(await inbox.pending(wake)).toEqual([])
         const admission = createSqliteAgentAdmission(runtime.db)
         const next = await admission.prepare(ownerId, { session_id: session.id, message: '待取消的合成消息' })
@@ -1107,6 +1116,10 @@ it.each([
       expect(next.baselineSeq).toBe(1)
       const restored = selectSessionHistory(identity, next.rows, next.baselineSeq).rows
       expect(restored[0]).toMatchObject({ role: 'summary', coversUntilSeq: 1 })
+      const bounded = await source.historyReader.read(identity, undefined, next.baselineSeq)
+      expect(bounded.rows).not.toContainEqual(expect.objectContaining({ content: '旧历史' }))
+      expect(bounded.baselineIdentity).toEqual(next.baselineIdentity)
+      expect(selectSessionHistory(identity, bounded.rows, bounded.baselineSeq).rows).toEqual(restored)
       expect(restored[0]!.content).toContain(exactCoverage ? inlineSummary : '旧历史')
       const original = await sql`SELECT content FROM agent_messages WHERE session_id=${session.id} AND message_seq=1`.execute(db)
       expect(original.rows).toEqual([{ content: '旧历史' }])
@@ -1133,7 +1146,7 @@ it('桌面只引用文件技能时仍可准入并冻结可信引用信息', asyn
     await initializeSqlite(path)
     const { runtime, ownerId } = await openSqliteRuntime(path)
     try {
-      const { createUserSkillBundle } = await import('../../../src/agent/skills/bundle-store.js')
+      const { createUserSkillBundle } = await import('@gugu/agent/skills/bundle-store')
       await createUserSkillBundle(directory, ownerId, 'demo', '---\nname: 文件技能\ndescription: 描述\n---\n秘密正文')
       const session = await runtime.db.transaction().execute(tx => createDesktopAgentSession(tx, ownerId, '测试会话'))
       const admission = createSqliteAgentAdmission(runtime.db, { skillDataRoot: directory })
@@ -1143,6 +1156,179 @@ it('桌面只引用文件技能时仍可准入并冻结可信引用信息', asyn
       expect(row!.content_json).toContain('文件技能')
       expect(row!.content_json).not.toContain('秘密正文')
       expect(row!.content_json).not.toContain('伪造')
+    } finally { await runtime.close() }
+  } finally { await rm(directory, { recursive: true, force: true }) }
+})
+
+it('WAL 双连接竞争同一运行时仅一个租约生效，接管后旧租约释放不能覆盖新租约', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'agent-wal-'))
+  const path = join(directory, 'data.db')
+  try {
+    await initializeSqlite(path)
+    const { runtime, ownerId } = await openSqliteRuntime(path)
+    try {
+      const peer = await openSqliteRuntime(path)
+      try {
+        for (const r of [runtime, peer.runtime]) await sql`PRAGMA busy_timeout=20`.execute(r.db)
+        const mode = await sql<{ journal_mode: string }>`PRAGMA journal_mode`.execute(peer.runtime.db)
+        expect(mode.rows[0]?.journal_mode).toBe('wal')
+        const session = await runtime.db.transaction().execute(tx => createDesktopAgentSession(tx, ownerId, '并发恢复'))
+        const id = { ownerId, sessionId: String(session.id), runId: randomUUID() }
+        let now = Date.now()
+        const ports = [runtime, peer.runtime].map(r => createSqliteAgentRunLeasePort(r.db, { now: () => now }))
+        const claims = await Promise.all(ports.map(port => port.acquire(id)))
+        expect(claims.filter(Boolean)).toHaveLength(1)
+        const first = claims.findIndex(Boolean)
+        const next = ports[1 - first]!
+        now += 3_600_000
+        const lease = await next.acquire(id)
+        expect(lease).toBeTruthy()
+        await ports[first]!.release(id, claims[first]!)
+        expect(await ports[first]!.acquire(id)).toBeNull()
+        await next.release(id, lease!)
+      } finally { await peer.runtime.close() }
+    } finally { await runtime.close() }
+  } finally { await rm(directory, { recursive: true, force: true }) }
+})
+
+it('外部智能体转入咕咕的正文与来源独立保存，不能触发用户目标命令', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'gugu-agent-source-'))
+  try {
+    const path = join(directory, 'core.db')
+    await initializeSqlite(path)
+    const { runtime, ownerId } = await openSqliteRuntime(path)
+    try {
+      const session = await runtime.db.transaction().execute(tx => createDesktopAgentSession(tx, ownerId, '目标'))
+      const input = { session_id: session.id, message: '/goal 整理资料', client_message_id: 'test-transfer',
+        agentSource: { id: 2147483649, title: '资料清单', driver: 'Codex' } }
+      const admission = createSqliteAgentAdmission(runtime.db)
+      const result = await admission.prepare(ownerId, input)
+      expect(result).toMatchObject({ goalMode: false })
+      expect(await readDesktopAgentMessages(runtime.db, ownerId, session.id)).toMatchObject([
+        { text: input.message, agentMessage: { from_session_id: input.agentSource.id, from_session_title: '资料清单', from_agent: 'Codex' } },
+      ])
+      await expect(admission.prepare(ownerId, { ...input, agentSource: undefined })).rejects.toThrow()
+    } finally { await runtime.close() }
+  } finally { await rm(directory, { recursive: true, force: true }) }
+})
+
+it('写入完成事件时磁盘满，保留已提交的发送结果，未确认的调用仍需核对', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'gugu-storage-'))
+  const path = join(directory, 'core.db')
+  try {
+    await initializeSqlite(path)
+    const { runtime, ownerId } = await openSqliteRuntime(path)
+    const { db } = runtime
+    try {
+      const store = createSqliteAgentRunStore(db, await loadSqliteAgentRunSecret(db, path), { async writeHistory() {} })
+      const leases = createSqliteAgentRunLeasePort(db)
+      for (const known of [true, false]) {
+        const session = await db.transaction().execute(tx => createDesktopAgentSession(tx, ownerId, '合成会话'))
+        const { identity } = await createSqliteAgentAdmission(db).prepare(ownerId, { session_id: session.id, message: '合成消息' })
+        const lease = (await leases.acquire(identity))!
+        const call = { id: 'send', name: 'agent_send', input: {} }
+        await store.create({
+          identity, version: 0, sequence: 1, status: 'running', phase: 'tools', round: 2, context: null,
+          calls: [call], inflightCall: known ? null : call,
+          toolResults: known ? [{ callId: call.id, result: { kind: 'completed', successful: true, mutated: true, value: { private: true } } }] : [],
+          displayTimeline: [{ eventId: 'send', kind: 'tool', runId: identity.runId, toolCallId: call.id,
+            roundId: identity.runId + ':2', toolStatus: 'running', createdAt: new Date().toISOString() }],
+        } as unknown as RunCheckpoint<unknown>, lease, [{ id: randomUUID(), identity, sequence: 1, round: 2, type: 'run_started', payload: {} }])
+        await leases.release(identity, lease)
+        // 只限制独立内存库的页数，取得真实驱动错误，不占满宿主磁盘。
+        const Driver = await import('@gugu/database/sqlite/driver').then(module => module.loadSqliteDriver())
+        const limited = new Driver(':memory:')
+        let cause: unknown
+        try {
+          limited.pragma('max_page_count = 1')
+          limited.exec('CREATE TABLE probe (id INTEGER)')
+        } catch (error) { cause = error }
+        finally { limited.close() }
+        expect(cause).toMatchObject({ code: 'SQLITE_FULL' })
+        await settleStoppedSqliteAgentRun(db, path, identity, undefined, new Error('合成诊断信息', { cause }))
+        const checkpoint = await store.read(identity)
+        expect(checkpoint).toMatchObject({ status: known ? 'failed' : 'unknown', errorCode: 'desktop_storage_full',
+          remoteStatusUnknown: !known, displayTimeline: [{ toolStatus: known ? 'success' : 'unknown' }] })
+        expect(checkpoint?.displayTimeline[0]).not.toHaveProperty('toolResult')
+        expect(JSON.stringify(await store.readEventsAfter(identity, 1))).not.toContain('合成诊断信息')
+      }
+    } finally { await runtime.close() }
+  } finally { await rm(directory, { recursive: true, force: true }) }
+})
+
+it('提交后任务随事务回滚，重启按目标有序领取，超时与回执丢失不会重复出站', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'gugu-effects-'))
+  const path = join(directory, 'core.db')
+  let now = 10_000
+  try {
+    await initializeSqlite(path)
+    const original = await openSqliteRuntime(path)
+    const ownerId = original.ownerId
+    let first: number
+    try {
+      const { db } = original.runtime
+      const session = () => db.transaction().execute(tx => createDesktopAgentSession(tx, ownerId, '合成测试'))
+      first = (await session()).id
+      const second = (await session()).id
+      async function stage(id: number, runId: string, fail = false) {
+        const identity = { ownerId, sessionId: String(id), runId }
+        await db.transaction().execute(async tx => {
+          await sql`UPDATE agent_sessions SET active_run_id=${runId},execution_state='running' WHERE id=${id}`.execute(tx)
+          expect(await stageSessionEffect(tx, { ...identity, ownerId: randomUUID() }, 'wake_final', now)).toBe(false)
+          expect(await stageSessionEffect(tx, identity, 'wake_final', now)).toBe(true)
+          expect(await stageSessionEffect(tx, identity, 'wake_final', now)).toBe(false)
+          if (fail) throw new Error('合成回滚')
+          await sql`UPDATE agent_sessions SET active_run_id=NULL,execution_state='idle' WHERE id=${id}`.execute(tx)
+        })
+      }
+      await expect(stage(first, 'rollback', true)).rejects.toThrow('合成回滚')
+      await stage(first, 'one')
+      await stage(first, 'later')
+      await stage(second, 'two')
+    } finally { await original.runtime.close() }
+    const { runtime } = await openSqliteRuntime(path)
+    try {
+      const { db } = runtime
+      const record = vi.fn()
+      now += 25
+      const queue = createSqliteEffectQueue(db, ownerId, () => now, { record })
+      expect(await createSqliteEffectQueue(db, randomUUID(), () => now).claim()).toEqual({ nextDue: null })
+      async function claim(run: string) {
+        const item = await queue.claim()
+        if (!('work' in item)) throw new Error('缺少提交后任务')
+        expect(item.work.identity.runId).toBe(run)
+        return item.work
+      }
+      const firstClaim = await claim('one')
+      expect(record).toHaveBeenCalledWith(expect.objectContaining({
+        name: 'effects.claimed', attributes: { kind: 'wake_final', attempt: 1, age_ms: 25, reason: 'claim1' },
+      }))
+      const other = await claim('two')
+      expect(await other.beginSend()).toBe(true)
+      expect(await queue.claim()).toEqual({ nextDue: now + 120_000 })
+      await firstClaim.finish('retry')
+      expect(record).toHaveBeenCalledWith(expect.objectContaining({
+        name: 'effects.settled', attributes: { kind: 'wake_final', attempt: 1, reason: 'retry1', backoff_ms: 1000 },
+      }))
+      expect(await queue.claim()).toEqual({ nextDue: now + 1000 })
+      now += 1000
+      const expired = await claim('one')
+      now += 120_000
+      expect(await expired.beginSend()).toBe(false)
+      const retry = await claim('one')
+      await expired.finish('accepted')
+      expect(await retry.beginSend()).toBe(true)
+      await retry.finish('retry')
+      await other.finish('accepted')
+      const last = await claim('later')
+      await last.finish('accepted')
+      now += 10_000_000
+      expect(await queue.claim()).toEqual({ nextDue: null })
+      expect((await sql`SELECT delivery_id,state FROM agent_session_notifications ORDER BY rowid`.execute(db)).rows).toEqual([
+        { delivery_id: 'one', state: 'unknown' }, { delivery_id: 'later', state: 'accepted' }, { delivery_id: 'two', state: 'unknown' },
+      ])
+      await sql`DELETE FROM agent_sessions WHERE id=${first}`.execute(db)
+      expect((await sql`SELECT delivery_id FROM agent_session_notifications`.execute(db)).rows).toEqual([{ delivery_id: 'two' }])
     } finally { await runtime.close() }
   } finally { await rm(directory, { recursive: true, force: true }) }
 })

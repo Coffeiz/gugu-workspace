@@ -1,8 +1,8 @@
 import { it,expect,vi } from 'vitest'
-import { createLinkButtonsTools, createWebLinkButtonDeliveryPort } from '../../../src/agent/tools/im/link-buttons.js'
-import { createToolRegistry } from '../../../src/agent/tools/registry.js'
+import { createLinkButtonsTools, createWebLinkButtonDeliveryPort } from '@gugu/agent/tools/im/link-buttons'
+import { createToolRegistry } from '@gugu/agent/tools/registry'
 it('链接按钮整组校验、可信身份、撤权及未知投递恢复',async()=>{
- const deliver=vi.fn(async(_input:Parameters<import('../../../src/agent/tools/im/link-buttons.js').LinkButtonDeliveryPort['deliver']>[0])=>({kind:'completed' as const,successful:true,mutated:true,value:{status:'sent',delivery:'native',button_count:1}}))
+ const deliver=vi.fn(async(_input:Parameters<import('@gugu/agent/tools/im/link-buttons').LinkButtonDeliveryPort['deliver']>[0])=>({kind:'completed' as const,successful:true,mutated:true,value:{status:'sent',delivery:'native',button_count:1}}))
  const reconcile=vi.fn(async()=>({kind:'unknown' as const}))
  let allowed=true
  const registry=createToolRegistry({tools:createLinkButtonsTools({deliver,reconcile}),authorize:async()=>allowed})
@@ -23,7 +23,7 @@ it('Web 按钮恢复重建相同 artifact，非 Web 身份不能伪造投递',as
  expect(sent).toMatchObject({kind:'completed',successful:true,artifact:{kind:'link_buttons',message:'入口',buttons:call.input.buttons}})
  expect(await registry.tools.reconcile(call,{...identity,roundId:'r:1'})).toEqual(sent)
  const buttons = Array.from({length:5}, (_, index) => ({
-   id:`project-${index}`, label:`示例项目 ${index}`, url:`gugu://open-object/project/${index + 1}`,
+   id:`project-${index}`, label:`示例项目 ${index}`, url:`https://example.test/project/${index + 1}`,
  }))
  const wrapped = {...call, input:{...call.input, buttons:{item:buttons}}}
  const wrappedSent = await registry.tools.dispatch(wrapped, scope)
@@ -33,7 +33,7 @@ it('Web 按钮恢复重建相同 artifact，非 Web 身份不能伪造投递',as
    ...buttons.slice(0,4), {...buttons[4],url:'javascript:alert(1)'},
  ]}}},scope)).toMatchObject({successful:false})
  expect(await registry.tools.dispatch(call,{...scope,identity:{...identity,ownerId:'other'}})).toEqual({kind:'unknown'})
- for(const url of ['https://[broken/', 'https://[not-ip]/', 'https://u@example.test/','https://example.test：443/','https://user＠example.test/','https://example.test／path','https://::@example.test/','data:text/html,test']){
+ for(const url of ['gugu://open-object/project/1', 'https://[broken/', 'https://[not-ip]/', 'https://u@example.test/','https://example.test：443/','https://user＠example.test/','https://example.test／path','https://::@example.test/','data:text/html,test']){
    expect(await registry.tools.dispatch({...call,input:{...call.input,buttons:[{id:'a',label:'查看',url}]}},scope)).toMatchObject({successful:false})
  }
  for(const url of ['https://[::1]/','https://@example.test/','https://:@example.test/','mailto:a@example.test']){
@@ -44,7 +44,7 @@ it('Web 按钮恢复重建相同 artifact，非 Web 身份不能伪造投递',as
 it('IM 投递使用真实持久收据防止重发，未知投递和改参不能冒充成功',async()=>{
  const {mkdtemp,rm}=await import('node:fs/promises'),{tmpdir}=await import('node:os'),{join}=await import('node:path')
  const {initializeSqlite,openSqliteRuntime}=await import('../../../src/data/sqlite.js')
- const {createDurableImLinkButtonDeliveryPort}=await import('../../../src/agent/tools/im/link-buttons.js')
+ const {createDurableImLinkButtonDeliveryPort}=await import('@gugu/agent/tools/im/link-buttons')
  const folder=await mkdtemp(join(tmpdir(),'gugu-link-buttons-'))
  try{
   await initializeSqlite(join(folder,'core.db'))

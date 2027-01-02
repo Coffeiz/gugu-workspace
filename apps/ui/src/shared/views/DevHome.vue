@@ -87,7 +87,7 @@ function openExternal(tool: DevToolEntry) {
   width: 100%;
   height: 100%;
   margin: 0;
-  padding: 22px 24px;
+  padding: 22px var(--space-xl);
   color: var(--content-primary);
   box-sizing: border-box;
 }
@@ -95,7 +95,7 @@ function openExternal(tool: DevToolEntry) {
   font-size: var(--font-size-xs);
   letter-spacing: var(--tracking-label);
   color: var(--content-tertiary);
-  font-weight: var(--font-weight-semibold);
+  font-weight: var(--font-weight-medium);
 }
 .tool-card p, .dev-note {
   margin: 0;

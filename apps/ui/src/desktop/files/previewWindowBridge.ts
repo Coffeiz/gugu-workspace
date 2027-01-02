@@ -13,6 +13,7 @@ export function openPlatformPreview(file: PreviewFile, siblings: PreviewFile[] |
   let request: DesktopPreviewRequest
   if (target && typeof target.directoryId === 'string') {
     request = {
+      sourceLines: file.sourceLines,
       workspaceFile: { ...target, directoryId: target.directoryId },
       displayName: file.displayName ?? target.relativePath.split('/').at(-1) ?? '',
       ext: file.ext ?? '',

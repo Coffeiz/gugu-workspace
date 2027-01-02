@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { Kysely, SqliteDialect, sql } from 'kysely'
 import SQLite from 'better-sqlite3'
-import { prepareMemory, type MemoryRagScopeStatePort, type MemoryRagStorageReader } from '../../../src/agent/rag/memory-loader.js'
-import { createMemoryRagSource } from '../../../src/agent/rag/memory-source.js'
-import { createSqlMemoryScopeStateReader } from '../../../src/agent/rag/memory-scope-state.js'
-import { textVersion } from '../../../src/agent/rag/adapters/base.js'
+import { prepareMemory, type MemoryRagScopeStatePort, type MemoryRagStorageReader } from '@gugu/agent/rag/memory-loader'
+import { createMemoryRagSource } from '@gugu/agent/rag/memory-source'
+import { createSqlMemoryScopeStateReader } from '../../../src/rag/memory-scope-state.js'
+import { textVersion } from '@gugu/agent/rag/adapters/base'
 
 const owner = 'f17421a3-8520-4c8b-92e5-736882f4bd82'
 const ownerScopes = [{ type: 'owner' as const, id: owner, ownerId: owner }]

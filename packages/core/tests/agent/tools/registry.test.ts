@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createToolRegistry } from '../../../src/agent/tools/registry.js'
-import type { ToolDefinition, ToolScope } from '../../../src/agent/tools/contracts.js'
-import { createProjectTool } from '../../../src/agent/tools/projects/index.js'
+import { createToolRegistry } from '@gugu/agent/tools/registry'
+import type { ToolDefinition, ToolScope } from '@gugu/agent/tools/contracts'
+import { createProjectTool } from '../../../src/projects/agent-index.js'
 
 const identity = { ownerId: 'owner-a', sessionId: '1', runId: 'run-a' }
 function setup(effect: 'read' | 'write' = 'read', destructive = false) {
@@ -41,9 +41,9 @@ describe('可信工具注册边界', () => {
     const result = await registry.tools.dispatch({ id: 'missing', name: 'create_project', input: {} }, f.scope)
     expect(result).toEqual({ kind: 'completed', successful: false, mutated: false, executed: false, value: {
       error: 'tool_input_invalid', tool: 'create_project', issues: [
-        { path: 'deadline', rule: 'required', message: '缺少必填字段 deadline' },
-        { path: 'project_name', rule: 'required', message: '缺少必填字段 project_name' },
-        { path: 'start_date', rule: 'required', message: '缺少必填字段 start_date' },
+        { path: 'deadline', rule: 'required', expected: 'string', received: 'missing', message: '缺少必填字段 deadline' },
+        { path: 'project_name', rule: 'required', expected: 'string', received: 'missing', message: '缺少必填字段 project_name' },
+        { path: 'start_date', rule: 'required', expected: 'string', received: 'missing', message: '缺少必填字段 start_date' },
       ], _schema_recovery: { needed: true, reason: 'validation_error' },
       usage_hint: '参数不符合工具 schema。先按 issues 修正；缺少无法从上下文确定的必填信息时，先向用户询问。',
       next_action: '请补齐必填字段：deadline、project_name、start_date。如果当前对话没有提供且无法可靠推断，请先向用户询问，不要提交空参数重试。',
@@ -54,6 +54,25 @@ describe('可信工具注册边界', () => {
     expect(JSON.stringify(rejected)).not.toContain('synthetic-private-key')
     expect(JSON.stringify(rejected)).not.toContain('synthetic-secret-value')
     expect(create).not.toHaveBeenCalled()
+  })
+  it('协作路由的内部处理器名不出现在错误回执的 tool 字段', async () => {
+    const f = setup()
+    const handler = (name: string, error: unknown): ToolDefinition => ({
+      definition: { name, schema: { type: 'function', function: { name, parameters: { type: 'object', properties: {} } } } },
+      effect: 'write',
+      validate: input => typeof input === 'object' && input !== null && !Array.isArray(input) ? { success: true, data: input } : { success: false },
+      execute: async () => ({ kind: 'completed', successful: false, mutated: false, executed: false, value: error }),
+    })
+    const registry = createToolRegistry({ tools: [
+      handler('agent_message', { error: { code: 'INVALID_RESOURCE_REFS', message: '引用未授权' } }),
+      handler('agent_inspect', { error: '历史游标无效', code: 'invalid_cursor' }),
+    ], authorize: async () => true })
+    const spawn = await registry.tools.dispatch({ id: 'spawn', name: 'agent_message', input: { action: 'spawn', agentId: 'builtin:searcher', task: '核对' } }, f.scope)
+    expect(spawn).toMatchObject({ value: { tool: 'agent_create' } })
+    const read = await registry.tools.dispatch({ id: 'read', name: 'agent_inspect', input: { childId: 'aabbccdd', history: true, limit: 5 } }, f.scope)
+    expect(read).toMatchObject({ value: { tool: 'agent_read' } })
+    const list = await registry.tools.dispatch({ id: 'list', name: 'agent_inspect', input: { limit: 5 } }, f.scope)
+    expect(list).toMatchObject({ value: { tool: 'agent_list' } })
   })
   it('显式领域注册和配置启停同时控制发现与实际调用', async () => {
     const f = setup()
@@ -170,7 +189,7 @@ describe('可信工具注册边界', () => {
   })
 })
 
-import type { ToolCall } from '../../../src/agent/models.js'
+import type { ToolCall } from '@gugu/agent/models'
 function boundaryDeferred<T>() {
   let resolve!: (value: T) => void
   const promise = new Promise<T>(finish => { resolve = finish })
@@ -250,7 +269,7 @@ describe('工具调用可信身份与坐标的异步快照', () => {
 })
 
 import { z } from 'zod'
-import type { Json } from '../../../src/agent/models.js'
+import type { Json } from '@gugu/agent/models'
 
 describe('dispatch首个异步边界前保存可移植输入快照', () => {
   it('授权等待中修改嵌套object和array，handler仍接收初始校验结果且不污染原参数', async () => {

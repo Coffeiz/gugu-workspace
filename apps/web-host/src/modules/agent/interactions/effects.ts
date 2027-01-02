@@ -1,8 +1,8 @@
 import { createHmac } from 'node:crypto'
 import { CoreError, createWorkspaceDeleter } from '@gugu/core'
-import { createSessionFilesystemGrant } from '@gugu/core/agent/interactions/grant-filesystem'
-import type { InteractionCommandActionInput, InteractionCommandActionResult } from '@gugu/core/agent/interactions/consume-action'
-import type { SessionFilesystemGrantStore, SessionFilesystemGrantTransaction } from '@gugu/core/agent/interactions/grant-filesystem'
+import { createSessionFilesystemGrant } from '@gugu/agent/interactions/grant-filesystem'
+import type { InteractionCommandActionInput, InteractionCommandActionResult } from '@gugu/agent/interactions/consume-action'
+import type { SessionFilesystemGrantStore, SessionFilesystemGrantTransaction } from '@gugu/agent/interactions/grant-filesystem'
 import type { PoolClient } from 'pg'
 import { createPostgresWorkspaceDeletionTransaction } from '../../workspaces/store.js'
 

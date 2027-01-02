@@ -1,22 +1,48 @@
-import { BackgroundShell, manageBackground, taskViewQuery } from '@gugu/core/agent'
-import type { AgentObservationPort, AgentProviderAuxiliaryPorts, CanonicalRunContext, Json, RunIdentity } from '@gugu/core/agent'
-import {
-  agentPromptPreferenceFields, buildAgentStaticPrompt, canonicalAgentToolName, contextAccessScopeHash,
-  createAgentCompactionPort, createAgentInteractionDescription, createFirstTurnTitleWriter,
-  createFittedImageCache, createLazyAgentCompactionPort, createSqliteAgentRunStore, createSqliteAgentRuntime,
-  createSqliteAgentSessionSource, createSubagentServiceTools, imAskUserPolicy, loadSqliteAgentRunSecret,
-  projectRecentAttachments, resolveMaxImagesPerRequest, sceneAllowsPrompt, sceneAllowsTool,
-  selectHostAgentTools, stableJson, type AgentScene, type RecentAttachmentRow,
-} from '@gugu/core/agent'
+import { createDesktopContinuationStore } from '@gugu/agent-store/run/sqlite/continuation'
+import { createSqliteInteractionActivator } from '@gugu/agent-store/interaction/activate'
+import { createSqliteAgentRuntime } from '@gugu/agent-host/sqlite'
+import { createDesktopCommittedEffects } from '@gugu/agent-host/sqlite/effects'
+import { PRIVATE_REFLECTION_IDLE_SECONDS } from '@gugu/agent/memory/reflection/window'
+import { serveInbox, withTransferTicket } from '../../external-agents/transfer-ipc.js'
+import { readTransferFiles } from '@gugu/core/host/sessions'
+import type { ReadTransfer, TransferFile } from '@gugu/agent/attachments/transfer'
+import { publicRunFailure } from '@gugu/model-gateway/run-failure'
+import { collaborationDirectory } from '@gugu/agent/tools/agents/directory'
+import { bindMediaSource } from '@gugu/agent/tools/files/media-source'
+import { searchUploadSummary } from '@gugu/agent/tools/files/search-image'
+import { imFilePathPermission } from '@gugu/agent/scenes/im/index'
+import { saveRunModel } from '@gugu/agent-store/run/sqlite/session-dispatch'
+import { bindSessionDirectory, trackExternalDispatch } from '../sessions/external-directory.js'
+import { BackgroundShell } from '@gugu/agent-host/sessions/shell'
+import { manageBackground, taskViewQuery } from '@gugu/core/host/sessions'
+import type { AgentObservationPort } from '@gugu/agent/observation'
+import type { AgentProviderAuxiliaryPorts } from '@gugu/agent/runtime'
+import type { CanonicalRunContext, Json, RunIdentity } from '@gugu/agent/models'
+import { agentPromptPreferenceFields, buildAgentStaticPrompt, projectChatFileWorkspace } from '@gugu/agent/context/prompt-format'
+import { backgroundWaitAnchorKind, readDesktopImDelivery, expediteExternalWaits } from '@gugu/agent-store/subagent/ports'
+import { canonicalAgentToolName, selectHostAgentTools } from '@gugu/agent/tools/configuration'
+import { contextAccessScopeHash } from '@gugu/agent/context/prepare'
+import { createAgentCompactionPort, createLazyAgentCompactionPort } from '@gugu/agent/context/compaction-runtime'
+import { createAgentInteractionDescription, privateImAskUserPolicy, imAskUserPolicy } from '@gugu/agent/interactions/prompt-description'
+import { createFirstTurnTitleWriter } from '@gugu/core/host/sessions'
+import { createFittedImageCache } from '@gugu/agent/attachments/fitted-image-reader'
+import { createSqliteAgentRunStore } from '@gugu/agent-host/sqlite/store'
+import { sqliteAgentBindings } from '@gugu/agent-host/sqlite/bindings'
+import { createSqliteAgentSessionSource } from '@gugu/agent-host/sqlite/source'
+import { loadSqliteAgentRunSecret } from '@gugu/agent-host/sqlite/secret'
+import { createSubagentServiceTools } from '@gugu/agent-store/subagent/tools'
+import { projectRecentAttachments, type RecentAttachmentRow } from '@gugu/agent/attachments/recent'
+import { resolveMaxImagesPerRequest } from '@gugu/agent/context/history/image-replay'
+import { resolveSessionTurnScene, sceneAllowsBuiltinSkill, sceneAllowsTool, type AgentScene } from '@gugu/agent/scenes/policy'
+import { canonicalHistoryDigest as digest } from '@gugu/agent/context/history/digest'
 import {
   createCoreAgentSessionSearchPort, createSessionPins, createSqlAgentPendingQueue, readAgentSessionContext,
 } from '@gugu/core/agent-sessions'
-import { readAgentPrompt, readAgentPromptSet } from '@gugu/core/agent/context/prompts'
-import { createLocalAgentKnowledgeDeletePort, createLocalAgentKnowledgeWritePort } from '@gugu/core/agent/knowledge/local-write'
-import { createAgentKnowledgeOverview } from '@gugu/core/agent/knowledge/overview'
-import type { DesktopMemoryFiles } from '@gugu/core/agent/memory/desktop-files'
-import type { RagQueryEmbeddingSettings } from '@gugu/core/agent/rag'
-import { imAllowsBuiltinSkill } from '@gugu/core/agent/scenes/im'
+import { readAgentPrompt, readAgentPromptSet, readAgentSmartViewPrompt, readImGroupRules } from '@gugu/agent/context/prompts'
+import { createLocalAgentKnowledgeDeletePort, createLocalAgentKnowledgeWritePort } from '@gugu/core/knowledge/local-write'
+import { createAgentKnowledgeOverview } from '@gugu/agent/knowledge/overview'
+import type { DesktopMemoryFiles } from '@gugu/core/memory/desktop-files'
+import type { RagQueryEmbeddingSettings } from '@gugu/core/rag'
 import {
   createAgentCalendarReader, createCalendarUndoAdapter, createKyselyCalendarAgentReadPort,
   createKyselyCalendarReadPort,
@@ -25,37 +51,34 @@ import { CoreError, dataContext, DEFAULT_LLM_CONTEXT_TOKENS, DEFAULT_LLM_OUTPUT_
 import type { Database, SqlDataRuntime } from '@gugu/core/data'
 import {
   cloudModelPresetId, cloudSearchUrl, createDesktopRunModelTransport, isCloudModelId,
-  isDesktopHttpModelGateway,
+  isDesktopByokModelId, isDesktopHttpModelGateway,
 } from '@gugu/core/desktop/model-transport'
 import { readSqliteOwnerStylePreferences } from '@gugu/core/host/context'
-import {
-  createLocalAgentKnowledgeReadStore, createOwnerAgentKnowledgeReadPort, createSqliteMemorySearch,
-  createSqliteRememberMemory, readSqliteAgentMemory,
-} from '@gugu/core/host/memory'
+import { createLocalAgentKnowledgeReadStore } from '@gugu/agent/knowledge/local-store'
+import { createOwnerAgentKnowledgeReadPort, createSqliteMemorySearch, createSqliteRememberMemory, readSqliteAgentMemory } from '@gugu/core/host/memory'
 import {
   createDesktopAppearanceService, createKyselyPreferenceDocumentStore, createLocalPreferenceTextFiles,
   readPreferenceDocument,
 } from '@gugu/core/host/preferences'
-import {
-  createSqliteAgentAdmission, drainAgentRuns, settleExclusiveSqliteAgentRuns, settleStoppedSqliteAgentRun,
-} from '@gugu/core/host/run'
-import {
-  createSqlAgentSessionDirectoryReader, createSqliteAgentExecutionPhaseReader,
-  createSqliteInteractionActivator, createSqliteInteractionProjection, createSqliteToolConfirmation,
-  describeSqliteMcpCredential, droppedFileReferenceId, manageDesktopSessionShellMode,
-  readDesktopTurnReferences, workspaceFileReferenceId,
-} from '@gugu/core/host/sessions'
+import { createSqliteAgentAdmission } from '@gugu/agent-host/sqlite/admission'
+import { settleClosedSqliteInteraction, settleExclusiveSqliteAgentRuns, settleStoppedSqliteAgentRun } from '@gugu/agent-host/sqlite/recovery'
+import { drainAgentRuns } from '@gugu/agent/harness/lifecycle/shutdown'
+import { cancelVerifiedDesktopSession, withSessionDecisions } from '@gugu/agent-host/sessions/desktop'
+import { sessionWorkspaceDirectories, createSqliteAgentExecutionPhaseReader, ownerImReplySource, startSessionTracking, sessionAutomatic, droppedFileReferenceId, manageDesktopSessionShellMode, readDesktopTurnReferences, workspaceFileReferenceId } from '@gugu/core/host/sessions'
+import { createSqliteToolConfirmation } from '@gugu/agent-host/sqlite/confirmation'
+import { createSqliteInteractionProjection } from '@gugu/agent-host/sqlite/interaction-projection'
+import { describeSqliteMcpCredential } from '@gugu/agent-host/sqlite/interaction-credential'
+import { createSqlAgentSessionDirectoryReader } from '@gugu/agent-store/sessions/session-tools'
 import type { desktopTrashTarget } from '@gugu/core/host/storage'
 import {
-  cleanupDesktopDownloadStaging, createDesktopContinuationStore, createDesktopProjectUndoAdapter,
+  cleanupDesktopDownloadStaging, createDesktopProjectUndoAdapter,
   createDesktopWebDownload, openDroppedFile, publishDesktopKnowledgeFile, readDroppedFileExcerpt,
 } from '@gugu/core/host/storage'
-import { desktopScheduleImConnection, desktopScheduleImPlatforms } from '@gugu/core/host/tasks'
-import {
-  createCurrentTurnImageReferences, createViewMediaTool, desktopReadPorts, readDesktopChatAttachmentDrafts,
-  readViewMediaImage, resolveCurrentTurnImages, resolveCurrentTurnTextAttachments, withViewMediaReferences,
-  type CurrentTurnAttachment,
-} from '@gugu/core/host/tools'
+import { desktopScheduleImConnection, desktopScheduleImPlatforms, desktopScheduleImTarget } from '@gugu/core/host/tasks'
+import { createCurrentTurnImageReferences, resolveCurrentTurnImages, resolveCurrentTurnTextAttachments, type CurrentTurnAttachment } from '@gugu/agent/attachments/current-turn'
+import { createViewMediaTool, readViewMediaImage, withViewMediaReferences } from '@gugu/agent/tools/files/view-media'
+import { createViewedImageCache, startViewedImageMaintenance, readDesktopChatAttachmentDrafts } from '@gugu/core/host/tools'
+import { desktopReadPorts } from '@gugu/agent/tools/web/desktop-read'
 import { createMcpConfirmationPolicy } from '@gugu/core/mcp/agent-tools'
 import { createMcpServerConfigLister } from '@gugu/core/mcp/server-list'
 import {
@@ -63,8 +86,9 @@ import {
   mapGlobalSearchResultToPlaceableReferences,
 } from '@gugu/core/mind'
 import { createKyselyProjectCreateRuntime } from '@gugu/core/project-create-data'
-import type { ProviderRuntime } from '@gugu/core/providers'
+import type { ProviderRuntime } from '@gugu/agent/providers/index'
 import type { ProviderConfig } from '@gugu/model-gateway/providers'
+import { createModelTransportPool } from '@gugu/model-gateway/providers/client-pool'
 import {
   adapterFor, ProviderError, providerErrorMessage, ProviderStreamSanitizer, readSearchResponse, stripThinking,
   supportsCrossRunProviderReasoning,
@@ -77,36 +101,34 @@ import { createKyselySqliteGlobalSearchSources } from '@gugu/core/search/sqlite'
 import {
   createAgentSkillRuntimePorts, createBuiltinSkillDefinitions, createBuiltinSkillMetadataReader,
   createFileSkillDefinitions, createFileSkillSearchSource, filterBuiltinSkillsByDisabledTools,
-  formatBuiltinSkillIndex, isUserSkillBundleEnabled, withFileSkillMetadata, type BuiltinSkillDefinition,
+  formatBuiltinSkillIndex, formatFileSkillIndex, isUserSkillBundleEnabled, withFileSkillMetadata, type BuiltinSkillDefinition,
 } from '@gugu/core/skills'
 import { createBundledSkillDocuments } from '@gugu/core/skills/bundled'
 import { createHostScheduledTaskQueries } from '@gugu/core/tasks/list'
 import type { ProjectFileOverview } from '@gugu/core/tools'
-import {
-  createAgentUndoLastActionPort, createAgentWebEgress, createCalendarDeletePort,
-  createCalendarEventCreatePort, createCalendarEventUpdatePort, createCanvasBatchPort,
-  createCanvasCreationPort, createCanvasDeleteNotePort, createCanvasDeletePort, createCanvasDisconnectPort,
-  createCanvasEditPort, createClientDeletePort, createDurableFileSkillDeletePort,
-  createDurableFileSkillManagementPort, createDurableImLinkButtonDeliveryPort,
-  createDurableProjectMutationPort, createFileSkillDeleteTool, createFileSkillManagementWriteTools,
-  createKnowledgeDeleteTool, createNoteLifecyclePort, createNoteWritePort, createScheduledTaskDeleteTool,
-  createToolRegistry, createUndoLastActionTool, createUnpinMessageTool, createWebLinkButtonDeliveryPort,
-  createWebSearchTool, describeFileSkillDeleteTarget, type CalendarReminderTargetPort,
-  type ImLinkButtonSender,
-} from '@gugu/core/tools'
-import { createOwnerToolRegistry } from '@gugu/core/tools/owner'
+import { createAgentUndoLastActionPort, createCalendarDeletePort, createCalendarEventCreatePort, createCalendarEventUpdatePort, createCanvasBatchPort, createCanvasCreationPort, createCanvasDeleteNotePort, createCanvasDeletePort, createCanvasDisconnectPort, createCanvasEditPort, createClientDeletePort, createDurableFileSkillDeletePort, createDurableFileSkillManagementPort, createDurableProjectMutationPort, createNoteLifecyclePort, createNoteWritePort, createScheduledTaskDeleteTool, createUnpinMessageTool, createWebSearchTool, type CalendarReminderTargetPort } from '@gugu/core/tools'
+import { createAgentWebEgress } from '@gugu/agent/tools/web/streamed-http-get'
+import { createDurableImLinkButtonDeliveryPort, createWebLinkButtonDeliveryPort, type ImLinkButtonSender } from '@gugu/agent/tools/im/link-buttons'
+import { createFileSkillDeleteTool } from '@gugu/agent/tools/skill-management/file-delete'
+import { createFileSkillManagementWriteTools } from '@gugu/agent/tools/skill-management/file-tools'
+import { createKnowledgeDeleteTool } from '@gugu/agent/tools/knowledge/index'
+import { createToolRegistry } from '@gugu/agent/tools/registry'
+import { createUndoLastActionTool } from '@gugu/agent/tools/undo/index'
+import { describeFileSkillDeleteTarget } from '@gugu/agent/tools/skill-management/file-delete-target'
+import { createOwnerToolRegistry } from '@gugu/agent-host/tools/owner'
 import { createRuntimeUndoTransactionPort, createUndoStateMachine, UndoError } from '@gugu/core/undo'
 import { createAgentWorkspaceQueries } from '@gugu/core/workspaces'
 import { openLocalFile } from '@gugu/fs/node'
-import { createImImageProcessor, IM_IMAGE_MAX_INPUT_BYTES } from '@gugu/gateway/media/image'
+import { createImImageProcessor, IM_IMAGE_MAX_INPUT_BYTES, validateTransferImage } from '@gugu/gateway/media/image'
 import { createImVideoProcessor, videoProcessorPorts } from '@gugu/gateway/media/video'
 import { createOrganizeMailTool } from '@gugu/core/host/tools'
+import { type AgentUsagePort, type AgentUsageResult } from '@gugu/agent/tools/agents/usage'
 import { createAgentLog } from '@gugu/log'
 import { ScheduledTaskReferenceError } from '@gugu/scheduler/tasks'
 import { createFileSearchSources, createGlobalSearchOperations } from '@gugu/search'
 import { createNativeMemoryHistory, installNativeMemoryHistory } from '@gugu/sync/memory/native-history'
 import { sql, type Kysely } from 'kysely'
-import { createHash, createHmac, randomUUID } from 'node:crypto'
+import { createHmac, randomUUID } from 'node:crypto'
 import { constants as fsConstants } from 'node:fs'
 import { open as openFile } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join } from 'node:path'
@@ -119,10 +141,11 @@ import {
 import { desktopMediaTools } from '../media-tools.js'
 import { stageDesktopToolAudio } from '../media-transcription.js'
 import { createDesktopNativeMemoryHistory } from '../memory/memory-history.js'
-import { createDesktopReflectionRecovery, createDesktopReflectionWork } from '../memory/reflection.js'
+import { createDesktopReflectionRecovery, createDesktopReflectionWork, stageGroupReflection } from '../memory/reflection.js'
 import { startAccountRag } from '../rag/account.js'
 import { type MemoryRebuild } from '../rag/rag-worker.js'
 import { createDeliveryWorker } from '../sessions/delivery-worker.js'
+import { nativeInbox } from '@gugu/agent-store/sessions/native-inbox'
 import { createDesktopSessionDelivery } from '../sessions/session-delivery.js'
 import { createDesktopAttachmentTools } from '../tools/attachment-tools.js'
 import { createDesktopEmailTool } from '../tools/email-tools.js'
@@ -136,32 +159,43 @@ import { createDesktopAgentSkillDeleteStorage, createDesktopAgentSkillMutationAd
 import { DESKTOP_DISABLED_AGENT_TOOLS } from '../tools/tool-policy.js'
 import { createDesktopToolRuntime } from '../tools/tool-runtime.js'
 import { createDesktopWorkspaceReadPort, desktopWorkspaceId } from '../workspace-queries.js'
-import { createDesktopSessionRuns } from './session-runs.js'
-import { createDesktopSubagentRuntime, createDesktopSubagentWake } from './subagent-runtime.js'
+import { createDesktopSessionRuns } from '@gugu/agent-host/sqlite/session-runs'
+import { createDesktopSubagentRuntime, createDesktopSubagentWake } from '@gugu/agent-host/sqlite/subagent-runtime'
 
-const digest = (value: unknown) => createHash('sha256').update(stableJson(value)).digest('hex')
 const reflectionModelIdentity = (config: ProviderConfig) =>
   digest([config.provider, config.api_format, config.base_url, config.model])
 const unavailable = async (): Promise<never> => { throw new CoreError('conflict', '当前运行未配置该能力') }
 
 import { desktopImGroupRunEvent } from '@gugu/core/host/im'
-import { imLocalReadPermission, isVerifiedImOwner } from '@gugu/core/host/scenes'
+import { imLocalReadPermission, isVerifiedImOwner } from '@gugu/agent/scenes/im/owner/tools'
 import { createDesktopScheduledAgent } from '../../scheduled-tasks/agent.js'
 import { createDesktopScheduledImContext } from '../../scheduled-tasks/context.js'
 import { createDesktopScheduledShellBinding } from '../../scheduled-tasks/shell.js'
 import { desktopGroupMemoryContext } from '../memory/im-memory-context.js'
 
 export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: string, ownerId: string,
-  notify: (sessionId: number, runId: string, interactionChanged?: true) => void,
+  notify: (sessionId: number, runId: string, interactionChanged?: true, tokenOnly?: true) => void,
   hostRequest: (method: string, params: Record<string, unknown>, signal?: AbortSignal) => Promise<unknown>,
   memoryFiles: DesktopMemoryFiles | undefined, observation: AgentObservationPort | undefined,
   promptDirectory: string) {
   const { db } = core
+  // 仅在同一桌面账号工作区中复用静态凭据的传输；账号切换关闭整个旧工作区。
+  const workspaceTransportPool = createModelTransportPool()
   const preferenceFiles = createLocalPreferenceTextFiles(dirname(databasePath))
   const moveShellTargetToTrash = (target: Awaited<ReturnType<typeof desktopTrashTarget>>, cwd: string, workspace: string | undefined, signal: AbortSignal) =>
     hostRequest('agent.shell.trash', { ...target, cwd, workspace: workspace ?? null }, signal)
   const agentWorkspaces = createAgentWorkspaceQueries(createDesktopWorkspaceReadPort(hostRequest))
   const imageProcessor = createImImageProcessor()
+  // 只复用同账号同会话同处理规格的像素结果。每次读取仍先校验授权和文件指纹。
+  const fittedImages = createFittedImageCache<NonNullable<Awaited<ReturnType<typeof imageProcessor.fit>>>>()
+  const transferRoot = dirname(databasePath)
+  const sessionHost: typeof hostRequest = (method, params, signal) => {
+    const args = params.args as Record<string, unknown> | undefined
+    if (method !== 'agent.external.sessions' || params.name !== 'agent_send' || !Array.isArray(args?.files))
+      return hostRequest(method, params, signal)
+    return withTransferTicket(transferRoot, args.files, files =>
+      hostRequest(method, { ...params, args: { ...args, files } }, signal))
+  }
   async function configuredAgentTools(names: readonly string[], signal?: AbortSignal, registered = false) {
     const disabled = await hostRequest('agent.tools.policy', {}, signal).then(value => {
       if (!value || typeof value !== 'object' || Array.isArray(value)
@@ -252,7 +286,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       FROM chat_attachments a
       JOIN agent_messages m ON m.id=a.message_id
       JOIN agent_sessions s ON s.id=m.session_id AND s.user_id=a.user_id
-      WHERE a.user_id=${owner} AND a.attach_id=${attachId} AND a.state='attached'
+      WHERE a.user_id=${owner} AND a.attach_id=${attachId} AND a.state='attached' AND (a.extra->>'viewMedia') IS NULL
         ${scope === 'owner' ? sql`` : sql`AND s.id=${session}`}
         ${scope !== 'turn' ? sql`` : sql`AND (m.run_id=${identity.runId} OR EXISTS (
           SELECT 1 FROM agent_run_admissions r WHERE r.user_id=a.user_id AND r.user_message_id=a.message_id
@@ -275,7 +309,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
     }
   }
 
-  const paidSearchTools = bindDesktopPaidSearchTools(hostRequest, resolveOwnedAttachment, digest)
+  const paidSearchTools = bindDesktopPaidSearchTools(hostRequest, resolveOwnedAttachment, digest, core)
   const knowledgeStore = createLocalAgentKnowledgeReadStore(knowledgeRoot)
   const readKnowledgeOverview = createAgentKnowledgeOverview(knowledgeStore)
   const running = new Map<number, { runId: string; cancel(): Promise<unknown>; done: Promise<void> }>()
@@ -283,6 +317,16 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
   const subagentWakeAbort = new AbortController()
   const subagentWake = createDesktopSubagentWake({
     db, databasePath, ownerId, signal: subagentWakeAbort.signal, notify,
+    async readExternal(ref, source, binding) {
+      const status = await hostRequest('agent.external.sessions', {
+        name: 'wait_status', key: '', source: { session_id: source, title: '' }, args: { ...ref, binding, session_id: Number(ref.target.slice(8)) },
+      }, AbortSignal.any([subagentWakeAbort.signal, AbortSignal.timeout(5000)]))
+      if (status && typeof status === 'object' && 'status' in status && status.status === 'failed' && 'failure' in status) {
+        const failure = publicRunFailure(status.failure)
+        if (failure) return { status: 'failed', failure }
+      }
+      return typeof status === 'string' ? status : null
+    },
     startBackgroundWake: (parent, signal) => sessionRuns.startBackgroundWake(parent, signal),
     activeRunDone: sessionId => running.get(sessionId)?.done,
     resumeCheckpoint: (checkpoint, signal) => sessionRuns.resumeCheckpoint(checkpoint, signal),
@@ -290,7 +334,14 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
   const { scheduleSubagentWake, scheduleSubagentDeadline } = subagentWake
   let background: BackgroundShell | undefined
   const tasks = (secret: string) => background ??= new BackgroundShell(db,secret,scheduleSubagentWake)
+  const runLog = (secret: string) => createAgentLog({
+    regular: line => { void hostRequest('agent.log.append', { line, diagnostic: false }).catch(() => {}) },
+    diagnostic: line => { void hostRequest('agent.log.append', { line, diagnostic: true }).catch(() => {}) },
+    fingerprint: value => createHmac('sha256', secret).update(value).digest('hex'),
+  })
   const subagentRuntime = createDesktopSubagentRuntime({
+    validateTransferImage,
+    runLog, compactionInstruction: () => readAgentPrompt('compress_conv.md', promptDirectory),
     db, ownerId, databasePath, signal: subagentWakeAbort.signal, running, runTasks,
     scheduleSubagentWake, agentWorkspaces, digest, runModel: (sessionId, runId) => sessionRuns.runModel(sessionId, runId),
     hostRequest, reflectionModelIdentity,
@@ -300,11 +351,55 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
   })
   const { desktopSubagents, scheduleAdmittedRuns, dispatchAdmittedChild } = subagentRuntime
 
+  async function deliverImSessionText(sessionId: number, runId: string, text: string) {
+    const binding = await readDesktopImDelivery(db, ownerId, sessionId, runId)
+    if (binding) await hostRequest('agent.im.replyWake', { ...binding.event, text, deliveryId: runId }, AbortSignal.timeout(30_000))
+  }
+
+  async function deliverImSessionPrompt(
+    sessionId: number, runId: string,
+    prompt: { prompt_id: number; title?: string; body?: string; options: { id: string; label: string; token: string }[] },
+  ): Promise<boolean> {
+    const { rows: [binding] } = await sql<{ platform: string; connection_id: string }>`
+      SELECT im.platform,im.connection_id FROM desktop_im_sessions im
+      JOIN agent_sessions s ON s.id=im.session_id AND s.user_id=im.owner_id
+      WHERE im.owner_id=${ownerId.replaceAll('-', '')} AND s.id=${sessionId}
+        AND coalesce(s.chat_type,'c2c')='c2c'
+        AND EXISTS (SELECT 1 FROM agent_messages m
+          WHERE m.session_id=s.id AND m.run_id=${runId}
+            AND m.role='system' AND json_extract(m.content_json,'$.kind')=${backgroundWaitAnchorKind})`.execute(db)
+    if (!binding) return false
+    try {
+      const sent = await hostRequest('agent.im.sendPrompt', {
+        platform: binding.platform, connectionId: binding.connection_id, prompt,
+      }, AbortSignal.timeout(30_000))
+      return typeof sent === 'string' && sent.length > 0
+    } catch {
+      return false
+    }
+  }
+
+  const committedEffects = createDesktopCommittedEffects({
+    db, databasePath, ownerId, hostRequest, observation,
+    reflect: (identity, model, signal) => stageGroupReflection({ db, hostRequest, scheduleReflectionRecovery }, identity, model, signal),
+    report(identity, secret, result) {
+      const delivered = result === 'accepted'
+      runLog(secret).log.write({ identity, at: Date.now(), level: delivered ? 'info' : 'warn',
+        event: delivered ? 'agent.session.im.sent' : 'agent.session.im.failed' })
+    },
+    diagnose(reason) { console.warn('会话提交后工作未完成', reason) },
+  })
   const sessionRuns = createDesktopSessionRuns({
     db, databasePath, ownerId, admission, running, runTasks, createRunRuntime, hostRequest,
     reflectionModelIdentity, isDesktopChatMessage, scheduleAdmittedRuns, scheduleSubagentWake,
-    cancelChildren: subagentRuntime.cancelChildren, notify,
+    cancelChildren: subagentRuntime.cancelChildren, notify, deliverImSessionText, deliverImSessionPrompt, openWakeStream: committedEffects.openStream,
   })
+  const stopTracking = startSessionTracking(db,'sqlite',{
+    async external(target, delivery, source) {
+      return await hostRequest('agent.external.sessions',{ name:'tracking', key:'',
+        args:{session_id:target,delivery_id:delivery}, source:{session_id:source,title:''} },AbortSignal.timeout(5000)) as string
+    },
+  }, () => console.warn('会话跟踪检查失败'))
   const deliveryWorker = createDeliveryWorker(subagentWakeAbort.signal, sessionRuns.drainSessionDeliveries)
   const { wakeSessionDelivery } = deliveryWorker
   const reflection = createDesktopReflectionRecovery({
@@ -315,6 +410,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
   let builtinSkills: Promise<BuiltinSkillDefinition[]> | undefined
   const readBuiltinSkills = () => (builtinSkills ??= createBuiltinSkillDefinitions(createBundledSkillDocuments(), new AbortController().signal))
   const ragWorker = startAccountRag(core, ownerId, memoryFiles, knowledgeStore)
+  const stopPreviewMaintenance = startViewedImageMaintenance(db, dirname(databasePath), 'sqlite')
   const stopRetention = startDesktopAgentRetention(db, () => runTasks.size > 0)
 
   const scheduledImContext = createDesktopScheduledImContext({ db, ownerId, memoryFiles, hostRequest })
@@ -333,8 +429,8 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       relativePath: 'relativePath' in result && typeof result.relativePath === 'string' ? result.relativePath : undefined }
   }
 
-  async function readDesktopShellPreferences() {
-    const local = readPreferenceDocument(await createKyselyPreferenceDocumentStore(db, 'sqlite').read(ownerId))
+  async function readDesktopShellPreferences(client: Kysely<Database> = db) {
+    const local = readPreferenceDocument(await createKyselyPreferenceDocumentStore(client, 'sqlite').read(ownerId))
     return {
       automaticMode: local.automatic_mode_enabled === true,
       shellEnabled: (local.shell_enabled ?? true) === true,
@@ -347,27 +443,29 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
     return typeof clientId === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/iu.test(clientId)
   }
 
-  async function isDesktopChatRun(identity: RunIdentity) {
+  async function desktopRunSource(identity: RunIdentity) {
     const owner = identity.ownerId.replaceAll('-', '').toLowerCase()
-    const { rows: [message] } = await sql<{ client_message_id: string | null; origin: string | null }>`
-      SELECT m.client_message_id,m.origin FROM agent_run_admissions a
+    const { rows: [message] } = await sql<{ client_message_id: string | null; origin: string | null; role: string }>`
+      SELECT m.client_message_id,m.origin,m.role FROM agent_run_admissions a
       JOIN agent_messages m ON m.id=a.user_message_id AND m.session_id=a.session_id
       WHERE a.user_id=${owner} AND a.session_id=${identity.sessionId} AND a.run_id=${identity.runId}
-        AND m.role='user' AND m.platform_user_id IS NULL
+        AND ((m.role='user' AND m.platform_user_id IS NULL) OR
+          (m.role='system' AND json_extract(m.content_json,'$.kind')=${backgroundWaitAnchorKind}))
     `.execute(db)
-    return message?.origin === 'agent' || isDesktopChatMessage(message?.client_message_id)
+    return message?.role === 'system' ? 'background' : message?.origin === 'agent' ? 'inbox' : isDesktopChatMessage(message?.client_message_id)
   }
 
-  async function prepareRunRuntime(sessionId: number | null, config: ProviderConfig | null, embedding?: RagQueryEmbeddingSettings, interactive = false, resumeIdentity?: RunIdentity, modelId?: string, locale = 'zh-CN', desktopChat = false, scheduled?: { identity: RunIdentity; assertCurrent(): Promise<void> }) {
+  async function prepareRunRuntime(sessionId: number | null, config: ProviderConfig | null, embedding?: RagQueryEmbeddingSettings, interactive = false, resumeIdentity?: RunIdentity, modelId?: string, locale = 'zh-CN', desktopChat: boolean | 'background' | 'inbox' = false, scheduled?: { identity: RunIdentity; assertCurrent(): Promise<void> }) {
     const imBinding = sessionId === null || desktopChat ? null : (await sql<{ chat_type: string | null; platform: string }>`
       SELECT s.chat_type,im.platform FROM agent_sessions s JOIN desktop_im_sessions im
         ON im.session_id=s.id AND im.owner_id=s.user_id
       WHERE s.id=${sessionId} AND s.user_id=${dataContext(ownerId).ownerId.replaceAll('-', '')}
     `.execute(db)).rows[0]
-    const desktopReply = desktopChat || Boolean(resumeIdentity && await isDesktopChatRun(resumeIdentity))
+    const sourceKind = desktopChat || (resumeIdentity && await desktopRunSource(resumeIdentity))
+    const desktopReply = Boolean(sourceKind)
     const imSession = desktopReply ? null : imBinding
     const imChatType = imSession ? imSession.chat_type ?? 'c2c' : undefined
-    const askUserPolicy = imSession ? imAskUserPolicy : {}
+    const askUserPolicy = imChatType === 'c2c' && imSession?.platform !== 'wechat' ? privateImAskUserPolicy : imSession ? imAskUserPolicy : {}
     const groupChat = imChatType === 'group'
     // 群聊仍走 IM 的持久交互/确认回调；工具发现和每次派发会再按可信群身份限权。
     if (groupChat) interactive = true
@@ -405,10 +503,11 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         }
       }
     }
+    const scene: AgentScene = resolveSessionTurnScene({ imBound: Boolean(imBinding), localReply: desktopReply })
     const selection = {
       modelIdentity: config ? reflectionModelIdentity(config) : '',
       contextWindow: typeof config?.context_tokens === 'number' ? config.context_tokens : DEFAULT_LLM_CONTEXT_TOKENS,
-      locale, groupChat, workspaceBinding, scene: imSession ? 'im' as const : 'default' as const,
+      locale, groupChat, workspaceBinding, scene,
       contextPolicy: { loadOwnerContext: !groupChat, memoryEnabled: !groupChat },
       // 业务内容版本由 currentRevision 返回，访问范围只绑定可信身份和上下文策略。
       contextScopeKey: groupChat ? 'desktop-im-group' : 'desktop-overview',
@@ -419,26 +518,26 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
     const contextState = createDesktopContextState(resumeIdentity)
     const agentClock = { now: () => new Date(), timezone: async () => contextState.timezone }
     const prompts = readAgentPromptSet(promptDirectory)
-    const scene: AgentScene = imSession ? 'im' : 'default'
     const desktopDisabledTools = new Set<string>(DESKTOP_DISABLED_AGENT_TOOLS)
     const sceneBuiltins = filterBuiltinSkillsByDisabledTools(
-      imSession ? builtins.filter(skill => imAllowsBuiltinSkill(skill.key)) : builtins,
+      builtins.filter(skill => sceneAllowsBuiltinSkill(scene, skill.key)),
       desktopDisabledTools,
     )
     const isFileSkillEnabled = (owner: string, id: string, source?: 'user' | 'clawhub') => isUserSkillBundleEnabled(knowledgeRoot, owner, id, source)
     const fileSkills = scheduled ? [] : (await createFileSkillDefinitions({ dataRoot: knowledgeRoot, ownerId,
       mapPath: path => path, isEnabled: isFileSkillEnabled })).definitions
-    const fileSkillIndex = fileSkills.length ? ['## 可用文件技能', '按用途选择技能，使用 use_skill 读取正文；目录包含配套文件。',
-      ...fileSkills.map(skill => JSON.stringify({ id: skill.id, name: skill.name, description: skill.description, path: skill.path }))].join('\n') : ''
-    const smartView = sceneAllowsPrompt(scene, 'smart_view') ? readAgentPrompt('smart_view.md', promptDirectory) : undefined
+    const fileSkillIndex = formatFileSkillIndex(fileSkills, { includePath: true })
+    const imPlatform = desktopScheduleImPlatforms.find(value => value === imSession?.platform)
+    if (imSession && !imPlatform) throw new CoreError('conflict', 'IM 平台无效')
+    const imGroupRules = readImGroupRules(groupChat, promptDirectory)
+    const smartView = readAgentSmartViewPrompt(scene, promptDirectory)
     let availableMailPrompt = ''
     const shellSession = sessionId !== null && !scheduled ? sessionId : null
     const effectiveShellWorkspaceId = shellWorkspaceId ?? (shellSession !== null ? 'personal' : undefined)
     const readShellMode = shellSession === null ? undefined : () => manageDesktopSessionShellMode(db, ownerId, shellSession)
     const buildSystemPrompt = (preferences: Record<string, Json>, skillIndex = groupChat ? '' : [formatBuiltinSkillIndex(sceneBuiltins), fileSkillIndex].filter(Boolean).join('\n\n')) => [buildAgentStaticPrompt({
-      ...prompts, smartView,
-      chatFileWorkspace: groupChat ? undefined : workspaceBinding
-        ? { name: String(workspaceBinding.workspace_name), space: 'workspace' } : null,
+      ...prompts, smartView, imGroupRules, imFacts: contextState.imFacts,
+      chatFileWorkspace: projectChatFileWorkspace(selection),
       skillIndex, scene,
       locale: selection.locale, timezone: contextState.timezone, now: new Date(), groupChat,
       ...agentPromptPreferenceFields(preferences),
@@ -469,11 +568,11 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         },
       } : {}),
     }) : undefined
-    const [researchAvailable, imageSearchAvailable] = await Promise.all([
+    const [researchAvailable, imageMode] = await Promise.all([
       hostRequest('agent.search.deep_research.available', {}),
-      hostRequest('agent.search.similar_image_search.available', {}),
+      hostRequest('agent.search.image_search.available', {}),
     ])
-    const { deepResearch, similarImageSearch } = paidSearchTools()
+    const imageSearchAvailable = imageMode === true || imageMode === 'multimodal'
     const authorize = async (identity: RunIdentity) => {
       if (scheduled) {
         const expected = scheduled.identity
@@ -491,7 +590,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       return desktopPrivateImBinding(identity, signal)
     }
     async function desktopPrivateImBinding(identity: RunIdentity, signal?: AbortSignal) {
-      const platform = desktopScheduleImPlatforms.find(value => value === imSession?.platform)
+      const platform = imPlatform
       if (!platform || imChatType !== 'c2c') return null
       const target = await privateScheduleImTarget(platform, identity, signal)
       if (!target || target.chatType !== 'c2c' || target.platform !== platform || target.recipient !== target.boundUserId) return null
@@ -619,6 +718,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       },
     }
     const viewMedia = createViewMediaTool({
+      cachePreview: createViewedImageCache(db, dirname(databasePath), 'sqlite'),
       groupImagesOnly: groupChat,
       streamMiniMaxVideo: isCloudModelId(modelId),
       model: async () => config,
@@ -677,11 +777,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       throw new CoreError('conflict', '模型配置已变更，无法恢复原运行')
     if (checkpoint?.context?.replyContext?.locale) selection.locale = checkpoint.context.replyContext.locale
     if (checkpoint) contextState.systemPrompt = buildSystemPrompt(contextState.stylePreferences)
-    const agentLog = createAgentLog({
-      regular: line => { void hostRequest('agent.log.append', { line, diagnostic: false }).catch(() => {}) },
-      diagnostic: line => { void hostRequest('agent.log.append', { line, diagnostic: true }).catch(() => {}) },
-      fingerprint: value => createHmac('sha256', secret).update(value).digest('hex'),
-    })
+    const agentLog = runLog(secret)
     const builtinSkillMetadata = createBuiltinSkillMetadataReader(sceneBuiltins)
     const skillMetadata = withFileSkillMetadata({
       dataRoot: knowledgeRoot, list: builtinSkillMetadata, mapPath: path => path,
@@ -733,6 +829,21 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       signal.throwIfAborted()
       return rows.length === 1
     }
+    // IM 身份在进入事务前核对。事务内只通过当前连接复核租约与生效模式。
+    async function automaticSessionWrite(tx: Kysely<Database>, identity: RunIdentity, signal: AbortSignal) {
+      if (!await authorizeWrite(tx, identity, signal)) return false
+      return sessionAutomatic(tx, 'sqlite', ownerId, Number(identity.sessionId),
+        (await readDesktopShellPreferences(tx)).automaticMode, identity.runId)
+    }
+    const summaries = new Map<string, string>()
+    const decisionGate = (action: 'agent_set' | 'session_interact') =>
+      createSqliteToolConfirmation(db, authorizeWrite, action, async (_tx, _identity, _input, snapshot) => {
+        const summary = summaries.get(snapshot.targetsDigest + snapshot.versionsDigest)
+        if (!summary) throw new Error('会话确认摘要已失效')
+        return summary
+      })
+    const permissionConfirmation = decisionGate('agent_set')
+    const responseConfirmation = decisionGate('session_interact')
     const mailConfirmation = createSqliteToolConfirmation(db, authorizeWrite, 'organize_mail')
     const unpinConfirmation = createSqliteToolConfirmation(db, authorizeWrite, 'unpin_message',
       async (_tx, _identity, _input) => '取消置顶这条消息，原消息会保留。')
@@ -743,8 +854,16 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       canvas_delete_note: createSqliteToolConfirmation(db, authorizeWrite, 'canvas_delete_note'),
       canvas_disconnect: createSqliteToolConfirmation(db, authorizeWrite, 'canvas_disconnect'),
       canvas_delete: createSqliteToolConfirmation(db, authorizeWrite, 'canvas_delete'),
+      note_delete: createSqliteToolConfirmation(db, authorizeWrite, 'note_delete'),
     }
-    const automaticDeletion = async () => !scheduled && (await readDesktopShellPreferences()).automaticMode
+    let permissionRun = resumeIdentity?.runId
+    const scopedPreferences = async () => {
+      const prefs = await readDesktopShellPreferences()
+      if (scheduled || !sessionId) return prefs
+      return { ...prefs, automaticMode: await sessionAutomatic(db, 'sqlite', ownerId, sessionId, prefs.automaticMode,
+        permissionRun) }
+    }
+    const automaticDeletion = async () => !scheduled && (await scopedPreferences()).automaticMode
     const calendarConfirmation = createSqliteToolConfirmation(db, authorizeWrite, 'delete_event')
     const clientDeleteConfirmation = createSqliteToolConfirmation(db, authorizeWrite, 'delete_client')
     const projectDeleteConfirmation = createSqliteToolConfirmation(db, authorizeWrite, 'delete_project')
@@ -769,7 +888,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       authorize: identity => imSession ? authorizeOwnerTool(identity, 'send_email') : authorize(identity),
     })
     const stopConfirmation = createSqliteToolConfirmation(db, authorizeWrite, 'background_task')
-    const { shell, deleteItem, presentFile, isHostFilePath, authorizeHostFile, shellConfirmation, deleteItemConfirmation,
+    const { shell, deleteItem, presentFile, prepareBatch, resolveSendPath, isHostFilePath, authorizeHostFile, shellConfirmation, deleteItemConfirmation,
       presentConfirmation, sendItemConfirmation, viewMediaConfirmation } = await createDesktopFileTools({
       db, interactive, authorize, authorizeWrite, hostRequest, digest, background: tasks(secret),
       workspaceDirectoryId: effectiveShellWorkspaceId,
@@ -785,15 +904,16 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       },
       authorizeShell: (identity, signal) => authorizeOwnerTool(identity, 'shell', signal),
       authorizeTrash: (identity, signal) => authorizeOwnerTool(identity, 'delete_item', signal),
-      readDesktopShellPreferences, resolveReferencedFile, moveShellTargetToTrash,
+      readDesktopShellPreferences: scopedPreferences, resolveReferencedFile, moveShellTargetToTrash,
     })
     const { management: mcpManagement, mcpCrypto, mcpAddConfirmation, mcpUpdateConfirmation, mcpRemoveConfirmation } =
       createDesktopMcpManagement({
         core, ownerId, databasePath, interactive, authorizeWrite, resolveProxy, getRuntime: () => mcpRuntime,
       })
     const { sendFile, memberSendFile, saveAttachment, sendImAttachment } = createDesktopAttachmentTools({
+      imPlatform,
       db, interactive, allowFilePath: imChatType === 'c2c' || groupChat, groupChat, workspaceBinding: selection.workspaceBinding,
-      authorizeGroupImTool, isHostFilePath, authorizeHostFile, sendItemConfirmation,
+      authorizeGroupImTool, prepareBatch, resolveSendPath, isHostFilePath, authorizeHostFile, sendItemConfirmation,
       authorize, attachmentScope, resolveOwnedAttachment, hostRequest, digest,
     })
     const { privateScheduleImTarget, scheduleImTarget, resolveScheduleDelivery, scheduleWrites, groupScheduleList } =
@@ -823,20 +943,32 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         },
       }) : undefined
       : createWebLinkButtonDeliveryPort(authorize)
+    const openReference = bindMediaSource({
+      openPath: (identity, path, signal, scope, call) =>
+        mediaReaders.openPath(identity, path, signal, { ...scope, resolution: null }, call, true),
+      openAttachment: (identity, id, signal) => mediaReaders.openAttachment(identity, id, signal, true),
+    })
+    const searchConfirmation = createSqliteToolConfirmation(db, authorizeWrite, 'image_search',
+      async () => searchUploadSummary(imageMode === 'multimodal' ? 'deepseek' : 'qianfan'))
+    const { deepResearch, imageSearch } = paidSearchTools(undefined, imageMode !== true, scheduled ? undefined : {
+      open: openReference,
+      authorize: async ({ identity, signal }) => await authorizeWrite(db, identity, signal)
+        && await authorizeOwnerTool(identity, imFilePathPermission, signal),
+      automatic: async () => (await scopedPreferences()).automaticMode,
+      confirmation: interactive && imSession?.platform !== 'wechat' ? {
+        gate: searchConfirmation.gate,
+        claim: (ref, signal) => db.transaction().execute(tx => searchConfirmation.claim(tx, ref, signal)),
+      } : undefined,
+    })
     const { imageGeneration, imageConfirmation } = await bindDesktopImageGeneration({
       core, ownerId, sessionId, digest, hostRequest, dataDirectory: dirname(databasePath),
       authorizeWrite, authorizeOwner: (identity, signal) => authorizeOwnerTool(identity, 'generate_image', signal),
-      enabled: !scheduled && (interactive || Boolean(imSession && (await readDesktopShellPreferences()).automaticMode)),
+      enabled: !scheduled && (interactive || Boolean(imSession && (await scopedPreferences()).automaticMode)),
       sendImAttachment: imSession ? sendImAttachment : undefined,
       allowConfirmation: interactive,
-      readPreferences: readDesktopShellPreferences,
+      readPreferences: scopedPreferences,
       withTransport: egress.withTransport,
-      async openReference(reference, scope, call) {
-        const { identity, signal } = scope
-        return 'path' in reference
-          ? mediaReaders.openPath(identity, reference.path, signal, { ...scope, resolution: null }, call, true)
-          : mediaReaders.openAttachment(identity, reference.attach_id, signal, true)
-      },
+      openReference,
     })
     const reader = createSqlAgentSessionDirectoryReader(db, 'sqlite', createSqliteAgentExecutionPhaseReader(db))
     const sessions = {
@@ -844,19 +976,120 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       async target(identity: RunIdentity, id: number, signal: AbortSignal) {
         const target = await reader.target?.(identity, id, signal)
         if (!target) return null
-        const { rows: [binding] } = await sql<{ platform: string; connection_id: string }>`
-          SELECT platform,connection_id FROM desktop_im_sessions
-          WHERE owner_id=${dataContext(identity.ownerId).ownerId.replaceAll('-', '')} AND session_id=${id}`.execute(db)
+        const { rows: [binding] } = await sql<{ platform: string; connection_id: string; chat_type: string | null }>`
+          SELECT im.platform,im.connection_id,s.chat_type FROM desktop_im_sessions im
+          JOIN agent_sessions s ON s.id=im.session_id AND s.user_id=im.owner_id
+          WHERE im.owner_id=${dataContext(identity.ownerId).ownerId.replaceAll('-', '')} AND session_id=${id}`.execute(db)
         if (!binding) return target
         const platform = desktopScheduleImPlatforms.find(value => value === binding.platform)
+        if (binding.chat_type === 'group') {
+          const route = desktopScheduleImTarget.safeParse(await hostRequest('agent.im.resolveGroupTarget',
+            { platform, connectionId:binding.connection_id },signal))
+          return route.success && route.data.chatType === 'group' && route.data.platform === platform &&
+            desktopScheduleImConnection(route.data) === binding.connection_id ? target : null
+        }
         const current = platform && await privateScheduleImTarget(platform, identity, signal)
         return current && desktopScheduleImConnection(current) === binding.connection_id ? target : null
       },
     }
-    const delivery = interactive ? createDesktopSessionDelivery(db, wakeSessionDelivery) : undefined
+    const transferStorage = { db, validateImage: validateTransferImage, root: dirname(databasePath), backend: 'sqlite' as const }
+    const readFiles: ReadTransfer = async (identity, items, signal) => {
+      if (!desktopReply || scheduled || imSession || !await authorize(identity)) throw new Error('附件来源未授权')
+      const files = await readTransferFiles(items, async path => {
+        if (!/^\/(personal|project|workspace)\//u.test(path)) return null
+        const file = await fileSources.resolveFilePath(identity, path, signal)
+        return file ? openLocalFile(file.root, file.relativePath) : null
+      }, signal, { ...transferStorage, identity })
+      if (!await authorize(identity)) throw new Error('附件来源已失效')
+      return files
+    }
+    const delivery = interactive ? createDesktopSessionDelivery(db, wakeSessionDelivery, async (owner, targetId) => {
+      const ownerKey = dataContext(owner).ownerId.replaceAll('-', '')
+      const { rows: [row] } = await sql<{ active_run_id: string | null }>`
+        SELECT active_run_id FROM agent_sessions WHERE user_id=${ownerKey} AND id=${targetId}`.execute(db)
+      if (!row?.active_run_id) return false
+      return settleClosedSqliteInteraction(db, databasePath, { ownerId: owner, sessionId: String(targetId), runId: row.active_run_id })
+    }, { secret, wake: scheduleSubagentWake }, undefined, dirname(databasePath)) : undefined
+    const directory = delivery && !scheduled
+      ? await bindSessionDirectory({...sessions,receipt:delivery.receipt},delivery.sessionSend,sessionHost,db,
+          imSession ? (identity, signal) => ownerImReplySource(db, identity,
+            () => authorizeOwnerTool(identity, 'agent_send', signal),
+            () => scheduleImTarget(identity, signal)) : undefined)
+      : {sessions:delivery ? {...sessions,receipt:delivery.receipt}:sessions,sessionSend:delivery?.sessionSend}
+    if (directory.sessionSend) directory.sessionSend.readFiles = readFiles
+    const agentUsage: AgentUsagePort | undefined = interactive && !scheduled && !groupChat ? {
+      async drivers(_identity, signal) {
+        try {
+          const result = await sessionHost('agent.external.sessions', { name: 'usage_drivers', args: {}, key: '' }, signal)
+          return Array.isArray(result) ? result.filter((item): item is string => typeof item === 'string') : null
+        } catch {
+          return null
+        }
+      },
+      async read(_identity, input, signal) {
+        const result = await sessionHost('agent.external.sessions', {
+          name: 'agent_usage',
+          args: input.driver !== undefined ? { driver: input.driver } : {},
+          key: '',
+        }, signal) as AgentUsageResult | null | undefined
+        return result && Array.isArray(result.items) ? result : { items: [] }
+      },
+    } : undefined
     const registry = createOwnerToolRegistry({
-      sessions: delivery ? { ...sessions, receipt: delivery.receipt } : sessions,
-      sessionSend: delivery?.sessionSend,
+      ...directory,
+      ...(agentUsage ? { agentUsage } : {}),
+      sessions: delivery && !scheduled ? withSessionDecisions(directory.sessions, {
+        db, backend: 'sqlite', enabled: !!config, automaticEnabled: true, groupChat,
+        authorizeOwner: imSession ? (identity,signal) => authorizeOwnerTool(identity,'agent_send',signal) : undefined,
+        secret, summaries, confirm: imSession?.platform === 'wechat' ? undefined : permissionConfirmation, respond: responseConfirmation,
+        firstSend:directory.sessionSend,
+        initialSettings: {
+          models: async () => await hostRequest('agent.schedules.modelCatalog', {}) as Awaited<ReturnType<import('@gugu/core/host/sessions').InitialSessionPorts['models']>>,
+          directories: async () => sessionWorkspaceDirectories(await hostRequest('agent.files.workspaceList', {})),
+        },
+        async cancelRun(identity, revision, signal) {
+          const id = Number(identity.sessionId)
+          if (identity.ownerId !== ownerId) return false
+          const result = await cancelVerifiedDesktopSession(db, ownerId, id, identity.runId, revision, signal)
+          if (result !== 'requested') return false
+          await sessionRuns.notifyCancel(id, identity.runId)
+          return true
+        },
+        authorizeCreate: config ? (identity, signal) => authorizeOwnerTool(identity, 'agent_set', signal) : undefined,
+        automaticSessionWrite,
+        desktopSettings: automaticSessionWrite,
+        baseline: async () => (await readDesktopShellPreferences()).automaticMode,
+        async submit(_owner, target, run, prompt, event, reply) {
+          if (!config) throw new Error('交互不可用')
+          const modelId = await sessionRuns.runModel(target, run)
+          const selected = await hostRequest('agent.sessions.deliveryModel', modelId ? { modelId } : {},
+            AbortSignal.timeout(10000)) as { config: ProviderConfig }
+          await sessionRuns.respond(target, run, prompt, event, reply, selected.config, embedding)
+        },
+        async external(name, args, key, identity, signal) {
+          if (!await authorize(identity) || (imSession && !await authorizeOwnerTool(identity, 'agent_set', signal)))
+            return { error: '身份已失效' }
+          const source = { session_id: Number(identity.sessionId), title: '', runId: identity.runId }
+          const request = (operation: string) => hostRequest('agent.external.sessions', { name: operation, args, key, source }, signal)
+          try {
+            const value = await request(name) as Record<string, unknown>
+            if (name === 'session_control' && args.action === 'create' && value.created === true &&
+                typeof value.session_id === 'number' && value.first_dispatch && typeof value.first_dispatch === 'object') {
+              return { ...value, first_dispatch: await trackExternalDispatch(db, source.session_id, value.session_id,
+                value.first_dispatch as Record<string, unknown>) }
+            }
+            return value
+          } catch (error) {
+            // 仅核对同一次已确认写入的事务收据，绝不重发创建、首发任务或切换请求。
+            if (!args.expected || signal.aborted) throw error
+            const create = name === 'session_control' && args.action === 'create' && args.driver !== 'gugu'
+            if (!create && !(name === 'agent_set' && args.workspace_id && Number(args.session_id) > 2147483647)) throw error
+            const receipt = await request(create ? 'create_receipt' : 'workspace_receipt')
+            if (!receipt) throw error
+            return receipt as Record<string, unknown>
+          }
+        },
+      }) : directory.sessions,
       imageGeneration,
       publishClientsChanged: () => hostRequest('agent.clients.changed', {}),
       ...(sessionId !== null ? { sessionPins: createSessionPins(db, 'sqlite'), ...(interactive ? { unpinMessage: createUnpinMessageTool(db, 'sqlite', unpinConfirmation) } : {}) } : {}),
@@ -874,7 +1107,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         (ref,signal) => db.transaction().execute(tx => stopConfirmation.claim(tx,ref,signal))) } : {}),
       ...(interactive ? { diskTrashTools: [deleteItem] } : {}),
       linkButtons,
-      core, authorize, webSearch,
+      core, authorize: async (identity,name) => await authorize(identity) && (!imSession||!name.startsWith('session_')||await authorizeOwnerTool(identity,name)), webSearch,
       webDownload: createDesktopWebDownload({
         dataRoot: dirname(databasePath), authorized: authorize,
         readTarget: (signal, folderPath) => hostRequest('agent.files.downloadTarget', folderPath === undefined ? {} : { folderPath }, signal),
@@ -882,7 +1115,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         open: openToolUrl,
       }),
       deepResearch: researchAvailable === true ? deepResearch : undefined,
-      similarImageSearch: imageSearchAvailable === true ? similarImageSearch : undefined,
+      imageSearch: imageSearchAvailable === true ? imageSearch : undefined,
       skills: scheduled ? undefined : skills, skillMetadata, callTool: true, knowledge, viewMedia,
       ...(knowledgeDeletePort ? { knowledgeDelete: createKnowledgeDeleteTool(knowledgeDeletePort) } : {}),
       knowledgeWrites: createLocalAgentKnowledgeWritePort(core, knowledgeRoot, knowledgeStore, publishDesktopKnowledgeFile),
@@ -945,7 +1178,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
           const attached = await sql<RecentAttachmentRow>`SELECT a.attach_id,a.name,a.ext,a.kind,NULL AS platform,a.size,a.img_width,a.img_height,a.duration,a.created_at
             FROM chat_attachments a JOIN agent_messages m ON m.id=a.message_id
             JOIN agent_sessions s ON s.id=m.session_id AND s.user_id=a.user_id
-            WHERE a.user_id=${owner} AND s.id=${Number(identity.sessionId)} AND a.state='attached'
+            WHERE a.user_id=${owner} AND s.id=${Number(identity.sessionId)} AND a.state='attached' AND (a.extra->>'viewMedia') IS NULL
             ORDER BY a.attached_at DESC,a.created_at DESC LIMIT 20`.execute(db)
           signal.throwIfAborted()
           if (!await authorize(identity)) throw new CoreError('conflict', '近期附件运行授权已失效')
@@ -984,7 +1217,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
           throw new CoreError('storage_error', '工作区关联结果无效')
         return result.changed
       } } : {}),
-      ...(core.receipts ? { noteLifecycle: createNoteLifecyclePort(core, publishMindChanged) } : {}),
+      ...(core.receipts ? { noteLifecycle: createNoteLifecyclePort(core, publishMindChanged, interactive ? canvasConfirmations.note_delete : undefined) } : {}),
       ...(core.receipts ? { noteWrites: createNoteWritePort(core, { timezone: contextState.timezone,
         async validateFileReference(_owner, id, signal) { return Boolean(await resolveReferencedFile(id, signal)) },
         publish: publishMindChanged }) } : {}),
@@ -1017,7 +1250,8 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       ]),
       searchAvailableSources: true,
     })
-    if (config === null || sessionId === null) return { kind: 'catalog' as const, catalog: registry.catalog(), definitions: registry.definitions }
+    if (config === null || sessionId === null) return { kind: 'catalog' as const, catalog: registry.catalog('public'), definitions: registry.definitions }
+    const ownerBackgroundWait = Boolean(desktopChat) || Boolean(imSession)
     const { tools, mcpRuntime, groupTools, groupSkillRegistry, delegation, configuredTools } =
       createDesktopToolRuntime({
         db, ownerId, sessionId, interactive, imSession: Boolean(imSession), groupChat, registry,
@@ -1028,12 +1262,13 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         mcpConfirmation: {
           gate: mcpCallConfirmation.gate,
           readPolicy: createMcpConfirmationPolicy(createMcpServerConfigLister(db, 'sqlite'),
-            async () => (await readDesktopShellPreferences()).automaticMode),
+            async () => (await scopedPreferences()).automaticMode),
           claim: (reference, signal) => db.transaction().execute(tx => mcpCallConfirmation.claim(tx, reference, signal)),
         },
         agentClock, groupScheduleList, scheduleWrites, scheduleImTarget, researchAvailable, imageSearchAvailable,
-        deepResearch, similarImageSearch, webSearch, httpGet, viewMedia, sendFile, memberSendFile,
-        delegationTools: () => createSubagentServiceTools(desktopSubagents(secret), 'parent', desktopChat && !imSession),
+        deepResearch, imageSearch, memberImageSearch: groupChat ? paidSearchTools(undefined, imageMode !== true).imageSearch : undefined, webSearch, httpGet, viewMedia, sendFile, memberSendFile,
+        delegationTools: () => createSubagentServiceTools(desktopSubagents(secret), 'parent', ownerBackgroundWait, { ...transferStorage, readFiles }),
+        ...(agentUsage ? { agentUsage } : {}),
       })
     const adapter = adapterFor(config)
     const imageOverride = config.capability_overrides?.image ?? config.image
@@ -1041,7 +1276,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
     const supportsImages = protocol === 'responses' ? adapter.responsesInputCapabilities(config).image
       : (imageOverride ?? (protocol !== 'ollama' && adapter.capabilities(config).image)) === true
     const imageLimits = adapter.mediaLimits(config)
-    const fittedImages = createFittedImageCache<NonNullable<Awaited<ReturnType<typeof imageProcessor.fit>>>>()
+    const imageProfile = digest(imageLimits)
     const steeredDrafts = new Map<string, number>()
     const readFittedAttachment = async (
       identity: RunIdentity,
@@ -1049,7 +1284,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       signal: AbortSignal,
       file: NonNullable<Awaited<ReturnType<typeof resolveOwnedAttachment>>>,
     ) => fittedImages.readAndFit({
-      key: `${identity.ownerId}:${identity.sessionId}:${id}`,
+      key: `${identity.ownerId}:${identity.sessionId}:${id}:${file.extension}:${imageProfile}`,
       expectedSize: file.size_bytes,
       open: async () => {
         try {
@@ -1132,10 +1367,9 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       hostRequest, readKnowledgeOverview, digest, buildSystemPrompt, observation,
     })
     let provider: (AgentProviderAuxiliaryPorts & Pick<ProviderRuntime, 'stageContinuation'>) | undefined
-    let reflectionWork: Promise<void> = Promise.resolve()
-    const { enqueueReflection, enqueueImReflection, drainReflections } = createDesktopReflectionWork({
+    const { drainReflections } = createDesktopReflectionWork({
       db, ownerId, sessionId, modelId, modelIdentity: selection.modelIdentity, timezone: contextState.timezone, promptDirectory,
-      groupChat, memoryFiles, observation, sessionSource, hostRequest, reflection, scheduleReflectionRecovery,
+      groupChat, memoryFiles, observation, sessionSource, hostRequest, reflection,
       getProvider: () => provider, runAccessScope, digest,
     })
     const compaction = createLazyAgentCompactionPort(async () => {
@@ -1149,7 +1383,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         instruction: readAgentPrompt('compress_conv.md', promptDirectory), digest, nextId: randomUUID,
         async loadTools(signal) {
           signal?.throwIfAborted()
-          return (await configuredTools(identity)).map(tool => tool.schema)
+          return collaborationDirectory(await configuredTools(identity)).tools.map(tool => tool.schema)
         },
         diagnostic: error => { throw error },
       })
@@ -1164,6 +1398,9 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         if (name.startsWith('mcp_')) return mcpCallConfirmation.describe(tx, identity, request)
         if (Object.hasOwn(canvasConfirmations, name))
           return canvasConfirmations[name as keyof typeof canvasConfirmations].describe(tx, identity, request)
+        if (name === 'agent_set') return permissionConfirmation.describe(tx, identity, request)
+        if (name === 'session_interact') return responseConfirmation.describe(tx, identity, request)
+        if (name === 'image_search') return searchConfirmation.describe(tx, identity, request)
         if (name === 'generate_image') return imageConfirmation.describe(tx, identity, request)
         if (name === 'organize_mail') return mailConfirmation.describe(tx, identity, request)
         if (name === 'send_email' && emailConfirmation) return emailConfirmation.describe(tx, identity, request)
@@ -1186,13 +1423,13 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       credential: describeSqliteMcpCredential, authorization: unavailable,
     }, askUserPolicy))
     const runContext = createDesktopRunContextLoader({
-      db, ownerId, contextState, selection, source, contextBuilder, sessionSource, privateImChat: imChatType === 'c2c',
+      db, ownerId, observation, contextState, selection, source, contextBuilder, sessionSource, imPlatform,
       groupChat: Boolean(groupTools), canDelegate: Boolean(delegation), desktopPrivateImOwner, authorizeContext,
       readImChannels, hostRequest, preferenceFiles, preferences, embedding, memoryFiles,
       async readRequestReminders(identity, signal) {
         const reminders = groupChat ? await readMemberReminder(identity, signal) : []
         if (!shell || !readShellMode || !await authorizeOwnerTool(identity, 'shell', signal)
-          || !(await configuredAgentTools(['shell'], signal)).length || !(await readDesktopShellPreferences()).shellEnabled)
+          || !(await configuredAgentTools(['shell'], signal)).length || !(await scopedPreferences()).shellEnabled)
           return reminders
         const { mode } = await readShellMode()
         const root = effectiveShellWorkspaceId === 'personal' ? '个人文件根目录' : '已绑定的工作区根目录'
@@ -1214,13 +1451,15 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
           const embeddingChanged = ragWorker.updateEmbedding(embedding, resolveProxy)
           if (ragWorker.lastMemoryRevision !== revision || embeddingChanged) {
             // 这里只登记运行时发现的刷新需求，显式记忆写入仍在原事务更新持久队列。
-            runMemoryRebuild = { revision, generation: embeddingGenerationAtStart }
+            runMemoryRebuild = { revision, generation: embeddingGenerationAtStart, warmVectors: embeddingChanged }
           }
         }
       },
     })
     const transportFactory = createDesktopRunModelTransport(config, modelId, resolveProxy, authorizeCloudModel)
     const agent = createSqliteAgentRuntime({
+      bindings: sqliteAgentBindings,
+      finalEffects: sourceKind === 'background' ? 'background' : groupChat ? memoryFiles ? 'group' : undefined : 'private',
       observation,
       ...(desktopChat && !imSession ? { sharedHistoryCompaction: {
         enabled: async () => await hostRequest('agent.memory.compaction.delegated', {}) === true,
@@ -1229,15 +1468,14 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
           await createNativeMemoryHistory(tx, 'sqlite', ownerId, '').queueCompaction(session, throughRun)
         },
       } } : {}),
-      settleStoppedRun: identity => settleStoppedSqliteAgentRun(db, databasePath, identity),
-      db, secret, history: { backgroundWaitEnabled: desktopChat && !imSession, persistPrivateContext: continuation.persist, onSubagentDeliveryCommitted: scheduleSubagentWake, onSubagentWaitCommitted: scheduleSubagentDeadline }, admission: {
+      settleStoppedRun: (identity, cause) => settleStoppedSqliteAgentRun(db, databasePath, identity, undefined, cause),
+      db, secret, history: { backgroundWaitEnabled: ownerBackgroundWait, persistPrivateContext: continuation.persist, onSubagentDeliveryCommitted: scheduleSubagentWake, onSubagentWaitCommitted: scheduleSubagentDeadline }, admission: {
         onCommitted: identity => notify(Number(identity.sessionId), identity.runId),
         async bindRun(tx, identity, input) {
           if (input.queueClaim) await createSqlAgentPendingQueue(db, 'sqlite', {}).consumeClaim(
             tx, identity.ownerId, Number(identity.sessionId), input.queueClaim.key, input.queueClaim.token,
           )
-          if (modelId) await sql`INSERT INTO desktop_agent_run_models(user_id, session_id, run_id, model_id)
-            VALUES(${dataContext(identity.ownerId).ownerId.replaceAll('-', '')}, ${identity.sessionId}, ${identity.runId}, ${modelId})`.execute(tx)
+          if(modelId&&config)await saveRunModel(tx,identity,modelId,config)
         },
       },
       projection: createSqliteInteractionProjection(db, secret),
@@ -1336,39 +1574,12 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
               requested_sequence=MAX(desktop_im_reflection_triggers.requested_sequence,excluded.requested_sequence)`.execute(db)
           scheduleReflectionRecovery(0)
         },
-        compaction, finalization: { complete: async input => {
+        compaction, finalization: { requestMode: 'summary', complete: async () => {
           if (desktopChat && !imSession) {
             void hostRequest('agent.memory.history.changed', {}).catch(() => {})
           }
-          if (desktopReply && input.text.trim()) {
-            const { rows: [binding] } = await sql<{ platform: string; connection_id: string }>`
-              SELECT im.platform,im.connection_id FROM desktop_im_sessions im
-              JOIN agent_sessions s ON s.id=im.session_id AND s.user_id=im.owner_id
-              JOIN agent_session_send_receipts r ON r.target_session_id=s.id
-              WHERE im.owner_id=${ownerId.replaceAll('-', '')} AND s.id=${sessionId}
-                AND coalesce(s.chat_type,'c2c')='c2c' AND r.target_run_id=${input.identity.runId}
-                AND r.dispatch='started'`.execute(db)
-            if (binding) {
-              try {
-                await hostRequest('agent.schedules.im.deliver', {
-                  target: { platform: binding.platform, chatType: 'c2c' },
-                  connectionId: binding.connection_id, text: input.text,
-                }, AbortSignal.timeout(30_000))
-                agentLog.log.write({ identity: input.identity, at: Date.now(), level: 'info', event: 'agent.session.im.sent' })
-              } catch (error) {
-                agentLog.log.write({ identity: input.identity, at: Date.now(), level: 'warn', event: 'agent.session.im.failed' })
-                agentLog.diagnose('finalization_hook_failed', { identity: input.identity, phase: 'finalization', error })
-              }
-            }
-          }
-          if (desktopReply) {
-            void hostRequest('agent.chat.reply', {
-              sessionId: Number(input.identity.sessionId), runId: input.identity.runId,
-            }).catch(() => {})
-          }
-          if (groupChat) await enqueueImReflection(input.identity, input.text, input.modelIdentity)
-          else await enqueueReflection(input.identity, input.text, input.modelIdentity, input.hadTools)
-          if (groupChat) reflectionWork = reflectionWork.then(() => drainReflections()).then(() => memoryFiles?.flush()).catch(() => {})
+          if (sourceKind === 'background' || groupChat) committedEffects.wake()
+          else scheduleReflectionRecovery(PRIVATE_REFLECTION_IDLE_SECONDS * 1000)
         } }, currentRequest: () => null,
         async initializeContinuation(context, signal, areaDigest) {
           const value = await continuation.readPrevious(context)
@@ -1387,13 +1598,23 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         sanitizeText: stripThinking, createStreamSanitizer: () => new ProviderStreamSanitizer(),
         presentError: error => error instanceof ProviderError ? { code: error.code, text: providerErrorMessage(error) }
           : { code: 'agent_failed', text: '生成失败，请稍后重试' },
-        presentToolResult: async value => value, publish: async event => { notify(sessionId, event.identity.runId) },
+        runOrigin: scheduled ? 'scheduler' : sourceKind === true ? 'chat' : imSession ? 'im' : 'agent_inbox',
+        replyRoute: desktopReply ? 'local' : 'remote',
+        onReplyCommitted(identity) {
+          void hostRequest('agent.chat.reply', {
+            sessionId: Number(identity.sessionId), runId: identity.runId,
+          }).catch(() => {})
+        },
+        presentToolResult: async value => value, publish: async event => {
+          notify(sessionId, event.identity.runId, undefined, event.type === 'token' ? true : undefined)
+        },
         log: agentLog.log, diagnose: agentLog.diagnose,
       },
       provider: {
         continuationStore: continuation.store,
         resolve: async (identity, modelIdentity, signal, purpose) => {
           if (identity.ownerId !== ownerId || identity.sessionId !== String(sessionId)) throw new ProviderError('input_rejected')
+          if (purpose !== 'reflection') permissionRun ??= identity.runId
           if (imChatType === 'c2c') {
             if (purpose === 'reflection') {
               // 闲置反思发生在主 Run 结束后，使用已认领的反思任务和当前私聊绑定授权。
@@ -1407,16 +1628,16 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
           return { modelIdentity: selection.modelIdentity, accessScopeHash: runAccessScope(identity), config, systemPrompt: contextState.systemPrompt }
         },
         transportFactory,
+        ...(!isCloudModelId(modelId) && !isDesktopByokModelId(modelId)
+          ? { sharedTransportPool: workspaceTransportPool } : {}),
       },
     })
     provider = agent.provider
-    return { kind: 'run' as const, agent, checkpoint, recoverReflections: drainReflections, drainReflections: async () => {
-      await reflectionWork
-    } }
+    return { kind: 'run' as const, agent, checkpoint, recoverReflections: drainReflections }
   }
 
   async function createRunRuntime(...args: [sessionId: number, config: ProviderConfig, embedding?: RagQueryEmbeddingSettings,
-    interactive?: boolean, resumeIdentity?: RunIdentity, modelId?: string, locale?: string, desktopChat?: boolean]) {
+    interactive?: boolean, resumeIdentity?: RunIdentity, modelId?: string, locale?: string, desktopChat?: boolean | 'background' | 'inbox']) {
     const prepared = await prepareRunRuntime(...args)
     if (prepared.kind !== 'run') throw new CoreError('invalid_request', 'Agent 运行配置无效')
     return prepared
@@ -1486,6 +1707,52 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
   }
   let closing: Promise<void> | undefined
   return {
+    async inbox(frame: Record<string,unknown>, signal: AbortSignal) {
+      return serveInbox(transferRoot, frame, async input => {
+        signal.throwIfAborted()
+        if (input.op === 'validate_image') {
+          const file = Array.isArray(input.files) && input.files.length === 1 ? input.files[0] as TransferFile : undefined
+          if (!file || file.kind !== 'image') throw new CoreError('invalid_request', '图片参数无效')
+          return { valid: await validateTransferImage(Buffer.from(file.data, 'base64'), signal) }
+        }
+        if (input.op === 'preview') {
+          const file = Array.isArray(input.files) && input.files.length === 1 ? input.files[0] as TransferFile : undefined
+          const budget = Number(input.maxBytes)
+          if (!file || file.kind !== 'image' || !Number.isSafeInteger(budget) || budget < 1 ||
+              Buffer.byteLength(file.data, 'base64') > IM_IMAGE_MAX_INPUT_BYTES) return {}
+          const result = await imageProcessor.fit({
+            bytes: Buffer.from(file.data, 'base64'), mime: file.mime, ext: file.mime.slice(6),
+          }, {}, signal, budget)
+          return result ? { mime: result.mime, data: Buffer.from(result.bytes).toString('base64') } : {}
+        }
+        if (input.op === 'wait_changed') {
+          const target = input.target
+          if (typeof target !== 'number' || !Number.isSafeInteger(target) || target <= 2147483647)
+            throw new CoreError('invalid_request', '等待目标无效')
+          if (await expediteExternalWaits(db, ownerId, target)) void subagentWake.scanBackgroundWaits()
+          return {}
+        }
+        const secret=await loadSqliteAgentRunSecret(db,databasePath)
+        if(input.op!=='local' && input.op!=='local_receipt') return nativeInbox(db,ownerId,secret,input)
+        const {source,target,run,key,message,driver,title}=input
+        if(typeof source!=='number'||!Number.isSafeInteger(source)||source<=2147483647||
+          typeof target!=='number'||!Number.isSafeInteger(target)||target<=0||target>2147483647||
+          typeof key!=='string'||!key||
+          typeof run!=='string'||!run)
+          throw new CoreError('invalid_request','无效投递')
+        const origin = typeof title === 'string' && typeof driver === 'string' ? { title, driver } : undefined
+        const port=createDesktopSessionDelivery(db,wakeSessionDelivery,undefined,{secret,wake:scheduleSubagentWake},origin, dirname(databasePath))
+        const sender = { ownerId, sessionId:String(source), runId:run, roundId:'native' }
+        if (input.op === 'local_receipt') {
+          const found = await port.receipt(sender, { session_id: target, title: '', source: null }, key)
+          return found ? { ...found, target_session_id: target, delivery_id: found.run_id, dispatch: 'replayed' } : {}
+        }
+        if (!origin || typeof message !== 'string' || !message.trim()) throw new CoreError('invalid_request','无效投递')
+        const result=await port.sessionSend.commit(sender,
+          {session_id:target,message,if_busy:input.queue===true?'queue':'reject'},{toolCallId:key,files:input.files as TransferFile[] | undefined},signal)
+        return result.kind==='completed' ? result.value : {error:'投递未完成'}
+      })
+    },
     memoryHistory: createDesktopNativeMemoryHistory(core, ownerId),
     async backgroundTask(sessionId: number, raw: unknown) {
       const query = taskViewQuery.safeParse(raw)
@@ -1527,8 +1794,8 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
           claimed_at_ms=NULL,last_error='reflection_interrupted'
         WHERE owner_id=${owner} AND status='processing'`.execute(db)
       const signal = AbortSignal.timeout(5_000)
-      const { deepResearch, similarImageSearch } = paidSearchTools(signal)
-      const recovery = createToolRegistry({ tools: [deepResearch, similarImageSearch], authorize: authorizeSearchRecovery })
+      const { deepResearch, imageSearch } = paidSearchTools(signal)
+      const recovery = createToolRegistry({ tools: [deepResearch, imageSearch], authorize: authorizeSearchRecovery })
       let childSecret: string | undefined
       await sessionRuns.requeueUnstartedSessionDeliveries()
       await settleExclusiveSqliteAgentRuns(db, databasePath, ownerId, (call, identity) =>
@@ -1546,13 +1813,14 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         await dispatchAdmittedChild(childSecret, identity)
         return true
       })
+      committedEffects.wake()
       await subagentWake.scanBackgroundWaits()
       wakeSessionDelivery()
     },
     resumeReflections,
     invalidateEmbedding: ragWorker.invalidateEmbedding,
     start: sessionRuns.start,
-    hasExecutingTasks: () => runTasks.size > 0 || background?.hasLiveTasks() === true || subagentWake.hasPendingWake(),
+    hasExecutingTasks: () => runTasks.size > 0 || committedEffects.busy() || background?.hasLiveTasks() === true || subagentWake.hasPendingWake(),
     runModel: sessionRuns.runModel,
     respond: sessionRuns.respond,
     notifyCancel: sessionRuns.notifyCancel,
@@ -1561,10 +1829,11 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         subagentWakeAbort.abort()
         subagentRuntime.clearInteractionTimers()
         const results = await Promise.allSettled([
-          background?.close(), deliveryWorker.close(), stopRetention(), reflection.close(), ragWorker.close(),
+          stopTracking(), background?.close(), deliveryWorker.close(), committedEffects.close(), stopRetention(), stopPreviewMaintenance(), reflection.close(), ragWorker.close(),
           drainAgentRuns([...runTasks], () => Promise.allSettled([...running.values()].map(run => run.cancel()))),
           subagentWake.drain(),
         ])
+        await workspaceTransportPool.close()
         if (results.some(result => result.status === 'rejected')) throw new Error('桌面 Agent 关闭失败')
       })()
     },

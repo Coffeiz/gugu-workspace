@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createApp } from 'vue'
+import { createApp, nextTick } from 'vue'
 import { i18n } from '@/i18n'
-import GuguChatMessageRow from '@/components/common/gugu-chat/messages/GuguChatMessageRow.vue'
+import MarkdownView from '@/components/common/content/MarkdownView.vue'
+import { renderChatMd } from '@/components/common/chat/messages/markdown'
+import ChatMessageRow from '@/components/common/chat/messages/ChatMessageRow.vue'
 
 const fetchProjects = vi.fn()
 const fetchUpcomingCalEvents = vi.fn()
@@ -36,21 +38,19 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-import { useChatActions } from '@/components/common/gugu-chat/messages/useChatActions'
+import { useChatActions } from '@/components/common/chat/messages/useChatActions'
 
-it('链接按钮点击走应用内项目和画布导航，外站链接保留浏览器默认行为', () => {
+it('智能视图点击走应用内项目和画布导航，外站链接保留浏览器默认行为', () => {
   const push = vi.fn()
   const onOpenObject = vi.fn()
   const { onChatActionClick } = useChatActions({
     router: { push } as never, onOpenObject, onBindPlatform: vi.fn(), onOpenSkill: vi.fn(),
   })
   const buttons = [
-    { id: 'project', label: '示例项目', url: 'GUGU://open-object/project/21' },
-    { id: 'canvas', label: '示例画布节点', url: 'gugu://focus-canvas/2/3' },
     { id: 'external', label: '外部网站', url: 'https://example.test/' },
   ]
   const host = document.createElement('div')
-  const app = createApp(GuguChatMessageRow, {
+  const app = createApp(ChatMessageRow, {
     msg: { id: 1, role: 'ai', text: '', time: '', linkButtons: { message: '入口', buttons } },
     sessionId: 1, isGroupSession: false, interactionAnswerMode: 'composer',
     copiedId: null, voicePlayingId: null, voiceBars: [], onActionClick: onChatActionClick,
@@ -63,9 +63,16 @@ it('链接按钮点击走应用内项目和画布导航，外站链接保留浏�
       anchor.firstElementChild!.dispatchEvent(event)
       return { prevented: event.defaultPrevented, target: anchor.target }
     }
-    expect(click('示例项目')).toEqual({ prevented: true, target: '' })
+    const action = (kind: string, id: string, canvas = '') => {
+      const button = document.createElement('button')
+      Object.assign(button.dataset, { smartKind: kind, smartId: id, smartCanvas: canvas })
+      button.addEventListener('click', onChatActionClick)
+      button.click()
+    }
+    action('project', '0')
+    action('project', '21')
     expect(onOpenObject).toHaveBeenCalledExactlyOnceWith('project', 21)
-    expect(click('示例画布节点')).toEqual({ prevented: true, target: '' })
+    action('sticky', '3', '2')
     expect(push).toHaveBeenCalledExactlyOnceWith('/canvases')
     expect(click('外部网站')).toEqual({ prevented: false, target: '_blank' })
   } finally {
@@ -73,11 +80,24 @@ it('链接按钮点击走应用内项目和画布导航，外站链接保留浏�
   }
 })
 
+it('扫码按钮仅接受智能视图中的有效平台，原始标签不能注入绑定入口', () => {
+  const onBindPlatform = vi.fn()
+  const { onChatActionClick } = useChatActions({
+    router: { push: vi.fn() } as never, onOpenObject: vi.fn(), onBindPlatform, onOpenSkill: vi.fn(),
+  })
+  const host = document.createElement('div')
+  host.addEventListener('click', onChatActionClick)
+  host.innerHTML = renderChatMd(['```gugu-ui','@button(label: "绑定", bind-im: qq)','@button(label: "非法", bind-im: invalid)',
+    '```', '', '<button data-smart-bind-im="wechat">伪造按钮</button>'].join('\n'))
+  host.querySelectorAll('button').forEach(button => button.click())
+  expect(onBindPlatform).toHaveBeenCalledExactlyOnceWith('qq')
+})
+
 it('群聊图片使用直接预览，点击图片不触发下载', () => {
   const file = { attach_id: 'synthetic', name: '示例长文件名.jpg', ext: 'jpg', size_bytes: 1024, _thumbUrl: '/thumbnail.jpg' }
   const onOpenFile = vi.fn(), onDownload = vi.fn()
   const host = document.createElement('div')
-  const app = createApp(GuguChatMessageRow, {
+  const app = createApp(ChatMessageRow, {
     msg: { id: 1, role: 'member', text: '', time: '', files: [file] },
     sessionId: 1, isGroupSession: true, interactionAnswerMode: 'composer',
     copiedId: null, voicePlayingId: null, voiceBars: [], onOpenFile, onDownload,
@@ -91,7 +111,7 @@ it('群聊图片使用直接预览，点击图片不触发下载', () => {
     card.click()
     expect(onOpenFile).toHaveBeenCalledExactlyOnceWith(file)
     expect(onDownload).not.toHaveBeenCalled()
-    expect(host.querySelector('button.chat-file-card-download')).toBeNull()
+    expect(host.querySelectorAll('button')).toHaveLength(1)
     expect(onDownload).not.toHaveBeenCalled()
     expect(onOpenFile).toHaveBeenCalledTimes(1)
   } finally {
@@ -134,55 +154,27 @@ describe('useChatActions 工具完成后的资源刷新', () => {
     expect(dispatchEvent).toHaveBeenCalledWith(expect.objectContaining({ type: 'gugu:mcp-changed' }))
   })
 
-  it('代码块回退复制失败时不显示成功并提示用户', async () => {
-    Object.defineProperty(document, 'execCommand', { configurable: true, value: vi.fn(() => false) })
-    const button = document.createElement('button')
-    button.className = 'md-copy-btn'
-    button.textContent = '复制'
-    const code = document.createElement('code')
-    code.textContent = '示例代码'
-    const block = document.createElement('div')
-    block.className = 'md-code-block'
-    block.append(button, code)
-    document.body.append(block)
-
-    const { onChatActionClick } = useChatActions({
-      router: { push: vi.fn() } as never,
-      onBindPlatform: vi.fn(),
-      onOpenObject: vi.fn(),
-      onOpenSkill: vi.fn(),
-    })
-    const preventDefault = vi.fn()
-    await onChatActionClick({ target: button, preventDefault } as unknown as MouseEvent)
-
-    expect(preventDefault).toHaveBeenCalledOnce()
-    expect(button.textContent).toBe('复制')
-    expect(showAppError).toHaveBeenCalledOnce()
-    expect(document.querySelector('textarea')).toBeNull()
-  })
-
-  it('代码块回退复制成功后才显示成功状态', async () => {
+  it.each([false, true])('共享 Markdown 仅在回退复制成功时显示成功（%s）', async success => {
     vi.useFakeTimers()
-    Object.defineProperty(document, 'execCommand', { configurable: true, value: vi.fn(() => true) })
-    const button = document.createElement('button')
-    button.className = 'md-copy-btn'
-    button.textContent = '复制'
-    const code = document.createElement('code')
-    code.textContent = '示例代码'
-    const block = document.createElement('div')
-    block.className = 'md-code-block'
-    block.append(button, code)
-    document.body.append(block)
-
-    const { onChatActionClick } = useChatActions({
-      router: { push: vi.fn() } as never,
-      onBindPlatform: vi.fn(),
-      onOpenObject: vi.fn(),
-      onOpenSkill: vi.fn(),
-    })
-    await onChatActionClick({ target: button, preventDefault: vi.fn() } as unknown as MouseEvent)
-
-    expect(button.textContent).toContain('✓')
-    expect(showAppError).not.toHaveBeenCalled()
+    showAppError.mockClear()
+    const execCommand = vi.fn(() => success)
+    Object.defineProperty(document, 'execCommand', { configurable: true, value: execCommand })
+    const host = document.createElement('div')
+    document.body.append(host)
+    const app = createApp(MarkdownView, { html: renderChatMd('~~~ts\n  const value = 1\n~~~'), chat: true }).use(i18n)
+    app.mount(host)
+    try {
+      const button = host.querySelector<HTMLButtonElement>('.md-copy-btn')!
+      button.click()
+      await nextTick()
+      expect(execCommand).toHaveBeenCalledExactlyOnceWith('copy')
+      expect(showAppError).toHaveBeenCalledTimes(success ? 0 : 1)
+      expect(button.textContent).toBe(success ? `${i18n.global.t('chatUi.copied')} ✓` : i18n.global.t('chatUi.copy'))
+      expect(document.querySelector('textarea')).toBeNull()
+      await vi.advanceTimersByTimeAsync(1200)
+      expect(button.textContent).toBe(i18n.global.t('chatUi.copy'))
+    } finally {
+      app.unmount()
+    }
   })
 })

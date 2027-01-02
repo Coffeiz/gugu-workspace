@@ -1,4 +1,4 @@
-import type {Json} from '../agent/models.js'
+import type {Json} from '@gugu/agent/models'
 import {strip} from '../shared/values.js'
 import {asciiDecimalDigits} from '../shared/unicode-decimal.js'
 

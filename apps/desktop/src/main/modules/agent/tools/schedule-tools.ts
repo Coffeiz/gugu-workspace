@@ -1,10 +1,11 @@
 import type { Kysely } from 'kysely'
 import type { Database } from '@gugu/core/data'
 import type { SqlDataRuntime } from '@gugu/core/data'
-import type { RunIdentity } from '@gugu/core/agent'
-import { stableJson } from '@gugu/core/agent'
+import type { RunIdentity } from '@gugu/agent/models'
+import { stableJson } from '@gugu/agent/context/history/canonical-history'
 import { createListScheduledTasksTool, createScheduledTaskWriteTools } from '@gugu/core/tools'
-import type { createSqliteToolConfirmation } from '@gugu/core/host/sessions'
+import type { createSqliteToolConfirmation } from '@gugu/agent-host/sqlite/confirmation'
+import { isVerifiedImOwner } from '@gugu/agent/scenes/im/owner/tools'
 import { desktopImGroupRunEvent } from '@gugu/core/host/im'
 import { desktopScheduleImDeliveryTargets, desktopScheduleImPlatforms, desktopScheduleImTarget, desktopSchedulePrivateBinding, readDesktopScheduleImTargets, type DesktopScheduleImPlatform, type DesktopScheduleImTarget } from '@gugu/core/host/tasks'
 import { desktopScheduledTasks } from '@gugu/core/host/tasks'
@@ -37,7 +38,7 @@ export function createDesktopScheduleTools(options: {
     const receipt = await desktopImGroupRunEvent(database, identity)
     if (!receipt) return null
     const scope = desktopGroupMemoryContext(await hostRequest('agent.im.readGroupMemoryContext', { ...receipt, ownerId }, signal), ownerId)
-    if (!scope?.actor.verifiedOwner || scope.platform !== platform) return null
+    if (!scope || !isVerifiedImOwner(scope.actor) || scope.platform !== platform) return null
     const target = desktopScheduleImTarget.safeParse({
       platform, botId: scope.botId, chatType: 'group', recipient: scope.chatId, boundUserId: scope.platformUserId,
     })

@@ -1,7 +1,8 @@
+import { providerCacheDiagnostics } from '@gugu/model-gateway/providers/cache-probe'
 import { createHash } from 'node:crypto'
 import { describe, expect, it, vi } from 'vitest'
-import type { CanonicalMessage, ProviderEvent } from '../../../src/agent/models.js'
-import { canonicalToolRound } from '../../../src/agent/context/history/canonical-history.js'
+import type { CanonicalMessage, ProviderEvent } from '@gugu/agent/models'
+import { canonicalToolRound } from '@gugu/agent/context/history/canonical-history'
 import { anthropicDriver, anthropicPolicy, anthropicRequest, anthropicUsage, parseAnthropicToolInput } from '@gugu/model-gateway/providers/anthropic/driver'
 import { projectAnthropicHistory, sanitizeAnthropicHistory, transformAnthropicWireHistory } from '@gugu/model-gateway/providers/anthropic/history'
 import type { JsonObject, ProviderDriverDependencies, ProviderHttpRequest, ProviderInvocation } from '@gugu/model-gateway/providers/contracts'
@@ -81,6 +82,27 @@ describe('Anthropic真实HTTP协议边界', () => {
       config: { provider: 'minimax', model: 'MiniMax-M3.1-Flash' }, policy: minimaxPolicy,
     }), f.dependencies)
     expect(events.filter(event => event.type === 'thinking')).toEqual([{ type: 'thinking' }])
+    expect(final(events)).toMatchObject({ calls: [{ id: 'call-a', name: 'lookup', input: { q: '合成' } }] })
+    expect(f.requests).toHaveLength(1)
+    await expect(collect(invocation(), fixture([response]).dependencies)).rejects.toMatchObject({
+      code: 'protocol', options: { protocolDetail: 'unexpected_block_delta' },
+    })
+  })
+
+  it('MiniMax 跳过文本块中的错位工具参数，后续工具参数只来自工具块', async () => {
+    const response = { events: [start(),
+      blockStart(0, { type: 'text', text: '' }),
+      delta(0, { type: 'text_delta', text: '已收到，顺手核验链接。' }),
+      delta(0, { type: 'input_json_delta', partial_json: '{"wrong":true}' }), stop(0),
+      blockStart(1, { type: 'tool_use', id: 'call-a', name: 'lookup', input: {} }),
+      delta(1, { type: 'input_json_delta', partial_json: '{"q":"合成"}' }), stop(1),
+      { type: 'message_delta', delta: { stop_reason: 'tool_use' } }, end,
+    ] }
+    const f = fixture([response])
+    const events = await collect(invocation({
+      config: { provider: 'minimax', model: 'MiniMax-M3.1-Flash' }, policy: minimaxPolicy,
+    }), f.dependencies)
+    expect(events.filter(event => event.type === 'token')).toEqual([{ type: 'token', text: '已收到，顺手核验链接。' }])
     expect(final(events)).toMatchObject({ calls: [{ id: 'call-a', name: 'lookup', input: { q: '合成' } }] })
     expect(f.requests).toHaveLength(1)
     await expect(collect(invocation(), fixture([response]).dependencies)).rejects.toMatchObject({
@@ -858,4 +880,48 @@ it('跨 Run 复用完整的旧缓存前缀，并拒绝正文已经变化的旧�
     ? { ...message, content: (message.content as JsonObject[]).slice(1) } : message)
   const rejected = prepareAnthropicCache(changed, minimaxPolicy, config, digest, changed.length, previous.anchor, undefined, true)
   expect((rejected.messages[3]?.content as JsonObject[])[0]).not.toHaveProperty('cache_control')
+})
+
+it('检索结果变化时仍在已验证的固定前缀末尾保留缓存标记', () => {
+  const config = { provider: 'minimax', model: 'MiniMax-M3.1-Flash' }
+  const { dependencies: { digest } } = fixture([])
+  const assemble = (knowledge: string) => {
+    const rows = ['固定规则', '固定工具简介', knowledge, '合成问题'].map(text =>
+      ({ role: 'user', content: [{ type: 'text', text }] }))
+    return prepareAnthropicCache(rows, minimaxPolicy, config, digest, rows.length, undefined, undefined, true, 2)
+  }
+  const first = assemble('检索甲'), second = assemble('检索乙')
+  expect(first.anchor.baseline_prefix_digest).toBeTruthy()
+  expect(first.anchor.baseline_prefix_digest).toBe(second.anchor.baseline_prefix_digest)
+  expect(first.anchor.latest_prefix_digest).not.toBe(second.anchor.latest_prefix_digest)
+  expect((first.messages[1]!.content as JsonObject[])[0]).toHaveProperty('cache_control')
+  expect((first.messages[2]!.content as JsonObject[])[0]).not.toHaveProperty('cache_control')
+  expect((first.messages[3]!.content as JsonObject[])[0]).toHaveProperty('cache_control')
+})
+
+it('MiniMax 跨历史图片延续断点，图片变化后丢弃旧断点，动态尾部不参与缓存', () => {
+  const config = { provider: 'minimax', model: 'MiniMax-M3' }
+  const { dependencies: { digest } } = fixture([])
+  const history = (data: string): JsonObject[] => [
+    { role: 'user', content: '固定前缀' },
+    { role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data } }] },
+    { role: 'assistant', content: '上轮回复' },
+    { role: 'user', content: '追问' },
+    { role: 'user', content: '动态提醒' },
+  ]
+  const old = prepareAnthropicCache(history('AAAA'), minimaxPolicy, config, digest, 3, undefined, undefined, true, 1)
+  const next = (data: string) => prepareAnthropicCache(history(data), minimaxPolicy, config, digest, 4, old.anchor, undefined, true, 1).messages
+  const rows = next('AAAA')
+  expect(rows[1]).toEqual(history('AAAA')[1])
+  const fixed = prepareAnthropicCache(history('AAAA'), minimaxPolicy, config, digest, 4, undefined, undefined, true, 2)
+  expect(fixed.messages[1]).toEqual(history('AAAA')[1])
+  expect(providerCacheDiagnostics({ messages: rows }, digest)).toMatchObject({
+    stable_message_count: 4, volatile_image_first_index: 1, cache_anchor_last_index: 3,
+  })
+  expect(providerCacheDiagnostics({ messages: rows }, digest, { stableRowCount: 3 }).stable_message_count).toBe(3)
+  expect(rows[2]).toHaveProperty('content.0.cache_control')
+  expect(rows[3]).toHaveProperty('content.0.cache_control')
+  expect(rows[4]).toEqual(history('AAAA')[4])
+  expect(next('BBBB')[2]).toEqual(history('BBBB')[2])
+  expect(prepareAnthropicCache(history('AAAA'), anthropicPolicy, config, digest, 4).messages[3]).toEqual(history('AAAA')[3])
 })

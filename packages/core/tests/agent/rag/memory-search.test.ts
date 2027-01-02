@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createMemorySearch } from '../../../src/agent/rag/memory-search.js'
-import { createMemorySearchTool } from '../../../src/agent/tools/memory/index.js'
-import { createToolRegistry } from '../../../src/agent/tools/registry.js'
-import { prepareMemory, type MemoryRagStorageReader } from '../../../src/agent/rag/memory-loader.js'
-import { configureRagJieba } from '../../../src/agent/rag/tokenizer.js'
+import { createMemorySearch } from '@gugu/agent/rag/memory-search'
+import { createMemorySearchTool } from '@gugu/agent/tools/memory/index'
+import { createToolRegistry } from '@gugu/agent/tools/registry'
+import { prepareMemory, type MemoryRagStorageReader } from '@gugu/agent/rag/memory-loader'
+import { configureRagJieba } from '@gugu/agent/rag/tokenizer'
 
 configureRagJieba({ cut: text => [text] })
 

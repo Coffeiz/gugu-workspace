@@ -1,9 +1,13 @@
+import { confirmBatch } from '@gugu/agent/tools/confirmation'
 import { createHash } from 'node:crypto'
 import { posix } from 'node:path'
 import { z } from 'zod'
 import { CoreError } from '@gugu/core'
-import { deleteItemInputSchema, deleteItemParameters, dedupeDeleteItemTargets, describeDeleteItemTargets, normalizeDeleteItemTargets, trashApprovalMode, type TrashAction as Action, type DeleteItemInput, type DeleteItemKind, stableJson, type Json, type RunIdentity, type ToolResult } from '@gugu/core/agent'
-import type { ToolDefinition } from '@gugu/core/tools'
+import { deleteItemInputSchema, deleteItemParameters, dedupeDeleteItemTargets, describeDeleteItemTargets, normalizeDeleteItemTargets, type DeleteItemInput, type DeleteItemKind } from '@gugu/agent/tools/files/delete-item'
+import { trashApprovalMode, type TrashAction as Action } from '@gugu/agent/tools/confirmation'
+import { stableJson } from '@gugu/agent/context/history/canonical-history'
+import { type Json, type RunIdentity, type ToolResult } from '@gugu/agent/models'
+import type { ToolDefinition } from '@gugu/agent/tools/contracts'
 import { createLocalFileTree, UnsafeLocalPathError } from '@gugu/fs/node'
 import type { Pool } from 'pg'
 import { sandboxTarget } from '../../../terminals/sandbox/mounts.js'
@@ -117,11 +121,9 @@ export function createAgentDiskTrashTools(options: {
               targetsDigest: digest(plan.path), versionsDigest: digest(plan.version), displaySummary: plan.summary,
             }
             const argsDigest = digest(args)
-            if (mode === 'request') {
-              const prepared = await confirmation.gate.prepare(call, scope, argsDigest, confirmationSnapshot)
-              return prepared.ok ? { kind: 'waiting', interaction: prepared.value } : failure('无法申请文件操作确认')
-            }
-            const approved = await confirmation.gate.verify(call, scope, argsDigest, confirmationSnapshot)
+            const approved = await confirmBatch(confirmation.gate, call, scope, argsDigest, confirmationSnapshot)
+            if (approved.kind === 'waiting') return approved
+            if (approved.kind === 'rejected') return failure('无法申请文件操作确认')
             if (!approved.ok || !await options.claim(confirmation, approved.value, signal))
               return failure('文件操作确认无效、已过期或目标已变化')
           }

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { createAgentRunStateReader } from '../../../src/agent/index.js'
+import { createAgentRunStateReader } from '@gugu/agent/harness/events/event-stream'
 
 const identity = { ownerId: 'owner-synthetic', sessionId: '1', runId: 'synthetic-run' }
 

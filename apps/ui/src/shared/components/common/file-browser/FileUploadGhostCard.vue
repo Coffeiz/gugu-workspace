@@ -80,7 +80,7 @@ const statusText = computed(() => {
 }
 .fc-ext-badge {
   position: absolute; top: 10px; left: 10px; z-index: 2;
-  font-size: 8px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase;
+  font-size: 8px; font-weight: var(--font-weight-medium); letter-spacing: 0.05em; text-transform: uppercase;
   color: var(--fc-color, var(--color-primary)); background: rgba(0,0,0,0.04);
   border-radius: 4px; padding: var(--space-xs) var(--space-xs); line-height: 1.5;
 }
@@ -96,15 +96,15 @@ const statusText = computed(() => {
 }
 .fc-label { padding: 0 var(--space-md) var(--space-md); min-width: 0; }
 .fc-name {
-  font-size: 11.5px; font-weight: 600; color: var(--text-primary);
+  font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); color: var(--text-primary);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   line-height: 1.35; padding-bottom: var(--space-xs); margin-bottom: calc(-1 * var(--space-xs));
 }
-.fc-meta { font-size: 9px; color: var(--text-secondary); opacity: 0.55; margin-top: var(--space-xs); }
+.fc-meta { font-size: var(--font-size-xs); color: var(--content-tertiary); margin-top: var(--space-xs); }
 .fc-ghost .fc-ext-badge { opacity: 0.6; }
 .fc-ghost .fc-icon-area { opacity: 0.35; }
 .fc-ghost .fc-label { opacity: 0.75; }
-.fc-ghost-meta { font-size: 9px; font-weight: 600; color: var(--fc-color, var(--color-primary)); }
+.fc-ghost-meta { font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); color: var(--fc-color, var(--color-primary)); }
 .fc-ghost.error { border-color: rgba(200,90,90,0.4); background: rgba(200,90,90,0.04); }
 .fc-ghost.error .fc-ghost-fill { background: rgba(200,90,90,0.12); width: 100% !important; }
 .fc-ghost.error .fc-ghost-meta { color: rgba(200,90,90,0.85); }

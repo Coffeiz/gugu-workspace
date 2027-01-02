@@ -26,7 +26,8 @@ export interface DesktopImEnvelope {
 export type DesktopImFile = { name: string; ext: string; mime: string; voice: boolean; transcript?: string; quoted?: boolean; sourceIndex?: number; bytes: Uint8Array }
 
 export function createDesktopImInbox(host: IpcHost, encryption: Pick<typeof safeStorage, 'isAsyncEncryptionAvailable' | 'encryptStringAsync'>,
-  dataDirectory?: string, model?: Pick<ReturnType<typeof createDesktopAgentModelService>, 'resolveRunModel'>) {
+  dataDirectory?: string, model?: Pick<ReturnType<typeof createDesktopAgentModelService>, 'resolveRunModel'>,
+  replyInteraction?: (platform:ImConnectionIdentity['platform'],connectionId:string,text:string)=>Promise<void>) {
   return async (connection: ImConnectionIdentity, connectionId: string, event: ImReceivedMessage, replyContext?: string,
     media?: { files: DesktopImFile[]; sourceMessageId?: string; recordOnly?: boolean; ownerPlatformUserId?: string;
       sourceAttentionKind?: string; formatText?(ids: readonly string[]): string; authorize(): Promise<boolean>; onAccepted?(ids: readonly string[]): Promise<void>
@@ -78,7 +79,8 @@ export function createDesktopImInbox(host: IpcHost, encryption: Pick<typeof safe
         }
         if (model && event.scope.chatType === 'c2c' && !media?.recordOnly && !media?.files.length && event.text.trim() && !parseImControlCommand(event.text.trim())) {
           if (media && !await media.authorize()) return { status: 'ignored' }
-          const answer = await consumeDesktopImText(host, model, event, connectionId, eventKey, media?.authorize ?? (async () => true))
+          const answer = await consumeDesktopImText(host, model, event, connectionId, eventKey, media?.authorize ?? (async () => true),
+            undefined, replyInteraction && (text => replyInteraction(connection.platform, connectionId, text)))
           if (answer) return { status: answer.status === 'replay' ? 'duplicate' : 'recorded' }
         }
         if (!media?.recordOnly && !await encryption.isAsyncEncryptionAvailable())
@@ -114,8 +116,14 @@ export function createDesktopImInbox(host: IpcHost, encryption: Pick<typeof safe
           retain = true
           const scope = { platform: event.scope.platform, connectionId, eventKey }
           const files = attachments ? { attachments } : {}
+          const ordinary = event.text.trim() && !parseImControlCommand(event.text.trim())
+          const supersede = ordinary && (event.scope.chatType === 'c2c' || media?.ownerPlatformUserId) ? {
+            chatType: event.scope.chatType, platformUserId: event.scope.platformUserId,
+            ...(event.scope.chatType === 'group' && { ownerPlatformUserId: media?.ownerPlatformUserId }),
+            platformSentMs: event.platformSentMs ?? event.eventReceivedMs ?? Date.now(),
+          } : {}
           const accepted = sealedEvent
-            ? await host.request<boolean>('im.inbox.admit', { ...scope, sealedEvent: sealedEvent.toString('base64'), ...files, ...(media?.sourceMessageId ? { sourceMessageId: media.sourceMessageId } : {}) })
+            ? await host.request<boolean>('im.inbox.admit', { ...scope, ...supersede, sealedEvent: sealedEvent.toString('base64'), ...files, ...(media?.sourceMessageId ? { sourceMessageId: media.sourceMessageId } : {}) })
             : await host.request<boolean>('im.inbox.recordGroup', { ...scope, text: positionedText, platformUserId: event.scope.platformUserId, platformUserName: event.platformUserName,
               quotedText: event.quotedText ?? undefined, platformBotUserId: event.platformBotUserId, otherBotNames: event.otherBotNames,
               platformSentMs: event.platformSentMs, eventReceivedMs: event.eventReceivedMs,

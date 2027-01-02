@@ -17,7 +17,7 @@
       </slot>
     </button>
 
-    <PopupMenu :show="open" :anchor="triggerRef" :placement="preferredPlacement ?? placement" :horizontal-align="horizontalAlign" :popup-class="popupClass ? `select-popup-host ${popupClass}` : 'select-popup-host'">
+    <PopupMenu :show="open" :anchor="triggerRef" :placement="preferredPlacement ?? placement" :horizontal-align="horizontalAlign" min-anchor-width :popup-class="popupClass ? `select-popup-host ${popupClass}` : 'select-popup-host'">
       <slot name="options" :select="select" :close="close" :open="open">
         <button
           v-for="option in options"
@@ -58,7 +58,7 @@ const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
 const triggerRef = ref<HTMLButtonElement | null>(null)
 const rootRef = ref<HTMLElement | null>(null)
 const open = ref(false)
-const placement = ref<'bottom' | 'top'>('bottom')
+const placement = computed(() => props.autoFlip ? 'auto' : 'bottom')
 
 const selectedText = computed(() =>
   props.options.find(option => option.value === props.modelValue)?.label ?? props.placeholder,
@@ -67,17 +67,7 @@ const selectedLabel = computed(() => props.selectedLabel || selectedText.value)
 
 function toggle() {
   if (props.disabled) return
-  if (!open.value && props.autoFlip && !props.preferredPlacement) placement.value = computePlacement()
   open.value = !open.value
-}
-
-/** 打开前按锚点下方剩余空间估算：放不下就向上展开，避免长列表朝视口外延伸。 */
-function computePlacement(): 'bottom' | 'top' {
-  const rect = rootRef.value?.getBoundingClientRect()
-  if (!rect) return 'bottom'
-  const estimated = props.options.length * 34 + 16
-  if (rect.bottom + estimated > window.innerHeight && rect.top > estimated) return 'top'
-  return 'bottom'
 }
 
 function close() {
@@ -109,11 +99,11 @@ defineExpose({ close, open, show, root: rootRef })
 <style scoped>
 .select-popup { position: relative; display: inline-block; }
 .select-popup-trigger {
-  display: flex; align-items: center; justify-content: space-between; gap: 8px;
-  width: 100%; min-width: 110px; height: 34px; padding: 0 12px;
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-xs);
+  width: 100%; min-width: 110px; min-height: var(--input-control-height); box-sizing: border-box; padding: 0 var(--space-sm);
   border: 1px solid var(--input-border); border-radius: 9px;
   background: var(--input-bg); color: var(--input-fg);
-  font: 13px var(--font-sans); text-align: left; cursor: pointer;
+  font: var(--font-weight-regular) var(--font-size-ui)/var(--line-height-ui) var(--font-sans); text-align: left; cursor: pointer;
   transition: background-color var(--motion-hover-control) var(--motion-ease-standard), border-color var(--motion-hover-control) var(--motion-ease-standard), color var(--motion-hover-control) var(--motion-ease-standard);
 }
 .select-popup-trigger:hover:not(:disabled) { border-color: var(--input-border-hover); background: var(--input-bg); }

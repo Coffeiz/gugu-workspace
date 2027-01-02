@@ -39,13 +39,15 @@ it('确认新增 HTTP MCP 后展示独立的密码字段并保存测试凭据', 
     })
     const model = createDesktopAgentModelService(store)
     await model.save({ baseUrl: `http://127.0.0.1:${port}/v1`, model: 'test-model', apiKey: 'synthetic-model-key' })
-    host = await CoreHost.launch(process.execPath, fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio')),
+    host = await CoreHost.launch(process.execPath, fileURLToPath(import.meta.resolve('@gugu/agent-host/desktop/stdio')),
       join(directory, 'core.db'), undefined, 15_000, undefined, undefined, resolve(import.meta.dirname, '../.tools/agent/runtime.mjs'))
-    host.setHostRequestHandler(async ({ method }) => {
+    host.setHostRequestHandler(async ({ method, params }) => {
       if (method === 'agent.log.append') return { recorded: true }
       if (method === 'agent.tools.policy') return { disabledTools: [] }
       if (method === 'agent.files.overview') return { total: 0, folders: [], files: [], partial: false }
       if (method === 'agent.im.snapshot') return { feishu: false, qq: false, wechat: false, telegram: false }
+      if (method === 'agent.external.sessions' && params.name === 'platforms') return []
+      if (method === 'agent.media.imageGeneration') return null
       if (method.endsWith('.available')) return false
       throw new Error('未预期的宿主请求')
     })
@@ -75,6 +77,6 @@ it('确认新增 HTTP MCP 后展示独立的密码字段并保存测试凭据', 
     await host?.close()
     provider.closeAllConnections()
     await new Promise<void>(resolve => provider.close(() => resolve()))
-    await rm(directory, { recursive: true, force: true })
+    await rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
   }
 })

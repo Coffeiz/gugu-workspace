@@ -1,0 +1,130 @@
+{
+  "packages/agent/tests/domain-slices.test.ts": {
+    "domain": "agent-worker",
+    "layer": "L2",
+    "owner": "packages/agent/src/index.ts",
+    "productionEntry": "多域工具注册",
+    "keyBehavior": "一次装配后各领域调用对应端口",
+    "ci": "core-node"
+  },
+  "packages/agent/tests/projects-slice.test.ts": {
+    "domain": "agent-worker",
+    "layer": "L2",
+    "owner": "packages/agent/src/tools/index.ts",
+    "productionEntry": "项目工具",
+    "keyBehavior": "校验归属、重复提交和失效代次",
+    "ci": "core-node"
+  },
+  "packages/agent/tests/protocol.test.ts": {
+    "domain": "agent-worker",
+    "layer": "L1",
+    "owner": "packages/agent/src/protocol/index.ts",
+    "productionEntry": "Worker协议",
+    "keyBehavior": "校验协议版本、帧字节上限和依赖边界",
+    "ci": "core-node"
+  },
+  "packages/agent-host/tests/worker-stdio.test.ts": {
+    "domain": "agent-worker",
+    "layer": "L2",
+    "owner": "packages/agent-host/src/worker/stdio.ts",
+    "productionEntry": "标准流传输",
+    "keyBehavior": "畸形帧拒绝、握手和优雅退出",
+    "ci": "core-node"
+  },
+  "packages/agent-host/tests/worker.test.ts": {
+    "domain": "agent-worker",
+    "layer": "L2",
+    "owner": "packages/agent-host/src/worker/index.ts",
+    "productionEntry": "Worker生命周期",
+    "keyBehavior": "验证授权、代次、续订与排空",
+    "ci": "core-node"
+  },
+  "packages/business-contracts/tests/contracts.test.ts": {
+    "domain": "agent-worker",
+    "layer": "L1",
+    "owner": "packages/business-contracts/src/index.ts",
+    "productionEntry": "业务契约",
+    "keyBehavior": "校验操作信封和稳定序列化",
+    "ci": "core-node"
+  },
+  "packages/core/tests/business-slices/clients-calendar.test.ts": {
+    "domain": "agent-worker",
+    "layer": "L2",
+    "owner": "packages/core/src/clients/business-slice.ts",
+    "productionEntry": "联系人及日历端口",
+    "keyBehavior": "按账号读取联系人与日历",
+    "ci": "core-node"
+  },
+  "packages/core/tests/business-slices/mind-tasks.test.ts": {
+    "domain": "agent-worker",
+    "layer": "L2",
+    "owner": "packages/core/src/mind/business-slice.ts",
+    "productionEntry": "笔记画布及任务端口",
+    "keyBehavior": "验证各域查询范围及归属",
+    "ci": "core-node"
+  },
+  "packages/core/tests/projects/business-slice.test.ts": {
+    "domain": "agent-worker",
+    "layer": "L2",
+    "owner": "packages/core/src/projects/business-slice.ts",
+    "productionEntry": "项目事务端口",
+    "keyBehavior": "校验操作收据、重复提交与事务一致性",
+    "ci": "core-node"
+  },
+  "packages/agent/tests/agent-receipts.test.ts": {
+    "domain": "agent-worker",
+    "layer": "L1",
+    "owner": "packages/agent/src/tools",
+    "productionEntry": "packages/agent/src/tools/index.ts",
+    "keyBehavior": "智能体工具回执投影与脱敏格式契约",
+    "ci": "core-node"
+  },
+  "packages/agent/tests/parameter-summary.test.ts": {
+    "domain": "agent-worker",
+    "layer": "L1",
+    "owner": "packages/agent/src/tools",
+    "productionEntry": "packages/agent/src/tools/input-errors.ts",
+    "keyBehavior": "工具参数校验摘要与错误纠错提示",
+    "ci": "core-node"
+  },
+  "packages/agent/tests/tool-table.test.ts": {
+    "domain": "agent-worker",
+    "layer": "L1",
+    "owner": "packages/agent/src/tools",
+    "productionEntry": "packages/agent/src/tools/registry.ts",
+    "keyBehavior": "工具表投影与自适应列格式化契约",
+    "ci": "core-node"
+  },
+  "packages/agent/tests/search-tools.test.ts": {
+    "domain": "agent-worker",
+    "layer": "L1",
+    "owner": "packages/agent/src/tools/meta",
+    "productionEntry": "packages/agent/src/tools/meta/search-tools.ts",
+    "keyBehavior": "工具搜索元工具的关键词召回、排序与契约校验",
+    "ci": "core-node"
+  },
+  "packages/core/tests/agent/external-guides.test.ts": {
+    "domain": "agent-worker",
+    "layer": "L1",
+    "owner": "packages/core/src/host",
+    "productionEntry": "packages/core/src/host/external-guides.ts",
+    "keyBehavior": "外部智能体协作指引与契约生成",
+    "ci": "core-node"
+  },
+  "packages/agent/tests/agent-usage-and-rename.test.ts": {
+    "domain": "agent-worker",
+    "layer": "L2",
+    "owner": "packages/agent/src/tools/agents",
+    "productionEntry": "packages/agent/src/tools/agents/usage.ts",
+    "keyBehavior": "agent_usage 只读额度透传并按驱动可用性动态摘除，公开层不再出现 session_* 旧名，agent_set 支持重命名",
+    "ci": "core-node"
+  },
+  "packages/agent/tests/agent-create-schema.test.ts": {
+    "domain": "agent-worker",
+    "layer": "L1",
+    "owner": "packages/agent/src/tools/agents",
+    "productionEntry": "packages/agent/src/tools/agents/directory.ts",
+    "keyBehavior": "agent_create 公布 Schema 的扁平 anyOf 结构与运行时校验口径一致，并在混用参数时返回用法提示和示例",
+    "ci": "core-node"
+  }
+}

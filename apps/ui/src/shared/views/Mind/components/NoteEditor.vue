@@ -33,6 +33,14 @@
           <RiSubtractLine size="14" aria-hidden="true" />
           {{ t('mindEditorUi.deleteColumn') }}
         </button>
+        <button type="button" class="ne-tool" :class="{ on: editor.isActive('tableHeader') }"
+                :title="t('mindEditorUi.toggleHeaderRow')"
+                :aria-label="t('mindEditorUi.toggleHeaderRow')"
+                :aria-pressed="editor.isActive('tableHeader')"
+                :disabled="!editor.can().toggleHeaderRow()"
+                @mousedown.prevent @click="editor.chain().focus().toggleHeaderRow().run()">
+          {{ t('mindEditorUi.toggleHeaderRow') }}
+        </button>
         <button type="button" class="ne-tool" :aria-label="t('mindEditorUi.deleteTable')" :disabled="!editor.can().deleteTable()" @mousedown.prevent @click="deleteCurrentTable">{{ t('mindEditorUi.deleteTable') }}</button>
       </div>
     </PopupMenu>
@@ -703,7 +711,7 @@ onBeforeUnmount(() => {
   --ne-tool-size: 26px;
   --ne-toolbar-gap: var(--space-xs);
   display: flex; align-items: center; gap: var(--space-xs);
-  padding: 6px 2px 4px;   /* 挪到正文下方了：上边距隔开文字，下边距接到后面的操作行 */
+  padding: 6px 2px var(--space-xs);   /* 挪到正文下方了：上边距隔开文字，下边距接到后面的操作行 */
 }
 .ne-toolbar-main {
   display: flex; align-items: center; gap: var(--ne-toolbar-gap, var(--space-xs));
@@ -746,7 +754,7 @@ onBeforeUnmount(() => {
   height: var(--ne-tool-size); padding: 0;
   border: 1px solid transparent; border-radius: 6px;
   background: transparent; color: var(--text-secondary);
-  font-size: 11.5px; font-weight: 600; cursor: pointer;
+  font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); cursor: pointer;
   font-family: var(--font-sans);
   transition: background 0.15s, color 0.15s;
 }
@@ -788,7 +796,7 @@ onBeforeUnmount(() => {
 }
 
 /* 跟 NoteCard.vue 里只读态用的 .md-preview 同一套字号/行高/间距，编辑和显示才是同一件事 */
-.ne-body { font-size: 13px; line-height: 1.6; color: var(--text-primary); }
+.ne-body { font-size: var(--font-size-ui); line-height: 1.6; color: var(--text-primary); }
 .note-editor.compact .ne-body { min-height: 48px; }
 
 /* 抽屉横向伸缩，按钮展开时从左到右淡入，收起时从右到左淡出。 */
@@ -821,7 +829,7 @@ onBeforeUnmount(() => {
 .ne-insert-drawer {
   --ne-drawer-max-width: calc(6 * var(--ne-tool-size) + 5 * var(--ne-toolbar-gap, var(--space-xs)));
 }
-.ne-heading-item { font: 600 var(--font-size-xs)/1 var(--font-sans); }
+.ne-heading-item { font: var(--font-weight-medium) var(--font-size-xs)/1 var(--font-sans); }
 .ne-drawer.open .ne-style-item { opacity: 1; filter: blur(0); }
 .ne-toolbar-expanded :is(.ne-drawer, .ne-drawer-items) { transition: none; }
 .ne-toolbar-expanded .ne-style-item { transition: background 0.15s, color 0.15s; }
@@ -841,18 +849,18 @@ onBeforeUnmount(() => {
 .ne-style-item:nth-last-child(4) { --stagger-delay: 0.09s; }
 .ne-style-item:nth-last-child(5) { --stagger-delay: 0.12s; }
 .ne-style-item:nth-last-child(6) { --stagger-delay: 0.15s; }
-.ne-link-input { display: flex; flex: none; align-items: center; gap: 4px; }
+.ne-link-input { display: flex; flex: none; align-items: center; gap: var(--space-xs); }
 .ne-link-input input {
   width: 160px; height: 24px; padding: 0 8px; box-sizing: border-box;
   border: 1px solid color-mix(in srgb, var(--action-primary) 25%, transparent); border-radius: 6px;
   background: rgba(255,255,255,0.7); outline: none;
-  font-size: 12px; font-family: var(--font-sans); color: var(--text-primary);
+  font-size: var(--font-size-sm); font-family: var(--font-sans); color: var(--text-primary);
 }
 .ne-link-ok {
   flex-shrink: 0; height: 24px; padding: 0 9px;
   border: none; border-radius: 6px; cursor: pointer;
   background: color-mix(in srgb, var(--action-primary) 16%, transparent); color: var(--color-primary);
-  font-size: 11.5px; font-weight: 600; font-family: var(--font-sans);
+  font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); font-family: var(--font-sans);
 }
 .ne-link-ok:hover { background: color-mix(in srgb, var(--action-primary) 26%, transparent); }
 </style>
@@ -875,7 +883,7 @@ onBeforeUnmount(() => {
 .ne-body .ProseMirror p.is-editor-empty:first-child::before {
   content: attr(data-placeholder);
   float: left; height: 0; pointer-events: none;
-  color: var(--text-secondary); opacity: 0.5;
+  color: var(--content-tertiary);
 }
 
 /* 编辑态下用描边标记选中的引用。 */

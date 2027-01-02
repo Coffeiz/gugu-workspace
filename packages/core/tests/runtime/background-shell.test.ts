@@ -1,19 +1,19 @@
 import { sql } from 'kysely'
-import { manageBackground } from '../../src/agent/tools/shell/manage.js'
+import { manageBackground } from '@gugu/core/host/sessions'
 import { expect, it } from 'vitest'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { initializeSqlite, openSqliteRuntime } from '../../src/data/sqlite.js'
-import { readBackgroundWakeCandidates, registerBackgroundWait } from '../../src/agent/subagent/background-wait.js'
-import { createAgentInbox } from '../../src/agent/subagent/inbox.js'
-import { createSqliteToolConfirmation } from '../../src/agent/interactions/sqlite-confirmation.js'
-import { BackgroundShell } from '../../src/agent/tools/shell/tasks.js'
-import { ShellWatchdog } from '../../src/agent/tools/shell/watchdog.js'
-import { readLog, ShellLog } from '../../src/agent/tools/shell/log.js'
-import { createDesktopShellTool } from '../../src/runtime/desktop-shell.js'
-import { createDesktopAgentSession } from '../../src/agent/sessions/desktop.js'
+import { readBackgroundWakeCandidates, registerBackgroundWait } from '@gugu/agent-store/subagent/background-wait'
+import { createAgentInbox } from '@gugu/agent-store/subagent/inbox'
+import { createSqliteToolConfirmation } from '@gugu/agent-host/sqlite/confirmation'
+import { BackgroundShell } from '@gugu/agent-host/sessions/shell'
+import { ShellWatchdog } from '@gugu/agent/tools/shell/watchdog'
+import { readLog, ShellLog } from '@gugu/agent/tools/shell/log'
+import { createDesktopShellTool } from '@gugu/core/host/storage'
+import { createDesktopAgentSession } from '../../src/sessions/desktop.js'
 import { shellActivity } from '@gugu/sandbox/activity'
 
 it('静默仅启动采样，三次完整静止才停止，硬上限优先', async () => {
@@ -132,10 +132,10 @@ it('独立控制器、会话隔离、取消与加密完成回执', async () => {
     expect(await inbox.pending(who)).toHaveLength(1)
     expect(await inbox.pending({ ...who, runId: 'other' })).toHaveLength(0)
     // 任务先完成、随后才提交等待意图，仍须恰好唤醒原会话一次。
-    expect(await readBackgroundWakeCandidates(db, ownerId)).toEqual([])
+    expect(await readBackgroundWakeCandidates(db, ownerId, undefined, 'sqlite')).toEqual([])
     for (let i = 0; i < 2; i++) await registerBackgroundWait(db, who, { shell: true, toolCallId: 'wait' })
-    expect(await readBackgroundWakeCandidates(db, ownerId)).toEqual([who])
-    expect(await readBackgroundWakeCandidates(db, 'other')).toEqual([])
+    expect(await readBackgroundWakeCandidates(db, ownerId, undefined, 'sqlite')).toEqual([who])
+    expect(await readBackgroundWakeCandidates(db, 'other', undefined, 'sqlite')).toEqual([])
     expect(await inbox.pending({ ...who, sessionId: '999', runId: 'other' })).toEqual([])
     expect(await inbox.pending({ ...who, runId: 'other' })).toHaveLength(1)
     // 模拟旧宿主已退出，重复对账不能再投递一次，也不能改写刚取消的任务。
@@ -146,7 +146,7 @@ it('独立控制器、会话隔离、取消与加密完成回执', async () => {
     await tasks.recover(ownerId)
     expect(await inbox.pending(who)).toHaveLength(2)
     await sql`UPDATE agent_inbox_messages SET consumed_checkpoint_version=1 WHERE call_id=${'bg_task_done:' + id}`.execute(db)
-    expect(await readBackgroundWakeCandidates(db, ownerId)).toEqual([])
+    expect(await readBackgroundWakeCandidates(db, ownerId, undefined, 'sqlite')).toEqual([])
     expect(await tasks.query(who, { action: 'status', task_id: 'bg_11111111-1111-1111-1111-111111111111' }))
       .toMatchObject({ status: 'interrupted', termination_reason: 'host_restart' })
     expect(await tasks.query(who, { action: 'status', task_id: id })).toMatchObject({ status: 'cancelled' })

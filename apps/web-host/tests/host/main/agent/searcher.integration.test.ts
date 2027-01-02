@@ -33,12 +33,14 @@ const pgUrl = process.env.GUGU_WEBUI_TEST_DATABASE_URL
 const redisUrl = process.env.GUGU_WEBUI_TEST_REDIS_URL
 const shellRootfs = process.env.GUGU_BUBBLEWRAP_TEST_ROOTFS
 
-for (const mode of ['未等待时直接回复', '子终态唤醒原父 Run', '跨父运行续聊', '父取消经 Redis 停止子 Run', '进程重启续跑原子 Run', '授权文件搜索与读取', '授权工作区路径引用', '自动模式使用父工作区 Shell', '普通模式经父会话确认 Shell'] as const) {
+for (const mode of ['未等待时直接回复', '子终态唤醒原父 Run', '跨父运行续聊', '父取消经 Redis 停止子 Run', '进程重启续跑原子 Run', '授权文件搜索与读取', '授权工作区路径引用', '自动模式使用父工作区 Shell', '普通模式经父会话确认 Shell', '自动模式继承父 system Shell', '普通模式确认父 system Shell'] as const) {
   const workspaceMode = mode === '授权工作区路径引用'
-  const confirmShell = mode === '普通模式经父会话确认 Shell'
-  const shellMode = mode === '自动模式使用父工作区 Shell' || confirmShell
+  const systemShell = mode === '自动模式继承父 system Shell' || mode === '普通模式确认父 system Shell'
+  const confirmShell = mode === '普通模式经父会话确认 Shell' || mode === '普通模式确认父 system Shell'
+  const shellMode = mode === '自动模式使用父工作区 Shell' || confirmShell || systemShell
   const skip = !(pgUrl && redisUrl)
     ? '需要隔离 PostgreSQL 和 Redis'
+    : systemShell && (process.platform !== 'linux' || process.getuid?.() === 0) ? '需要 Linux 非 root 服务账号'
     : shellMode && (!shellRootfs || process.platform !== 'linux') ? '需要 Linux 和隔离根目录'
       : workspaceMode && process.platform !== 'linux' && '工作区锚定文件读取需要 Linux'
   test(`Web 生产入口派单 Searcher，${mode}`, {
@@ -64,6 +66,7 @@ for (const mode of ['未等待时直接回复', '子终态唤醒原父 Run', '�
     const cancellation = mode === '父取消经 Redis 停止子 Run'
     const restart = mode === '进程重启续跑原子 Run'
     let providerFailure: unknown
+    let childPrefix: string | undefined
     let childRequests = 0
     let followupRequests = 0
     let followupReplies = 0
@@ -85,6 +88,16 @@ for (const mode of ['未等待时直接回复', '子终态唤醒原父 Run', '�
         const { stream, tools } = JSON.parse(body) as { stream?: boolean; tools?: Array<{ function?: { name?: string } }> }
         if (stream && body.includes('合成委派专用请求')) {
           const child = body.includes('你是 Searcher')
+          if (child && mode === '跨父运行续聊') {
+            const { messages } = JSON.parse(body)
+            const prefix = JSON.stringify([tools, messages])
+            if (childPrefix) {
+              const [firstTools, firstMessages] = JSON.parse(childPrefix)
+              assert.equal(JSON.stringify(tools), JSON.stringify(firstTools), '续聊工具前缀发生变化')
+              assert.equal(JSON.stringify(messages.slice(0, firstMessages.length)), JSON.stringify(firstMessages), '续聊消息前缀发生变化')
+            }
+            else childPrefix = prefix
+          }
           if (!child) parentRequests++
           const final = '已完成合成 Searcher 结果'
           let choice
@@ -121,7 +134,8 @@ for (const mode of ['未等待时直接回复', '子终态唤醒原父 Run', '�
               finish_reason: 'tool_calls' }
             } else if (shellMode && childRequests === 1) {
               choice = { delta: { tool_calls: [{ index: 0, id: 'synthetic-shell', type: 'function',
-                function: { name: 'shell', arguments: JSON.stringify({ command: "printf '合成共享结果' > synthetic-searcher.txt; cat synthetic-searcher.txt" }) } }] },
+                function: { name: 'shell', arguments: JSON.stringify({ command: "printf '合成共享结果' > synthetic-searcher.txt; cat synthetic-searcher.txt",
+                  ...(systemShell ? { scope: 'system', cwd: root } : {}) }) } }] },
               finish_reason: 'tool_calls' }
             } else {
               if (shellMode && !body.includes('合成共享结果')) throw new Error('子 Shell 没有返回工作区结果')
@@ -136,15 +150,20 @@ for (const mode of ['未等待时直接回复', '子终态唤醒原父 Run', '�
             if (body.includes('合成子会话续聊完成')) {
               followupReplies++
               choice = { delta: { content: 'Web 父会话收到续聊结果' }, finish_reason: 'stop' }
+            } else if (body.includes('synthetic-followup-wait')) {
+              choice = { delta: { content: '已登记后台等待，完成后会回来汇报' }, finish_reason: 'stop' }
             } else {
               const childId = (await pool.query('SELECT child_id FROM agent_subagent_bindings')).rows[0]?.child_id
               const started = body.includes('synthetic-followup-send')
               choice = { delta: { tool_calls: [{ index: 0, id: started ? 'synthetic-followup-wait' : 'synthetic-followup-send', type: 'function',
-                function: { name: started ? 'agent_wait' : 'agent_message', arguments: JSON.stringify(started ? { childId }
-                  : { action: 'send', childId, message: '继续核对前一份合成结果' }) } }] }, finish_reason: 'tool_calls' }
+                function: { name: started ? 'agent_wait' : 'agent_send', arguments: JSON.stringify(started
+                  ? { targets: [{ target: `child:${childId}` }] }
+                  : { target: `child:${childId}`, message: '继续核对前一份合成结果' }) } }] }, finish_reason: 'tool_calls' }
             }
           } else if (body.includes(final)) {
             choice = { delta: { content: '父 Run 汇总了子任务' }, finish_reason: 'stop' }
+          } else if (body.includes('synthetic-wait')) {
+            choice = { delta: { content: '已登记后台等待，完成后会汇总' }, finish_reason: 'stop' }
           } else {
             const started = body.includes('synthetic-delegate')
             if (started && cancellation) {
@@ -155,9 +174,10 @@ for (const mode of ['未等待时直接回复', '子终态唤醒原父 Run', '�
             if (workspaceMode && !started) assert.ok(body.includes(fileKey), '父 Run 未收到工作区引用键')
             const childId = started ? (await pool.query('SELECT child_id FROM agent_subagent_deliveries LIMIT 1')).rows[0]?.child_id : null
             choice = { delta: { tool_calls: [{ index: 0, id: started ? 'synthetic-wait' : 'synthetic-delegate', type: 'function',
-              function: { name: started ? 'agent_wait' : 'agent_message', arguments: JSON.stringify(started ? { childId }
-                : { action: 'spawn', agentId: 'builtin:searcher', task: '合成委派专用请求',
-                ...(fileMode ? { resourceRefs: [fileKey] } : {}) }) } }] }, finish_reason: 'tool_calls' }
+              function: { name: started ? 'agent_wait' : 'agent_create', arguments: JSON.stringify(started
+                ? { targets: [{ target: `child:${childId}` }] }
+                : { type: 'subagent', agent_id: 'builtin:searcher', task: '合成委派专用请求',
+                ...(fileMode ? { resource_refs: [fileKey] } : {}) }) } }] }, finish_reason: 'tool_calls' }
           }
           response.writeHead(200, { 'content-type': 'text/event-stream' }).end(
             `data: ${JSON.stringify({ choices: [choice], usage: { prompt_tokens: 6, completion_tokens: 2 } })}\n\ndata: [DONE]\n\n`)
@@ -209,7 +229,7 @@ for (const mode of ['未等待时直接回复', '子终态唤醒原父 Run', '�
       assert.ok(listen && typeof listen !== 'string')
       await new Promise<void>(resolve => probe.close(() => resolve()))
       const env = {
-        ...(shellMode ? { GUGU_BUBBLEWRAP_ROOTFS: shellRootfs, AGENT__AUTOMATIC_MODE_ENABLED: 'true' } : {}),
+        ...(shellMode ? { GUGU_BUBBLEWRAP_ROOTFS: shellRootfs, AGENT__AUTOMATIC_MODE_ENABLED: 'true', AGENT__SHELL_SYSTEM_ENABLED: String(systemShell) } : {}),
         GUGU_WEBUI_DATABASE_URL: url.toString(), GUGU_WEBUI_SECRET_KEY: secret, GUGU_WEBUI_REDIS_URL: redisUrl,
         CREDENTIALS_MASTER_KEY: 'synthetic-agent-confirmation-master-key',
         GUGU_WEBUI_HOST: '127.0.0.1', GUGU_WEBUI_PORT: String(listen.port), GUGU_CONFIG_OVERRIDE_FILE: config,
@@ -270,9 +290,22 @@ for (const mode of ['未等待时直接回复', '子终态唤醒原父 Run', '�
           'INSERT INTO agent_sessions(user_id,workspace_id) VALUES ($1,$2) RETURNING id', [owner, workspace.rows[0]!.id])
         parentSessionId = session.rows[0]!.id
         shellResultPath = join(root, 'storage', await readPostgresProjectPathKey(pool, owner, projectId), 'synthetic-searcher.txt')
+        if (systemShell) shellResultPath = join(root, 'synthetic-searcher.txt')
         await pool.query(`INSERT INTO user_preferences(user_id,data_json) VALUES($1,$2)
           ON CONFLICT (user_id) DO UPDATE SET data_json=EXCLUDED.data_json`,
-        [owner, JSON.stringify({ automatic_mode_enabled: !confirmShell })])
+        [owner, JSON.stringify({ automatic_mode_enabled: confirmShell, shell_system_enabled: systemShell })])
+        const approval = async (input: { action: 'read' } | { action: 'set'; mode: 'auto' | 'confirm'; version: string }) => {
+          const response = await fetch(`${base}/api/v1/agent/sessions/${parentSessionId}/approval`, {
+            method: 'POST', headers: { ...auth, 'content-type': 'application/json' },
+            body: JSON.stringify(input), signal: AbortSignal.timeout(5000),
+          })
+          assert.equal(response.status, 200, await response.clone().text())
+          return await response.json() as { version: string; effective_mode: string }
+        }
+        // 账号默认值取相反模式，确保子运行使用父会话的实际选择。
+        const { version } = await approval({ action: 'read' })
+        const mode = confirmShell ? 'confirm' : 'auto'
+        assert.equal((await approval({ action: 'set', version, mode })).effective_mode, mode)
       }
       if (workspaceMode) {
         const { rows: [directory] } = await pool.query<{ id: number; directory_name: string }>(
@@ -435,7 +468,8 @@ for (const mode of ['未等待时直接回复', '子终态唤醒原父 Run', '�
           SELECT 1 FROM agent_subagent_deliveries d JOIN agent_run_checkpoints p ON p.run_id=d.parent_run_id
           WHERE d.child_run_id=$1 AND p.status='completed' AND d.status='completed'
             AND EXISTS (SELECT 1 FROM agent_subagent_background_waits w WHERE w.owner_id=d.owner_id AND w.child_parent_run_id=d.parent_run_id AND w.child_id=d.child_id AND w.resolution='completed')`, [followup.child_run_id])).rowCount,
-        AbortSignal.timeout(12_000), () => '重启后父 Run 未消费续聊 final')
+        AbortSignal.timeout(12_000), () => providerFailure instanceof Error
+          ? providerFailure.message.split('\n')[0]! : '重启后父 Run 未消费续聊 final')
         const deliveries = await pool.query('SELECT child_id,child_run_id FROM agent_subagent_deliveries')
         assert.equal(deliveries.rowCount, 2)
         assert.deepEqual(deliveries.rows.filter(row => row.child_run_id === followup.child_run_id), [
@@ -459,7 +493,7 @@ for (const mode of ['未等待时直接回复', '子终态唤醒原父 Run', '�
         const admission = await pool.query('SELECT run_id FROM agent_run_startups WHERE run_id=$1', [originalChildId])
         assert.deepEqual(admission.rows, [{ run_id: originalChildId }])
         assert.equal(childRequests, 1)
-        assert.equal(parentRequests, 3)
+        assert.equal(parentRequests, 4)
       }
     } finally {
       releaseChild()

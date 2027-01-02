@@ -42,6 +42,10 @@ export function project(data: Cache): Entry[] {
   const canonical = new Map(models.filter(m => m.type === 'chat').map(m => [m.id, m]))
   const groups = new Set(seed.map(e => e.provider + '/' + e.service))
   const entries = new Map(seed.map(e => [e.provider + '/' + e.service + '/' + e.id, e]))
+  // 新版公开供应项省略引用。仅使用随包快照中同一供应项的精确关联。
+  for (const [key, entry] of entries) {
+    if (entry.persistent) entries.set(key, { ...entry, persistent: false })
+  }
   let matched = 0
   for (const item of items) {
     const group = item.provider_id + '/' + item.service_id

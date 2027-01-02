@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { consumeInteractionText } from '../../../src/agent/interactions/consume-text.js'
+import { consumeInteractionText } from '@gugu/agent/interactions/consume-text'
 
 function fixture(schema: Record<string, unknown> = { source: 'agent', allow_text_input: true, options: [{ id: '__custom_reply__' }] }) {
   const prompt = { id: 7, ownerId: 'owner-a', sessionId: 12, kind: 'question', status: 'active', expiresAt: new Date('2026-11-17T12:00:00Z'), resolvedAt: null as Date | null, schema }
@@ -66,7 +66,10 @@ it('逐题保存回答，重复事件与过时题序不推进，最后只恢复�
   expect(f.prompt.status).toBe('active')
   expect(f.tx.enqueueResume).not.toHaveBeenCalled()
 
-  await expect(reply('简短', 1, 'second')).resolves.toMatchObject({ result: { status: 'answered', answers: [
+  await expect(reply('简短', 1, 'second')).resolves.toMatchObject({ result: { status: 'question_next', text: expect.stringContaining('简短') } })
+  await expect(reply('继续', 2, 'other')).resolves.toMatchObject({result:{status:'question_next'}})
+  expect(f.tx.enqueueResume).not.toHaveBeenCalled()
+  await expect(reply('确认提交', 2, 'review')).resolves.toMatchObject({ result: { status: 'answered', answers: [
     { question_id: 'format', option_ids: ['md'] }, { question_id: 'length', text: '简短' },
   ] } })
   expect(f.prompt.status).toBe('resolved')

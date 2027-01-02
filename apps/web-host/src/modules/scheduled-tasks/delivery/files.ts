@@ -1,7 +1,7 @@
 import { CoreError } from '@gugu/core'
-import { createScheduledSendFileTool } from '@gugu/core/tools'
+import { createScheduledSendFileTool } from '@gugu/agent/tools/files/send-file'
 import { createLocalFileTree, UnsafeLocalPathError } from '@gugu/fs/node'
-import { ChatAttachmentCapacityError } from '@gugu/core/agent/attachments/staging'
+import { ChatAttachmentCapacityError } from '@gugu/agent/attachments/staging'
 import { mkdtemp, rm, writeFile, type FileHandle } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { extname, join } from 'node:path'
@@ -66,7 +66,11 @@ export function createWebScheduledAttachmentResources(storageRoot: string,
   return {
     openLibraryFile,
     toolForRun(isCurrent: () => Promise<boolean>, allowFolderZip = false) {
-      return createScheduledSendFileTool(resolve, {
+      return createScheduledSendFileTool(async (identity, source, signal) => {
+        signal.throwIfAborted()
+        if (!await isCurrent()) return { error: '定时任务工具授权已失效' }
+        return resolve(identity, source, signal)
+      }, {
         open: remote.open,
         async stage(owner, image, name, signal) {
           signal.throwIfAborted()

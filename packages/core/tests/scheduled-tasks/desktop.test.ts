@@ -9,7 +9,7 @@ import { initializeSqlite, openSqliteRuntime } from '../../src/data/sqlite.js'
 import type { Database } from '../../src/data/schema.js'
 import { desktopScheduleImConnection, desktopScheduleImReminderVersion, type DesktopScheduleImTarget } from '../../src/tasks/desktop-im.js'
 import { readDesktopScheduledGroups } from '../../src/tasks/desktop-group-targets.js'
-import { admitDesktopImEvent, prepareDesktopImEvent } from '../../src/im/desktop-inbox.js'
+import { admitDesktopImEvent, prepareDesktopImEvent } from '@gugu/agent-host/sessions/im'
 import { createKyselyRepeatingTaskRepository } from '../../src/tasks/schedule-storage.js'
 import { desktopScheduledTasks } from '../../src/tasks/desktop.js'
 

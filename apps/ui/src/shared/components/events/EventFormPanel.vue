@@ -41,7 +41,7 @@ const emit = defineEmits<{
 </script>
 
 <style scoped>
-.event-form-body { display: flex; flex-direction: column; gap: 9px; padding: 16px; color: var(--content-primary); }
+.event-form-body { display: flex; flex-direction: column; gap: var(--space-sm); padding: var(--space-lg); color: var(--content-primary); }
 .event-form-body.shared-event-popup {
   box-sizing: border-box;
   max-height: calc(100dvh - 12px);
@@ -55,12 +55,12 @@ const emit = defineEmits<{
   -webkit-backdrop-filter: var(--popup-surface-blur);
 }
 .popup-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 2px; }
-.popup-title { font-size: 13px; font-weight: 700; color: var(--content-primary); }
-.popup-actions { display: flex; gap: 6px; justify-content: flex-end; align-items: center; margin-top: 2px; }
+.popup-title { font-size: var(--font-size-ui); font-weight: var(--font-weight-semibold); color: var(--content-primary); }
+.popup-actions { display: flex; gap: var(--space-sm); justify-content: flex-end; align-items: center; margin-top: 2px; }
 .popup-delete {
-  padding: 5px 12px; border-radius: var(--danger-button-radius); border: 1px solid var(--danger-button-border);
+  padding: 5px var(--space-md); border-radius: var(--danger-button-radius); border: 1px solid var(--danger-button-border);
   background: var(--danger-button-bg); color: var(--danger-button-fg);
-  font-size: 12px; cursor: pointer; font-family: var(--font-sans); font-weight: 600;
+  font-size: var(--font-size-sm); cursor: pointer; font-family: var(--font-sans); font-weight: var(--font-weight-medium);
   box-shadow: var(--danger-button-shadow);
   transition: background-color var(--motion-hover-control) var(--motion-ease-standard), border-color var(--motion-hover-control) var(--motion-ease-standard);
 }
@@ -68,7 +68,7 @@ const emit = defineEmits<{
 .popup-save {
   padding: 5px 14px; border-radius: var(--radius-xs); border: none;
   background: var(--action-primary-bg); color: var(--content-on-accent);
-  font-size: 12px; font-weight: 600; cursor: pointer; font-family: var(--font-sans);
+  font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); cursor: pointer; font-family: var(--font-sans);
   transition: opacity var(--motion-hover-control) var(--motion-ease-standard); box-shadow: var(--elevation-card);
 }
 .popup-save:disabled { opacity: 0.38; cursor: default; }

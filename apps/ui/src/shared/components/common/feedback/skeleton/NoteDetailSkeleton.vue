@@ -56,16 +56,16 @@ const paragraphs = [
 }
 .note-skeleton-title { height: 31px; display: flex; align-items: center; }
 .note-skeleton-divider, .note-skeleton-info-divider { border-bottom: 1px solid color-mix(in srgb, var(--text-primary) 8%, transparent); }
-.note-skeleton-divider { margin: 12px 0 14px; }
+.note-skeleton-divider { margin: var(--space-md) 0 14px; }
 .note-skeleton-body { flex: 1; min-height: 0; overflow: hidden; }
-.note-skeleton-paragraph { display: grid; gap: 8px; margin-bottom: 18px; }
-.note-skeleton-actions { display: flex; justify-content: flex-end; gap: 8px; padding-top: 12px; }
+.note-skeleton-paragraph { display: grid; gap: var(--space-sm); margin-bottom: 18px; }
+.note-skeleton-actions { display: flex; justify-content: flex-end; gap: var(--space-sm); padding-top: 12px; }
 .note-skeleton-actions > * { flex-shrink: 1; }
 .note-skeleton-info {
   min-width: 0;
   padding: 20px 18px;
   border-left: 1px solid color-mix(in srgb, var(--text-primary) 8%, transparent);
 }
-.note-skeleton-field { display: flex; justify-content: space-between; gap: 10px; margin-top: 14px; }
+.note-skeleton-field { display: flex; justify-content: space-between; gap: var(--space-sm); margin-top: 14px; }
 .note-skeleton-info-divider { margin: 18px 0 14px; }
 </style>

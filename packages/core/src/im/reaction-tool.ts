@@ -1,5 +1,5 @@
-import type { RunIdentity, ToolResult } from '../agent/models.js'
-import type { ToolDefinition } from '../agent/tools/contracts.js'
+import type { RunIdentity, ToolResult } from '@gugu/agent/models'
+import type { ToolDefinition } from '@gugu/agent/tools/contracts'
 import type { ImPlatform } from './access.js'
 
 const emojis = Object.freeze({ agree: 'THUMBSUP', good: 'THUMBSUP', love: 'HEART', thanks: 'THANKS', laugh: 'LAUGH',

@@ -3,10 +3,10 @@ import { confirmDialog } from '@/composables/core/useConfirmDialog'
 import { i18n } from '@/i18n'
 import { DesktopBridgeError, type DesktopAgentMessage, type DesktopAgentSession } from '@desktop/bridge/bridge'
 import { requestDesktopAgentSessions, streamDesktopAgentMessage } from '../agent-session-transport'
-import { useChatHistoryPagination } from '@/components/common/gugu-chat/sessions/useChatHistoryPagination'
-import { mapSessionInteraction, mapSessionMessageDelta, mergeSessionMessageDelta, sortSessionTimelineMessages } from '@/components/common/gugu-chat/sessions/sessionMessageSync'
-import { localizedToolStatusLabel } from '@/components/common/gugu-chat/messages/messageDisplay'
-import type { ChatMessage } from '@/components/common/gugu-chat/chatTypes'
+import { useChatHistoryPagination } from '@/components/common/chat/sessions/useChatHistoryPagination'
+import { mapSessionInteraction, mapSessionMessageDelta, mergeSessionMessageDelta, sortSessionTimelineMessages } from '@/components/common/chat/sessions/sessionMessageSync'
+import { localizedToolStatusLabel } from '@/components/common/chat/messages/messageDisplay'
+import type { ChatMessage } from '@/components/common/chat/chatTypes'
 
 type DisplayEvent = NonNullable<DesktopAgentMessage['toolTimeline']>[number]
 type StreamStatus = { type: 'retry'; recovering: boolean; attempt: number; maxRetries: number; seconds: number }
@@ -102,7 +102,7 @@ export function useDesktopAgentSessions(beforeHistoryMerge: () => void) {
         await syncInteractions(next.id, generation, next.runId)
         if (generation !== historyRequest) return
         const page = await requestDesktopAgentSessions({ action: 'history', id: next.id })
-        if (generation === historyRequest) messages.value = mergeSessionMessageDelta(messages.value, displayMessages(page.messages))
+        if (generation === historyRequest) messages.value = mergeSessionMessageDelta(messages.value, displayMessages(page.messages, page.interactions))
       } catch {
         if (generation === historyRequest) failed.value = true
       }
@@ -152,7 +152,7 @@ export function useDesktopAgentSessions(beforeHistoryMerge: () => void) {
           if (state.status === 'running') void resumeSession(id, runId, generation)
           else {
             const page = await requestDesktopAgentSessions({ action: 'history', id })
-            if (generation === historyRequest) messages.value = mergeSessionMessageDelta(messages.value, displayMessages(page.messages))
+            if (generation === historyRequest) messages.value = mergeSessionMessageDelta(messages.value, displayMessages(page.messages, page.interactions))
           }
           return
         }
@@ -178,9 +178,9 @@ export function useDesktopAgentSessions(beforeHistoryMerge: () => void) {
     return mergeSessionMessageDelta(next, cards)
   }
 
-  function displayMessages(rows: DesktopAgentMessage[]): ChatMessage[] {
+  function displayMessages(rows: DesktopAgentMessage[], interactions: DesktopAgentMessage['interactions'] = []): ChatMessage[] {
     const time = new Intl.DateTimeFormat(locale.value, { hour: '2-digit', minute: '2-digit' })
-    return sortSessionTimelineMessages(rows.flatMap(row => [...(row.assistantTimeline?.length
+    return sortSessionTimelineMessages([...rows.flatMap(row => [...(row.assistantTimeline?.length
       ? timelineCards(row.assistantTimeline).map(card => ({ ...card, streaming: false }))
       : [{
       id: row.id, dbId: row.id, role: row.role === 'assistant' ? 'ai' : 'user', text: row.text,
@@ -192,7 +192,7 @@ export function useDesktopAgentSessions(beforeHistoryMerge: () => void) {
     ...(row.interactions ?? []).flatMap(item => {
       const card = mapSessionInteraction(item, () => nextOptimisticId--)
       return card ? [card] : []
-    })]))
+    })]), ...mapSessionMessageDelta({ interactions }, () => nextOptimisticId--, role => ({ role }))])
   }
 
   const history = useChatHistoryPagination({
@@ -203,7 +203,7 @@ export function useDesktopAgentSessions(beforeHistoryMerge: () => void) {
     beforeMerge: beforeHistoryMerge,
     async loadPage(id, before) {
       const page = await requestDesktopAgentSessions({ action: 'history', id, before })
-      return { ...page, messages: displayMessages(page.messages) }
+      return { ...page, messages: displayMessages(page.messages, page.interactions) }
     },
   })
 
@@ -253,7 +253,7 @@ export function useDesktopAgentSessions(beforeHistoryMerge: () => void) {
         try {
           const page = await requestDesktopAgentSessions({ action: 'history', id })
           if (current()) {
-            messages.value = mergeSessionMessageDelta(messages.value.filter(message => message.id !== reply.id), displayMessages(page.messages))
+            messages.value = mergeSessionMessageDelta(messages.value.filter(message => message.id !== reply.id), displayMessages(page.messages, page.interactions))
             await syncInteractions(id, generation, runId)
           }
         } catch {
@@ -280,7 +280,7 @@ export function useDesktopAgentSessions(beforeHistoryMerge: () => void) {
     try {
       const page = await requestDesktopAgentSessions({ action: 'history', id })
       if (request !== historyRequest) return
-      messages.value = displayMessages(page.messages)
+      messages.value = displayMessages(page.messages, page.interactions)
       history.reset(page.pagination)
       const operation = activeSend.value
       if (operation?.id === id) {
@@ -396,7 +396,7 @@ export function useDesktopAgentSessions(beforeHistoryMerge: () => void) {
             uncertain.delete(operation.id)
             if (generation === historyRequest && selected.value?.id === operation.id) {
               const current = messages.value.filter(message => message.id !== operation.user.id && message.id !== operation.reply.id)
-              messages.value = mergeSessionMessageDelta(current, displayMessages(page.messages))
+              messages.value = mergeSessionMessageDelta(current, displayMessages(page.messages, page.interactions))
               if (admitted.runId && error instanceof DesktopBridgeError && ['closed', 'transport_failed'].includes(error.code)) {
                 const run = await syncInteractions(operation.id, generation, admitted.runId)
                 if (generation === historyRequest && run.runId) {

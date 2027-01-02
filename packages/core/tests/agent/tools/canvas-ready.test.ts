@@ -6,11 +6,11 @@ import { sql } from 'kysely'
 import { beforeEach, afterEach, it, expect, vi, type Mock } from 'vitest'
 import { initializeSqlite, openSqliteRuntime } from '../../../src/data/sqlite.js'
 import type { SqlDataRuntime } from '../../../src/data/runtime.js'
-import { createCanvasCreationPort, createCanvasCreateTool, createCanvasEditPort, createCanvasPlacementTools, createCanvasPlaceableSearchTool } from '../../../src/agent/tools/canvas/index.js'
+import { createCanvasCreationPort, createCanvasCreateTool, createCanvasEditPort, createCanvasPlacementTools, createCanvasPlaceableSearchTool } from '../../../src/mind/agent-canvas-tools.js'
 import { createAgentPlaceableSearch } from '../../../src/mind/canvas-read.js'
 import type { CanvasEditPublication } from '../../../src/mind/canvas-edits.js'
 import type { MindCanvasCreateRuntime } from '../../../src/mind/canvas-create.js'
-import { createToolRegistry } from '../../../src/agent/tools/registry.js'
+import { createToolRegistry } from '@gugu/agent/tools/registry'
 import { collect, fixture } from '../run/fixtures.js'
 
 // 创建与编辑共用同一个发布回调，两类事件的参数类型不同，Mock 必须同时接受。

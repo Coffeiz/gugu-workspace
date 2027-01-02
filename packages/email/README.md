@@ -2,7 +2,7 @@
 
 `@gugu/email` 是 Gugu monorepo 内的独立工作区包。它定义邮箱账户和命令，编排多账户收件箱，并封装 IMAP、SMTP 与 MIME 操作。Web Host 和桌面主进程分别负责身份、凭据存储和错误映射。
 
-咕咕对话中的邮件查询、草稿、发送确认与模板见[邮件工具说明](../core/src/agent/tools/email/README.md)。
+咕咕对话中的邮件查询、草稿、发送确认与模板见[邮件工具说明](../core/src/email/agent-tools.ts)。
 
 ## 目录与架构
 

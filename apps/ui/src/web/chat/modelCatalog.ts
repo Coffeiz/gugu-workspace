@@ -2,7 +2,7 @@ import { modelOrigin } from '@/utils/modelProviders'
 import { combineAccountModels, hostModelCatalog, type HostModelCapability } from '@gugu/core/byok/contracts'
 import { get, put } from '@/api/client'
 import { byokApi } from '@/services/api'
-import type { ChatModelCatalog } from '@/components/common/gugu-chat/messages/chatPresentationAccess'
+import type { ChatModelCatalog } from '@/components/common/chat/messages/chatPresentationAccess'
 
 export const webHostModels = {
   list: async (kind: HostModelCapability) => hostModelCatalog.parse(await get('/byok/models/' + kind)),
@@ -11,6 +11,7 @@ export const webHostModels = {
 
 export function createWebChatModelCatalog(userId: () => number | string | null | undefined): ChatModelCatalog {
   return {
+    settings:(id,input)=>input?put(`/agent/sessions/${id}/model`,input):get(`/agent/sessions/${id}/model`),
     modelSource: modelOrigin,
     selectionKey: () => {
       const id = userId()

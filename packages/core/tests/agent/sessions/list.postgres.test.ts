@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { test } from 'vitest'
 import { Pool } from 'pg'
-import { createPostgresAgentSessionLister } from '../../../src/agent/sessions/list.js'
+import { createPostgresAgentSessionLister } from '../../../src/sessions/list.js'
 
 const runtime = { activeStatuses: async (ids: number[]) => new Map(ids.filter(id => id === 1).map(id => [id, true])), workspaceShellSupported: () => true }
 async function check(list: (owner: string) => Promise<Record<string, unknown>[]>, owner: string) {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { TtlCache } from '../../../src/agent/rag/ttl-cache.js'
+import { TtlCache } from '@gugu/agent/rag/ttl-cache'
 
 describe('1.7.7 RAG TTL/LRU cache compatibility', () => {
   it('refreshes sliding TTL on hit and expires after a full silent window', () => {

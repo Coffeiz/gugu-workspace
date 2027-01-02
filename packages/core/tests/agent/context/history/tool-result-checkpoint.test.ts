@@ -1,9 +1,11 @@
 import { createGlobalSearchOperations } from '@gugu/search'
-import { createGlobalSearchTool } from '../../../../src/agent/tools/global-search/index.js'
+import { createGlobalSearchTool } from '@gugu/agent/tools/global-search/index'
 import { createHash } from 'node:crypto'
 import { describe,expect,it } from 'vitest'
-import type { CanonicalMessage,ContextReferenceCodec,Json,MessageEntry,ToolResult,ToolResultCheckpointScope } from "../../../../src/agent/index.js"
-import { assertDurableCanonical,createToolResultCheckpoint,stableJson } from "../../../../src/agent/index.js"
+import type { CanonicalMessage, Json, MessageEntry, ToolResult, ToolResultCheckpointScope } from '@gugu/agent/models'
+import type { ContextReferenceCodec } from '@gugu/agent/ports'
+import { assertDurableCanonical, createToolResultCheckpoint } from '@gugu/agent/context/history/attachment-refs'
+import { stableJson } from '@gugu/agent/context/history/canonical-history'
 const scope: ToolResultCheckpointScope = {
   identity: { ownerId: 'owner', sessionId: 'session', runId: 'run' }, round: 1,
   call: { id: 'call', name: 'inspect', input: { file: 'synthetic' }, rawArguments: '{"file":"synthetic"}' }

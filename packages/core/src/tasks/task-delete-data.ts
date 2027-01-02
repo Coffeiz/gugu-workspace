@@ -2,7 +2,7 @@ import type { Kysely, Transaction } from 'kysely'
 import { deleteOwnedScheduledTask } from '@gugu/database/scheduled-tasks'
 import type { ScheduledTaskDeleteRuntime } from '@gugu/scheduler/tasks'
 import { CoreError, dataContext } from '../contracts/index.js'
-import { enqueueScheduledTaskRagIndex } from '../agent/rag/scheduled-task-index-job.js'
+import { enqueueScheduledTaskRagIndex } from '@gugu/database/shared/scheduled-task-index-job'
 
 /** 删除记录与索引墓碑任务同事务提交；不干预进行中的任务。 */
 export function createKyselyScheduledTaskDeleteRuntime<DB>(

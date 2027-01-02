@@ -4,10 +4,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import { initializeSqlite, openSqliteRuntime } from '@gugu/core/data'
-import { buildDocuments } from '@gugu/core/host/memory'
-import { createSqlRagPersistentIndexReader } from '@gugu/core/agent/rag'
+import { buildDocuments } from '@gugu/agent/rag/adapters/base'
+import { createSqlRagPersistentIndexReader } from '@gugu/core/rag'
 import { createSqlRagPersistentIndexWriter } from '@gugu/core/host/memory'
-import { createSqlRagRebuildWorker } from '@gugu/core/agent/rag'
+import { createSqlRagRebuildWorker } from '@gugu/core/rag'
 
 test('损坏的持久索引元数据返回脱敏状态，修复重建后可继续读取', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-rag-index-corruption-'))

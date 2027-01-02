@@ -3,8 +3,8 @@ import SQLite from 'better-sqlite3'
 import { Kysely,SqliteDialect } from 'kysely'
 import { tablesSql,type Database } from '../../src/data/schema.js'
 import { createSqlMindCanvasReader } from '../../src/mind/canvas-read.js'
-import { createCanvasReadTools } from '../../src/agent/tools/canvas/index.js'
-import { createToolRegistry } from '../../src/agent/tools/registry.js'
+import { createCanvasReadTools } from '../../src/mind/agent-canvas-tools.js'
+import { createToolRegistry } from '@gugu/agent/tools/registry'
 
 it('真实SQLite画布快照独立关系分页、几何审计、搜索探测、定位和owner边界',async()=>{
  const file=new SQLite(':memory:'),ddl=tablesSql('sqlite')
@@ -29,6 +29,10 @@ it('真实SQLite画布快照独立关系分页、几何审计、搜索探测、�
   const before=file.prepare('SELECT * FROM mind_maps').all()
   expect(await call('canvas_get',{canvas_id:1,limit:1})).toMatchObject({successful:true,value:{nodes:[{node_id:1,layout:{effective_size:{w:240,h:140}}}],pagination:{total:2,next_offset:1},truncated:true,
    relation_count:1,relation_audit_scope:'visible_nodes',relation_audit:[{status:'incomplete'}]}})
+  const external=await createSqlMindCanvasReader(db,'sqlite').getAgentCanvas(owner,{canvas_id:1,limit:1},scope.signal,'external')
+  expect(external).toMatchObject({nodes:[{node_id:1,title:'发布计划'}],pagination:{total:2,next_offset:1},
+    relations:[{source_node_id:1,target_node_id:2,type:'related'}]})
+  expect(JSON.stringify(external)).not.toMatch(/content_md|content_plain|preview|检索 条件|relation_audit|ref_snapshot/)
   const full=await call('canvas_get',{canvas_id:1,include_nodes:false})
   expect(full).toMatchObject({value:{relation_audit_scope:'relation_endpoints',relation_audit:[{status:'custom',recommended:{source_side:'right',target_side:'left'},source:{center:{x:120,y:70}}}]}})
   if(full.kind==='completed')expect(full.value).not.toHaveProperty('nodes')
@@ -36,7 +40,10 @@ it('真实SQLite画布快照独立关系分页、几何审计、搜索探测、�
   expect(await call('canvas_search',{canvas_id:1,query:'检索',limit:1})).toMatchObject({value:{count:2,matches:[{node_id:2,item_id:2,title:'检索 条件'}],truncated:true}})
   expect(await call('canvas_search',{canvas_id:1,query:'发布计划'})).toMatchObject({value:{matches:[{node_id:1,item_id:1,title:'发布计划'}]}})
   expect(await call('canvas_search',{canvas_id:1,queries:['检索','不存在'],mode:'AND'})).toMatchObject({value:{count:0,matches:[]}})
-  expect(await call('canvas_focus_node',{canvas_id:1,item_id:2})).toMatchObject({value:{title:'检索 条件',focus_link:'gugu://focus-canvas/1/2'}})
+  // 定位契约已统一为编号返回，不再下发 focus_link 深链。
+  expect(await call('canvas_focus_node',{canvas_id:1,item_id:2})).toMatchObject({value:{canvas_id:1,item_id:2,node_id:2,title:'检索 条件'}})
+  const focused = await call('canvas_focus_node',{canvas_id:1,item_id:2})
+  if (focused.kind === 'completed') expect(focused.value).not.toHaveProperty('focus_link')
   file.prepare('UPDATE mind_canvas_items SET deleted_at=? WHERE id=2').run(time)
   // search保留未过滤item墓碑的历史行为，get/focus则排除。
   expect(await call('canvas_search',{canvas_id:1})).toMatchObject({value:{count:2}})

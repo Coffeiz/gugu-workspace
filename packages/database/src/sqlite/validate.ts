@@ -1,3 +1,5 @@
+import { compileLogicalMigrations } from '../migrations/plan.js'
+import { sessionModelPreferences } from '../migrations/0090_session_model_preferences.js'
 import { sessionRevision, sessionTables, sessionRenames, sequenceColumnRename } from '../migrations/0080_agent_sessions.js'
 import { conversationMessageOrigin } from '../migrations/0079_conversation_message_origin.js'
 import { contactLinks } from '../migrations/0076_contact_links.js'
@@ -86,6 +88,8 @@ function validateAgentSchema(db: SQLite.Database, hasScheduledTaskModel: boolean
       for (const { from, ddl } of sessionRenames)
         if (expected.prepare("SELECT 1 FROM sqlite_schema WHERE name=?").get(from)) expected.exec(ddl)
       expected.exec(sequenceColumnRename)
+      if(db.prepare("SELECT 1 FROM gugu_logical_migrations WHERE id='0090_session_model_preferences'").get())
+        expected.exec(compileLogicalMigrations('sqlite', [sessionModelPreferences])[0]!.statements[0]!.sql)
     }
     const physical = (name: string) => renamed ? sessionTables[name] ?? name : name
     const objects = expected.prepare("SELECT type,name,sql FROM sqlite_master WHERE sql IS NOT NULL AND name <> 'core_runtime_meta' ORDER BY type,name").all() as { type: string; name: string; sql: string }[]

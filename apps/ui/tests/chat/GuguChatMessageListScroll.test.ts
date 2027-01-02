@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { createApp, defineComponent, h, nextTick, ref } from 'vue'
 import { beforeEach, afterEach, expect, it, vi } from 'vitest'
-import GuguChatMessageList from '@/components/common/gugu-chat/messages/GuguChatMessageList.vue'
+import ChatMessageList from '@/components/common/chat/messages/ChatMessageList.vue'
 
 vi.mock('vue-i18n', async (original) => ({
   ...await original<typeof import('vue-i18n')>(),
@@ -12,10 +12,10 @@ beforeEach(() => vi.stubGlobal('ResizeObserver', class { observe() {} unobserve(
 afterEach(() => vi.unstubAllGlobals())
 
 it('消息列表可以滚到底并取消旧会话滚动', async () => {
-  const list = ref<InstanceType<typeof GuguChatMessageList> | null>(null)
+  const list = ref<InstanceType<typeof ChatMessageList> | null>(null)
   const host = document.createElement('div')
   document.body.appendChild(host)
-  const app = createApp(defineComponent({ setup: () => () => h(GuguChatMessageList, {
+  const app = createApp(defineComponent({ setup: () => () => h(ChatMessageList, {
     ref: list, messages: [{ id: 1, role: 'user', text: '测试消息', time: '12:00' }],
     sessionId: 1, isGroupSession: false, interactionAnswerMode: 'composer', copiedId: null,
     voicePlayingId: null, voiceBars: [], expanded: true, resizing: false, streaming: false,
@@ -44,7 +44,7 @@ it.each(['ctrlKey', 'metaKey'])('%s+F 在聊天内查找未挂载消息并循环
   const mount = document.createElement('div')
   host.append(mount)
   const session = ref(1)
-  const app = createApp({ render: () => h(GuguChatMessageList, {
+  const app = createApp({ render: () => h(ChatMessageList, {
     messages: [{ id: 1, role: 'user', text: '目标 目标', time: '12:00' },
       { id: 2, role: 'ai', text: '目**标**', time: '12:01' }],
     sessionId: session.value, isGroupSession: false, interactionAnswerMode: 'composer', copiedId: null,
@@ -99,7 +99,7 @@ it('视口缩短时保持贴底，用户向上阅读后不夺回滚动位置', a
     disconnect() {}
   })
   const host = document.createElement('div')
-  const app = createApp({ render: () => h(GuguChatMessageList, {
+  const app = createApp({ render: () => h(ChatMessageList, {
     messages: [{ id: 1, role: 'user', text: '合成消息', time: '12:00' }],
     sessionId: null, isGroupSession: false, interactionAnswerMode: 'composer', copiedId: null,
     voicePlayingId: null, voiceBars: [], expanded: true, resizing: false, streaming: true,
@@ -114,7 +114,10 @@ it('视口缩短时保持贴底，用户向上阅读后不夺回滚动位置', a
     el.scrollTo = vi.fn((options: ScrollToOptions) => { el.scrollTop = options.top ?? 0 }) as typeof el.scrollTo
     el.scrollTop = 600
     el.dispatchEvent(new Event('scroll'))
+    // 重排期间内容曾短暂缩小，浏览器在 ResizeObserver 之前已派发滚动。
     height = 340
+    el.scrollTop = 240
+    el.dispatchEvent(new Event('scroll'))
     observers.get(el)!()
     expect(el.scrollTop).toBe(660)
     el.scrollTop = 560
@@ -123,4 +126,51 @@ it('视口缩短时保持贴底，用户向上阅读后不夺回滚动位置', a
     observers.get(el)!()
     expect(el.scrollTop).toBe(560)
   } finally { app.unmount() }
+})
+
+it('切回已缓存会话时，历史校准期间持续显示目标消息', async () => {
+  const id = ref(1)
+  const list = ref<InstanceType<typeof ChatMessageList> | null>(null)
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const app = createApp(defineComponent({ setup: () => () => h(ChatMessageList, {
+    ref: list, messages: [{ id: id.value, role: 'user', text: '测试消息' + id.value, time: '12:00' }],
+    sessionId: id.value, isGroupSession: false, interactionAnswerMode: 'composer', copiedId: null,
+    voicePlayingId: null, voiceBars: [], expanded: true, resizing: false, streaming: false,
+    statusKind: 'hide', statusTyped: '', sessionSettling: id.value === 2,
+  }) }))
+  app.mount(host)
+  try {
+    await nextTick()
+    id.value = 2
+    await nextTick()
+    await nextTick()
+    expect(host.querySelector('.is-switch-buffered')).toBeNull()
+    expect(host.textContent).toContain('测试消息2')
+    expect(host.querySelector('.chat-switch-loading')).toBeNull()
+  } finally { app.unmount(); host.remove() }
+})
+
+it('历史超过布局等待上限仍展示加载状态，正文到达后即使队列未就绪也可阅读', async () => {
+  vi.useFakeTimers()
+  const id = ref(1)
+  const ready = ref(false)
+  const host = document.createElement('div')
+  const app = createApp(defineComponent({ setup: () => () => h(ChatMessageList, {
+    hideEmptyHero: true, messages: ready.value ? [{ id: 2, role: 'user', text: '目标正文', time: '12:00' }] : [],
+    sessionId: id.value, isGroupSession: false, interactionAnswerMode: 'composer', copiedId: null,
+    voicePlayingId: null, voiceBars: [], expanded: true, resizing: false, streaming: false,
+    statusKind: 'hide', statusTyped: '', sessionSettling: id.value === 2,
+  }) }))
+  try {
+    app.mount(host)
+    id.value = 2
+    await nextTick()
+    await vi.advanceTimersByTimeAsync(800)
+    expect(host.querySelector('.chat-switch-loading')).not.toBeNull()
+    ready.value = true
+    await nextTick()
+    expect(host.textContent).toContain('目标正文')
+    expect(host.querySelector('.chat-switch-loading')).toBeNull()
+  } finally { app.unmount(); vi.useRealTimers() }
 })

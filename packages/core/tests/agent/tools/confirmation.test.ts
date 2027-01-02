@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createConfirmationGate, reversibleApprovalMode } from '../../../src/agent/tools/confirmation.js'
-import type { ConfirmationBinding, ConfirmationIntent, ConfirmationTargetSnapshot } from '../../../src/agent/tools/confirmation.js'
-import type { ToolScope } from '../../../src/agent/tools/contracts.js'
+import { approveBatchWrite, batchApprovalMode, confirmBatch, createConfirmationGate, reversibleApprovalMode } from '@gugu/agent/tools/confirmation'
+import type { ConfirmationBinding, ConfirmationIntent, ConfirmationTargetSnapshot } from '@gugu/agent/tools/confirmation'
+import type { ToolScope } from '@gugu/agent/tools/contracts'
 
 function fixture() {
   const call = { id: 'call', name: 'delete_client', input: { client_id: 1, confirm: true, targets: [999] } }
@@ -143,4 +143,41 @@ it('自动批准仅覆盖明确可恢复的操作，永久删除和已有回执�
     expect(await reversibleApprovalMode(action, { resolution: null }, automatic)).toBe('execute')
     expect(await reversibleApprovalMode(action, { resolution: null })).toBe('request')
   }
+})
+
+describe('批量操作共用一次确认', () => {
+  it('整批签发一张交互，恢复只验票，替换任一目标或版本都不能继续', async () => {
+    const { gate, ports, call, scope, resumed, binding, targets, claimReference } = fixture()
+    const batch = { ...targets, targetIds: { clientIds: [1, 2, 3] } }
+    const request = (context: ToolScope, snapshot = batch) =>
+      confirmBatch(gate, call, context, binding.normalizedInputDigest, snapshot)
+    expect(await request(scope)).toMatchObject({ kind: 'waiting' })
+    expect(ports.prepare.mock.calls[0]?.[1].targetIds).toEqual(batch.targetIds)
+    expect(await request(resumed)).toMatchObject({ ok: true, value: claimReference })
+    for (const change of [{ targetsDigest: '另一批' }, { versionsDigest: '已变化' }])
+      expect(await request(resumed, { ...batch, ...change })).toMatchObject({ ok: false })
+    expect(ports.prepare).toHaveBeenCalledTimes(1)
+  })
+
+  it('强制确认优先于来源自动模式，已发起的交互不受权限切换影响', async () => {
+    const { scope, resumed } = fixture()
+    const automatic = vi.fn(async () => true)
+    expect(await batchApprovalMode(scope, ['session', 'always'], automatic)).toBe('request')
+    expect(await batchApprovalMode(scope, [], automatic)).toBe('request')
+    expect(await batchApprovalMode(resumed, ['session'], automatic)).toBe('verify')
+    expect(automatic).not.toHaveBeenCalled()
+    expect(await batchApprovalMode(scope, ['session', 'session'], automatic)).toBe('execute')
+    expect(automatic).toHaveBeenCalledTimes(1)
+    expect(await batchApprovalMode(scope, ['session'])).toBe('request')
+  })
+
+  it('外部整批仅请求一次，拒绝、缺少授权端口和空批均不能放行', async () => {
+    const write = vi.fn(async (_summary: string, force: boolean) => !force)
+    expect(await approveBatchWrite(write, '混合操作', ['session', 'always', 'session'])).toBe(false)
+    expect(await approveBatchWrite(write, '空批', [])).toBe(false)
+    expect(await approveBatchWrite(undefined, '创建', ['session'])).toBe(false)
+    expect(write.mock.calls).toEqual([['混合操作', true]])
+    expect(await approveBatchWrite(write, '创建', ['session', 'session'])).toBe(true)
+    expect(write.mock.calls[1]).toEqual(['创建', false])
+  })
 })

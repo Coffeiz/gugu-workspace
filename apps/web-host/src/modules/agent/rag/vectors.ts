@@ -1,5 +1,5 @@
 import { openLocalFile } from '@gugu/fs/node'
-import { embedRagQuery, type RagQueryEmbeddingSettings, type RagVectorSource } from '@gugu/core/agent/rag'
+import { embedRagQuery, type RagQueryEmbeddingSettings, type RagVectorSource } from '@gugu/core/rag'
 import type { ProviderTransport } from '@gugu/model-gateway/providers'
 import { createNodeProviderTransport } from '@gugu/model-gateway/node'
 import type { Pool } from 'pg'

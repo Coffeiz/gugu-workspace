@@ -9,7 +9,7 @@ import {
   type InteractionConsumeTransaction,
   type InteractionCommandActionInput,
   type InteractionCommandActionResult,
-} from '../../../src/agent/interactions/consume-action.js'
+} from '@gugu/agent/interactions/consume-action'
 
 const now = new Date('2026-11-13T00:00:00.000Z')
 const tokenHash = createHash('sha256').update('token', 'utf8').digest('hex')
@@ -464,7 +464,8 @@ test('IM 回调只消费当前题的动作令牌，全部答完才结束交互',
   assert.equal(data.prompt.status, 'active')
   data.action = { ...data.action, status: 'pending', optionId: '__question_1_0__' }
   const final = await consume(data, { ...base, eventId: 'second' })
-  assert.equal(final.result.status, 'answered')
-  assert.deepEqual(final.result.answers, [{ question_id: 'q1', option_ids: ['a'] }, { question_id: 'q2', option_ids: ['b'] }])
-  assert.equal(data.prompt.status, 'resolved')
+  assert.equal(final.result.status, 'question_next')
+  assert.equal(final.result.question_review, true)
+  assert.equal(final.result.answers, undefined)
+  assert.equal(data.prompt.status, 'active')
 })

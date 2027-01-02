@@ -92,15 +92,16 @@ const paletteTokens = [
   '--theme-scrollbar-thumb-hover',
 ]
 const notificationBubbleVue = load('../../components/common/feedback/NotificationBubble.vue')
-const guguChatToolBubbleVue = load('../../components/common/gugu-chat/messages/tools/GuguChatToolBubble.vue')
+const guguChatToolBubbleVue = load('../../components/common/chat/messages/tools/ChatToolBubble.vue')
 const defaultLayoutVue = load('../../../web/layouts/DefaultLayout.vue')
 const newProjectModalVue = load('../../views/Projects/components/NewProjectModal.vue')
 const appSidebarVue = load('../../components/common/layout/AppSidebar.vue')
 const themeRefinementsCss = load('./theme-refinements.css')
 const designOverridesCss = load('./design-overrides.css')
 const lightPaletteCss = [brandPalettesCss]
-const guguChatVue = load('../../components/common/gugu-chat/window/GuguChatWindow.vue')
-const guguFabVue = load('../../components/common/gugu-chat/window/GuguChatFab.vue')
+const guguChatVue = load('../../components/common/chat/window/GuguChatWindow.vue')
+  + load('../../components/common/chat/messages/chat-bubbles.css')
+const guguFabVue = load('../../components/common/chat/window/GuguChatFab.vue')
 const checkboxVue = load('../../components/common/controls/Checkbox.vue')
 const fileSelectionCheckbox = load('./fileSelectionCheckbox.css')
 const usagePanelVue = load('../../../web/views/Admin/Agent/observability/components/UsagePanel.vue')
@@ -215,7 +216,6 @@ describe('主题 CSS 回归契约', () => {
     expect(componentCss).toContain('--project-card-motion: var(--card-motion), box-shadow var(--motion-hover-card) ease;')
     expect(projectCardVue).toContain('transition: var(--project-card-motion);')
     expect(componentThemeRefinementsCss).toMatch(/\.hover-card-fx:not\(\.fc-card\):not\(\.folder-card\):not\(\.note-card\):not\(\.proj-card\)/)
-    expect(componentThemeRefinementsCss).toContain('html[data-theme][data-family] .sample-project-card {\n  transition: var(--project-card-motion);')
     expect(productCss).toMatch(/\.hover-card-fx:not\(\.fc-card\):not\(\.folder-card\):not\(\.proj-card\)[^{]*:hover\s*\{\s*box-shadow: var\(--elevation-card-hover\)/)
     expect(themeAdoptionCss).not.toMatch(/html\[data-theme\]\[data-family\] \.proj-card\s*\{/)
     expect(productCss).not.toMatch(/html\[data-theme\]\[data-family\] \.proj-card\s*\{/)
@@ -271,7 +271,7 @@ describe('主题 CSS 回归契约', () => {
 
   it('暗色咕咕悬浮球以深色表面为主，避免亮色强调色过曝', () => {
     const darkRefinements = load('./tokens/interaction-refinements.css')
-    expect(darkRefinements).toContain('--gugu-fab-bg: color-mix(in srgb,var(--surface-raised) 64%,var(--action-primary) 36%)')
+    expect(darkRefinements).toContain('--gugu-fab-bg: var(--action-primary-fill);')
   })
 
   it('暗色危险确认按钮使用低亮度危险表面，避免浅色实心背景过曝', () => {
@@ -453,7 +453,7 @@ describe('主题 CSS 回归契约', () => {
     expect(darkTokens).toContain('--folder-card-bg-base: var(--file-card-bg);')
     expect(darkTokens).toContain('--file-card-border-selected: var(--action-outline);')
     expect(darkTokens).not.toContain('--file-card-selection-overlay:')
-    expect(darkTokens).toContain('--file-card-selection-thumb-overlay: color-mix(in srgb,var(--action-primary) 28%,transparent);')
+    expect(componentSurfacesCss).toContain('--file-card-selection-thumb-overlay: color-mix(in srgb,var(--action-primary) 28%,transparent);')
     expect(darkTokens).not.toContain('--folder-card-selection-overlay:')
 
     // Legacy bridge / Mono adoption 不得重新获得 fc-card paint 或 border ownership。
@@ -544,17 +544,12 @@ describe('主题 CSS 回归契约', () => {
   it('真实项目页样板按主题族选择材质层', () => {
     const designPageVue = load('../../views/Design/components/DesignSystemPage.vue')
     expect(designPageVue).not.toContain('<GlassBg />')
-    expect(designPageVue).toContain('class="sample-topbar topbar glass-card"')
-    expect(designPageVue).toContain(":global(html[data-family='mono']) .sample-sidebar{background:var(--chrome-glass-bg);border-right-color:var(--chrome-glass-border);box-shadow:var(--chrome-glass-shadow)}")
     expect(designPageVue).toContain('background:var(--design-card-bg);border:1px solid var(--design-card-border)')
     expect(designPageVue).not.toContain('--gb-tint:')
-    expect(designPageVue).not.toContain('.sample-main > .sample-topbar:hover')
     expect(designPageVue).not.toContain('--glass-card-background: var(--column-bg)')
     expect(designPageVue).not.toContain('border: 1px solid transparent;border-radius:var(--radius-sm)')
     expect(designPageVue).not.toContain('border:1px solid var(--border-hairline);border-radius:var(--radius-sm);background:var(--column-bg)')
-    expect(designOverridesCss).not.toContain('.design-page .sample-topbar')
     expect(designOverridesCss).not.toContain("html[data-family='mono'] .design-page .product-frame")
-    expect(designOverridesCss).not.toContain("html[data-family='mono'] .design-page .sample-main > .sample-topbar")
   })
 
   it('日历工具栏和终端顶部不重复绘制玻璃边界', () => {

@@ -1,12 +1,14 @@
-import { ByokDisabled } from '@gugu/core/agent/config'
+import { isVerifiedImOwner } from '@gugu/agent/scenes/im/index'
+import { ByokDisabled } from '@gugu/agent/config/index'
 import { createByokService } from '../../byok/service.js'
 import { createPostgresAgentInteractionCommandEffects } from '../../agent/interactions/effects.js'
 import { sql } from 'kysely'
 import { createLocalAgentRememberPort } from '../../agent/tools/memory/write.js'
-import { loadAgentMemoryContext } from '@gugu/core/agent/memory/context'
+import { loadAgentMemoryContext } from '@gugu/agent/memory/context'
 import { createLocalAgentMemoryRagStore } from '../../agent/rag/memory.js'
-import { createSerialWorker, type SerialWorker } from '../../../workers/admission.js'
-import { createMcpManagementTool, forgetMemoryEdit } from '@gugu/core/tools'
+import { AGENT_SESSION_CONCURRENCY, createSessionWorker, type SessionWorker } from '../../../workers/admission.js'
+import { createMcpManagementTool } from '@gugu/core/tools'
+import { forgetMemoryEdit } from '@gugu/agent/memory/remember'
 import { createMcpServerConfigLister } from '@gugu/core/mcp/server-list'
 import { createMcpSettingsReader } from '../../mcp/status.js'
 import { createConfiguredByokEnvelope } from '../../byok/crypto.js'
@@ -16,7 +18,8 @@ import { createHash } from 'node:crypto'
 import type { Pool,PoolClient } from 'pg'
 import type { SqlDataRuntime } from '@gugu/core/data'
 import { stripThinking } from '@gugu/model-gateway/providers'
-import { stableJson, type CanonicalRunContext, type RunIdentity } from '@gugu/core/agent'
+import { stableJson } from '@gugu/agent/context/history/canonical-history'
+import { type CanonicalRunContext, type RunIdentity } from '@gugu/agent/models'
 import type {AgentSessionDeletePorts} from '@gugu/core/agent-sessions'
 import { imActorInputFromPayload, resolveImAccess } from '@gugu/core/im/access'
 import { createImRunDeliveryRecovery } from '@gugu/core/im/run-delivery'
@@ -25,10 +28,10 @@ import { createRedisLiveSubscription } from '../../../adapters/cache/redis-live-
 import { createRedisStreamCommands } from '../../../adapters/cache/redis-stream-commands.js'
 import { createByokEnvelope, readConfiguredByokMasterKeys } from '../../byok/crypto.js'
 import { normalizeOwnerId } from '../../../shared/owner-context.js'
-import { createRedisAgentRunCancellationPort } from '../../agent/run/cancel.js'
-import { createPostgresAgentRunStore } from '../../agent/run/store.js'
-import { createPostgresAgentDispatch, type ImAgentDispatchInput, type RunModelPin } from '../../agent/run/dispatch.js'
-import { createAgentDispatchWorker } from '@gugu/core/agent'
+import { createRedisAgentRunCancellationPort } from '@gugu/agent-host/postgres/cancel'
+import { createPostgresAgentRunStore } from '@gugu/agent-host/postgres/store'
+import { createPostgresAgentDispatch, type ImAgentDispatchInput, type RunModelPin } from '@gugu/agent-store/run/postgres/dispatch'
+import { createAgentDispatchWorker } from '@gugu/agent-host/worker'
 import { createFilesystemAuthorizationConfirmationStore } from '../../agent/sandbox/confirmations.js'
 import { createImPlatformSettingsReader } from '../settings.js'
 import type { createMcpRuntime } from '../../mcp/runtime.js'
@@ -37,7 +40,7 @@ import { assertImHostSchema, createImRuntimeSettings } from './host-settings.js'
 import { createImHostScans } from './host-scans.js'
 import { createImInteractionRecovery } from './interactions/recover.js'
 import { createGatewayBotConfig, createGatewayConfigChangePublisher, type TrustedGatewayBot } from './bot-config.js'
-import { createGatewaySupervisor } from '@gugu/gateway'
+import { createGatewaySupervisor, type ImConnectionIdentity, type ImConversationScope } from '@gugu/gateway'
 import { createPlatformConnections } from './connections.js'
 import { createPostgresGroupDisabledNotice } from './group-disabled-notice.js'
 import { createQqSocketFactory } from '@gugu/gateway/qq'
@@ -74,8 +77,10 @@ import { createImAttentionVoiceSource } from './attention/transcript.js'
 import { createImVoiceTranscriber } from './media/voice.js'
 import { readConfigOverride } from '../../../adapters/config/config-override-file.js'
 import type { ImReflectionService } from './memory/contracts.js'
+import { createModelTransportPool } from '@gugu/model-gateway/providers/client-pool'
 import { createImProductionResources, createImProductionDelivery, createImProductionHistory, createImProductionReflectionBindings, imProductionProvider, type ImProductionResourcesOptions } from './agent/resources.js'
-import type { AgentObservationPort, AgentRunLogPort } from '@gugu/core/agent'
+import type { AgentObservationPort } from '@gugu/agent/observation'
+import type { AgentRunLogPort } from '@gugu/agent/logging'
 
 type ImParentBinding = Awaited<ReturnType<Awaited<ReturnType<typeof createConfiguredImAgentProviderBinding>>['bindRun']>>
 export type ImSubagentParentBinder = (identity: RunIdentity, input: ImAgentDispatchInput,
@@ -98,7 +103,7 @@ export interface NodeImHostOptions {
   onReflection?(service: ImReflectionService): void
   observation?: AgentObservationPort
   log?: AgentRunLogPort
-  runAgent?: SerialWorker
+  runAgent?: SessionWorker
   diagnose(code: string, error?: unknown): void
   /** 隔离整链路测试只替换平台/Provider网络，不替换业务resources、权限或持久化。 */
   testing?: { platform?: Pick<Parameters<typeof createPlatformConnections>[0], 'transport' | 'resolve' | 'qqSocket' | 'feishuNetwork' | 'createFeishuSdk'>
@@ -107,7 +112,7 @@ export interface NodeImHostOptions {
 
 /** 仅启用消费时装配平台网关和后台任务。 */
 export function createNodeImHostRuntime(options: NodeImHostOptions) {
-  const runAgent = options.runAgent ?? createSerialWorker()
+  const runAgent = options.runAgent ?? createSessionWorker()
   let reflection: ImReflectionService | undefined, lastIssue: string | null = null
   let sessionDelete:ReturnType<typeof createImSessionDelete>|undefined
   const report = (code: string, error?: unknown) => { lastIssue = code; try { options.diagnose(code, error) } catch { /* 诊断不能改变持久消息语义。 */ } }
@@ -241,6 +246,8 @@ export function createNodeImHostRuntime(options: NodeImHostOptions) {
         },
         dispatch: dispatchMcp,
       } : undefined
+      const sharedTransportPool = createModelTransportPool()
+      cleanup.push(() => sharedTransportPool.close())
       const production: Omit<ImProductionResourcesOptions, 'reflection'> = {
         harnessSandbox: options.harnessSandbox,
         filesystemAuthorizationEnabled: () => options.filesystemAuthorization?.enabled() === true,
@@ -277,6 +284,26 @@ export function createNodeImHostRuntime(options: NodeImHostOptions) {
       }
       const memoryStorage = createLocalAgentMemoryRagStore(options.storageRoot)
       const byok = createByokService(options.core.db, options.pool, options.environment)
+      const sendControlReply = async (scope: ImConversationScope,
+        text: string, reply: { signal: AbortSignal; ownerOnly?: boolean }, source?: Readonly<Record<string, unknown>>) => {
+        reply.signal.throwIfAborted()
+        const binding = { ownerId: scope.ownerId, botId: scope.botId, platform: scope.platform }, wire = connections.sender(binding)
+        const authorize = async () => {
+          const bot = await access.readBot(scope)
+          return !!bot && (!reply.ownerOnly || resolveImAccess(scope, bot).role === 'owner')
+        }
+        if (!wire || !await authorize()) throw new Error('IM 控制回复平台不可用')
+        let outcome: string
+        if (wire.platform === 'telegram') outcome = (await wire.sender.text({ chatId: scope.chatId ?? scope.platformUserId, chatType: scope.chatType }, text, { signal: reply.signal, authorize })).outcome
+        else if (wire.platform === 'feishu') outcome = (await wire.sender.text(scope.chatId ?? scope.platformUserId, text, reply.signal, authorize)).outcome
+        else if (wire.platform === 'qq') outcome = (await wire.sender.text({ id: scope.chatId ?? scope.platformUserId, chatType: scope.chatType,
+          messageId: typeof source?.message_id === 'string' ? source.message_id : undefined,
+          messageFormat: await readTrustedQqMessageFormat(options.pool, binding, scope.chatType) }, text, reply.signal, authorize)).outcome
+        else if (wire.platform === 'wechat' && scope.chatType === 'c2c' && typeof source?.context_token === 'string' && source.context_token)
+          outcome = (await wire.sender.text({ userId: scope.platformUserId, contextToken: source.context_token }, text, reply.signal, authorize)).outcome
+        else throw new Error('微信控制回复缺少原始上下文；须由协议入站直接回复')
+        if (outcome !== 'accepted') throw new Error('IM 控制回复尚未送达')
+      }
       controls = createPostgresImControls({ pool: options.pool, redis: gatewayRedis, secretKey: options.secretKey, supportedPlatforms, readRoute, history,
         filesystemAuthorization: options.filesystemAuthorization,
         modelCatalog: {
@@ -333,25 +360,15 @@ export function createNodeImHostRuntime(options: NodeImHostOptions) {
           async redeemConfirmation(_client, ownerId, code) { return confirmation.redeem(ownerId, code) },
         }, cancellation, wakeDispatch: () => runtime.wake('dispatch'), wakeInteractions: async () => runtime.wake('interaction'),
         invalidateBinding: () => supervisor.refresh(), publishBindingChanged: publishChanged, diagnose: report,
-        async reply(scope, text, reply) {
-          reply.signal.throwIfAborted()
-          const binding = { ownerId: scope.ownerId, botId: scope.botId, platform: scope.platform }, wire = connections.sender(binding)
-          const authorize = async () => {
-            const bot = await access.readBot(scope)
-            return !!bot && (!reply.ownerOnly || resolveImAccess(scope, bot).role === 'owner')
-          }
-          if (!wire || !await authorize()) throw new Error('IM 控制回复平台不可用')
-          let outcome: string
-          if (wire.platform === 'telegram') outcome = (await wire.sender.text({ chatId: scope.chatId ?? scope.platformUserId, chatType: scope.chatType }, text, { signal: reply.signal, authorize })).outcome
-          else if (wire.platform === 'feishu') outcome = (await wire.sender.text(scope.chatId ?? scope.platformUserId, text, reply.signal, authorize)).outcome
-          else if (wire.platform === 'qq') outcome = (await wire.sender.text({ id: scope.chatId ?? scope.platformUserId, chatType: scope.chatType,
-            messageFormat: await readTrustedQqMessageFormat(options.pool, binding, scope.chatType) }, text, reply.signal, authorize)).outcome
-          else throw new Error('微信控制回复缺少原始上下文；须由协议入站直接回复')
-          if (outcome !== 'accepted') throw new Error('IM 控制回复尚未送达')
-        },
+        reply: sendControlReply,
       })
       native = createPostgresImNativeInteractions({ pool: options.pool, secretKey: options.secretKey, supportedPlatforms, controls, readRoute, sender: connections.sender, diagnose: report })
       const ingressOptions = { pool: options.pool, secretKey: options.secretKey, supportedPlatforms, preflight: controls.preflight, model, memoryEnabled,
+        async modelNotice(binding: ImConnectionIdentity, payload: Readonly<Record<string, unknown>>, text: string, signal: AbortSignal) {
+          const source = Array.isArray(payload._batch_messages) ? payload._batch_messages.at(-1) : payload
+          const scope = imActorInputFromPayload(binding, source)
+          await sendControlReply(scope, text, { signal }, source)
+        },
         async beforeCreateSession(client:Parameters<typeof sessionRetention.beforeCreate>[0],ownerId:string){
           const result=await sessionRetention.beforeCreate(client,ownerId)
           for(const deleted of result.deleted)await historyRetention.enqueueCleanupLocked(client,ownerId,deleted.storageKeys)
@@ -382,7 +399,7 @@ export function createNodeImHostRuntime(options: NodeImHostOptions) {
         const actorInput = imActorInputForDispatch({ identity, input }, route)
         const snapshot = await access.snapshot(actorInput)
         const actor = snapshot.actor(actorInput)
-        if (actor.role !== 'owner' || actor.chatType !== 'c2c') return null
+        if (!isVerifiedImOwner(actor)) return null
         const bot = await access.readBot(actor)
         if (!bot) return null
         const authorize = () => access.authorizeDelivery(actor, bot)
@@ -393,7 +410,7 @@ export function createNodeImHostRuntime(options: NodeImHostOptions) {
       cleanup.push(async () => { options.registerImSubagentParentBinder?.(undefined) })
       const bindingStore = createImRuntimeBindingStore(options.pool, options.secretKey)
       const reconstruct = createImAgentReconstructor({ pool: options.pool, deliveryPool: options.deliveryPool, secretKey: options.secretKey, redis, subscribe,
-        access, readRoute, readReconstructionStatus: dispatch.readReconstructionStatus, history, resources: createImProductionResources({ ...production, reflection }),
+        access, readRoute, readReconstructionStatus: dispatch.readReconstructionStatus, history, resources: createImProductionResources({ ...production, reflection, sharedTransportPool }),
         verifyPendingAsk: ingress.verifyPendingAskRun, observation: options.observation, log: options.log,
         async bind(lease, actor, checkpoint) {
           const bot = await access.readBot(actor); if (!bot) return null
@@ -404,7 +421,7 @@ export function createNodeImHostRuntime(options: NodeImHostOptions) {
         }, diagnose: report,
       })
       const dispatchWorker = createAgentDispatchWorker({ dispatch, reconstruct, failStart: dispatch.failStart, runExclusive: runAgent })
-      const scans = createImHostScans({ pool: options.pool, secretKey: options.secretKey, kick: dispatchWorker.kick, concurrency: 1, diagnose: report,
+      const scans = createImHostScans({ pool: options.pool, secretKey: options.secretKey, kick: dispatchWorker.kick, concurrency: AGENT_SESSION_CONCURRENCY, diagnose: report,
         async recover(identity, input, signal) {
           const route = await readRoute(identity), actorInput = imActorInputForDispatch({ identity, input }, route), snapshot = await access.snapshot(actorInput), actor = snapshot.actor(actorInput)
           const resources = await createImProductionDelivery(production, { identity, input, route, actor })

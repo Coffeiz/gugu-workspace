@@ -1,13 +1,13 @@
 <template>
   <div class="document-find-bar">
     <div v-if="!keyboardOnly" class="document-find-actions">
-      <ActionButton ref="toggle" class="document-find-action" fit variant="secondary" :aria-expanded="open"
+      <ActionButton ref="toggle" icon-only size="sm" variant="secondary" :aria-expanded="open"
         :aria-controls="open ? panelId : undefined"
         :title="t(open ? 'sharedUi.close' : 'viewerUi.findInDocument')"
         :aria-label="t(open ? 'sharedUi.close' : 'viewerUi.findInDocument')" @click="open ? $emit('close') : $emit('open')">
         <Icon :name="open ? 'action.close' : 'action.search'" :size="14" />
       </ActionButton>
-      <ActionButton v-if="canEdit" class="document-find-action" fit variant="secondary"
+      <ActionButton v-if="canEdit" icon-only size="sm" variant="secondary"
         :title="t('viewerUi.edit')" :aria-label="t('viewerUi.edit')" @click="$emit('edit')">
         <Icon name="action.edit" :size="14" />
       </ActionButton>
@@ -20,11 +20,11 @@
       <span v-if="query" class="document-find-count" role="status">
         {{ total ? t('viewerUi.findCount', { current, total }) : t('viewerUi.findNoMatches') }}
       </span>
-      <ActionButton v-for="step in steps" :key="step.direction" class="document-find-action" fit variant="secondary" :disabled="!total"
+      <ActionButton v-for="step in steps" :key="step.direction" icon-only size="sm" variant="secondary" :disabled="!total"
         :title="t(step.label)" :aria-label="t(step.label)" @click="$emit('step', step.direction)">
         <Icon :name="step.icon" :size="14" />
       </ActionButton>
-      <ActionButton v-if="keyboardOnly" class="document-find-action" fit variant="secondary"
+      <ActionButton v-if="keyboardOnly" icon-only size="sm" variant="secondary"
         :title="t('sharedUi.close')" :aria-label="t('sharedUi.close')" @click="$emit('close')">
         <Icon name="action.close" :size="14" />
       </ActionButton>
@@ -105,13 +105,7 @@ defineExpose({
   flex: 1 1 6rem;
   min-width: 0;
 }
-.document-find-action.app-action-button.is-fit {
-  flex: 0 0 var(--control-height-sm);
-  width: var(--control-height-sm);
-  padding: 0;
-}
-.document-find-popover :deep(.search-input),
-.document-find-action.app-action-button.is-fit {
+.document-find-popover :deep(.search-input) {
   box-sizing: border-box;
   height: var(--control-height-sm);
   min-height: var(--control-height-sm);

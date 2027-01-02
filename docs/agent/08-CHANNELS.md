@@ -3,6 +3,9 @@
 [目录](00-INDEX.md) · [English](en/08-CHANNELS.md)
 
 Web 和桌面使用共享聊天用例。QQ、微信、飞书与 Telegram 由[网关包](../../packages/gateway/)和宿主适配器对接。平台能力不同，消息接收、引用解析、流式显示和附件投递按各渠道处理。
+排查多人协作时，先区分[内部收件与用户答复](15-AGENT-COLLABORATION.md#群里没有收到消息时)。私聊和群聊都由来源智能体汇总，只有渠道出站回执能反映平台处理结果。
+
+**实时提醒与渠道送达分开核对。** 实时、成功且有可见文本的本地聊天或已核验 IM 主人回复才有成功提醒资格。普通成员、被动入库、子任务回报和后台唤醒不能凭 session 类型推断主人资格。桌面 [投递处理](../../packages/agent-host/src/sqlite/effects.ts) 会重新读取授权和绑定。Web 由渠道网关维护原有的投递与确认。重连补读不会重发声音。
 
 ## 渠道适配矩阵
 
@@ -16,6 +19,16 @@ Web 与桌面是对话入口，也能分别托管 IM 机器人。下表按仓库
 | [飞书](../../packages/gateway/src/platforms/feishu/) | SDK 长连接 | 消息 API、交互卡片 | 初始开启，仅响应提及 |
 | [Telegram](../../packages/gateway/src/platforms/telegram/) | Bot API 长轮询 | 正式消息、内联键盘 | 可开启，初始关闭 |
 | [微信](../../packages/gateway/src/platforms/wechat/) | iLink 长轮询 | 绑定用户的私聊上下文 | 按私聊使用，未接入共享群聊注意力门 |
+
+## 模型如何知道当前渠道
+
+1. 宿主按本轮可信入站识别平台、私聊或群聊、发言人身份。桌面从绑定和本轮密封事件核验，WebHost 复核机器人及授权。QQ 分别读取私聊、群聊的实际消息格式。
+2. [共享投影](../../packages/agent/src/scenes/im/prompt.ts)只保留平台、会话类型、身份类别、消息格式、确认方式和群图表能力。它不接收正文指令，不将凭据、事件或成员 ID 写入这些字段。
+3. [提示词组装](../../packages/agent/src/context/prompt-format.ts)按本轮事实生成系统提示，群聊另加载[群规则](../../packages/core/resources/prompts/im/group_chat.md)。群内换人或切换格式后，新运行使用新事实。群聊与受限私聊不展示其他渠道的连接状态。
+
+例如 QQ 群开启兼容模式时，主人会看到系统提供的数字确认指引，模型按纯文本组织回复。普通成员没有主人操作确认权限。提示词描述渠道能力，工具发现、执行、确认和实际投递仍各自核验。微信当前只接入私聊。
+
+在桌面直接向已绑定 IM 的会话输入消息时，使用本机呈现场景。多目的地定时任务没有单一发言人，使用通用交付说明。
 
 ## IM 功能矩阵
 
@@ -45,7 +58,7 @@ Web 与桌面是对话入口，也能分别托管 IM 机器人。下表按仓库
 ### 使用矩阵时还要核对什么
 
 1. **展示设置**。QQ、飞书、Telegram 新建配置默认开启私聊流式回复。群聊初始回复方式为仅响应提及。开启群聊与启用自动回复是两项设置。工具通知、输入状态、临时草稿与最终消息分别核对。
-2. **交互权限**。[主人确认规则](../../packages/core/src/agent/scenes/im/owner/tools.ts)只约束需要确认的动作。能看见工具不保证当前渠道能完成确认。群里不收集凭据，按提示转到登录后的私密页面。引用作者只用于解释上下文。
+2. **交互权限**。[主人确认规则](../../packages/agent/src/scenes/im/owner/tools.ts)只约束需要确认的动作。能看见工具不保证当前渠道能完成确认。群里不收集凭据，按提示转到登录后的私密页面。引用作者只用于解释上下文。
 3. **媒体处理**。语音能否进入模型取决于平台是否给出转写或可读取音频、宿主是否配置语音能力。表中上限来自[共享出站校验](../../packages/gateway/src/runtime/media-delivery.ts)，不代表平台或具体媒体类型一定接受该大小。群图表需有渲染器，按正文顺序穿插 PNG。平台结果未知时先核对回执，避免重复投递。
 4. **接入新渠道**。先实现[平台适配器](../../packages/gateway/src/platforms/)，再分别接入 [Web Host](../../apps/web-host/src/modules/im/gateway/connections.ts) 和 [Desktop](../../apps/desktop/src/main/modules/im/gateway/platforms/)。用合成事件验证重复入站、主人与成员权限、引用缺失、交互过期和发送结果未知。同步更新两版矩阵。
 
@@ -67,7 +80,7 @@ flowchart TD
 1. **解析与去重。** 从平台获取事件，确定平台、机器人、聊天、发言人、消息及引用标识。重投事件先检查处理记录。
 2. **可信身份。** 根据已绑定机器人、主人身份、会话和群设置确定访问范围。显示名、转发文字或模型声明都不能证明主人身份。
 3. **准入。** 私聊和群聊分别检查设置。群消息还需经过[群聊自动回复规则](12-GROUP-AUTO-REPLY-ALGORITHM.md)。被准入的消息仍可能在运行中决定保持静默。
-4. **执行。** [IM 场景](../../packages/core/src/agent/scenes/im/)装配渠道上下文与工具策略，复用共享模型循环。相同配置下，已验证主人与主会话共享工具和模型能力。普通成员只获得成员范围的权限。群聊不会加载主人的文件技能。仅当主人身份与绑定均已核验且开启群聊主人记忆召回时，主人的群聊请求才可召回个人记忆。该开关不授予群聊向私人记忆写入反思结果的权限。
+4. **执行。** [IM 场景](../../packages/agent/src/scenes/im)装配渠道上下文与工具策略，复用共享模型循环。相同配置下，已验证主人与主会话共享工具和模型能力。普通成员只获得成员范围的权限。群聊不会加载主人的文件技能。仅当主人身份与绑定均已核验且开启群聊主人记忆召回时，主人的群聊请求才可召回个人记忆。该开关不授予群聊向私人记忆写入反思结果的权限。
 5. **投递。** 渠道处理文本、媒体和交互，按回执推进投递进度。重连时分别核对入站、运行与投递状态，避免重复执行或重复发送。
 
 ## 例子：同一条消息出现两次
@@ -90,4 +103,4 @@ flowchart TD
 
 从场景追到 Run 终态。平台实际投递还需检查宿主回执。
 
-[`scenes/im/`](../../packages/core/src/agent/scenes/im/) → [`chat-service.ts`](../../packages/core/src/agent/chat-service.ts) → [`run/finalization.ts`](../../packages/core/src/agent/run/finalization.ts)
+[`scenes/im/`](../../packages/agent/src/scenes/im) → [`chat-service.ts`](../../packages/agent/src/chat-service.ts) → [`harness/lifecycle/finalization.ts`](../../packages/agent/src/harness/lifecycle/finalization.ts)

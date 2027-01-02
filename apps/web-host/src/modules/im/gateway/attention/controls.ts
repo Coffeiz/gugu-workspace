@@ -1,26 +1,30 @@
-import { immediateImCommandReply, normalizeImWorkspaceArgument, parseImControlCommand, parseImWorkspaceDeletion, runImAutomaticModeCommand, runImForgetCommand } from '@gugu/core/im/shortcut'
+import { resetRunState } from '@gugu/agent-store/sessions/lifecycle'
+import { withBorrowedAgentPostgres } from '@gugu/core/data'
+import { immediateImCommandReply, normalizeImWorkspaceArgument, parseImControlCommand, parseImWorkspaceDeletion, runImSessionApproval, runImForgetCommand } from '@gugu/core/im/shortcut'
 import { CoreError, createWorkspaceDeleter } from '@gugu/core'
-import { applyAgentGoalCommand, projectAgentSessionGoal, readAgentSessionContext, resetPostgresImSessionLocked } from '@gugu/core/agent-sessions'
+import { createSessionApprovalCommand, applyAgentGoalCommand, projectAgentSessionGoal, readAgentSessionContext, resetPostgresImSessionLocked } from '@gugu/core/agent-sessions'
 import { AgentFilesystemAuthorizationError, readActiveSessionFilesystemGrant, type createAgentSessionFilesystemAuthorization } from '../../../agent/sandbox/authorization.js'
 import { createPostgresWorkspaceDeletionTransaction } from '../../../workspaces/store.js'
 import { createPostgresWorkspaceBindingOperations } from '../../../workspaces/bindings.js'
-import { isAgentCommandHelpArgument } from '@gugu/core/agent/commands/help'
-import { canonicalAgentCommandName, createImModelCommand, parseAgentGoalArgument, workspaceOptionsReply } from '@gugu/core/agent/commands/menu'
+import { isAgentCommandHelpArgument } from '@gugu/agent/commands/help'
+import { createPersistentGoalConfirmation, canonicalAgentCommandName, createImModelCommand, parseAgentGoalArgument, workspaceOptionsReply } from '@gugu/agent/commands/menu'
 import { imSessionScopeSql } from '../agent/conversations.js'
 import { createHash, createHmac } from 'node:crypto'
 import type { Pool, PoolClient } from 'pg'
-import { stableJson, type CanonicalRunContext, type CancellationPort } from '@gugu/core/agent'
+import { stableJson } from '@gugu/agent/context/history/canonical-history'
+import { type CanonicalRunContext } from '@gugu/agent/models'
+import { type CancellationPort } from '@gugu/agent/ports'
 import { resolveImAccess, type ImActorInput } from '@gugu/core/im/access'
-import { imCanUseTool } from '@gugu/core/agent/scenes/im'
-import { replyToImMemoryCommand, createImInboundPreflight, type ImPreflightPorts, type ImPreflightScope } from '@gugu/gateway'
+import { imCanUseTool } from '@gugu/agent/scenes/im/index'
+import { submitImChoice, imNativeChoiceFeedback, replyToImMemoryCommand, createImInboundPreflight, type ImPreflightPorts, type ImPreflightScope } from '@gugu/gateway'
 import { withPostgresTransaction } from '../../../../adapters/database/postgres-transaction.js'
 import { createAgentInteractionRespondService } from '../../../agent/interactions/respond.js'
-import { createPostgresAgentRunStore } from '../../../agent/run/store.js'
-import { createPostgresImSecretInput, type ImSecretInputPorts } from '../../../agent/interactions/im-secret.js'
-import { agentDispatchSource, decryptAgentDispatchInput, type ImAgentDispatchInput } from '../../../agent/run/dispatch.js'
-import { createInteractionResumeEnqueuer } from '../../../agent/interactions/resume.js'
-import type { InteractionSideEffects } from '../../../agent/interactions/consume.js'
-import { imInteractionScopeSql, imInteractionScopeParameters } from '../../../agent/interactions/replay.js'
+import { createPostgresAgentRunStore } from '@gugu/agent-host/postgres/store'
+import { createPostgresImSecretInput, type ImSecretInputPorts } from '@gugu/agent-store/interaction/postgres/im-secret'
+import { agentDispatchSource, decryptAgentDispatchInput, type ImAgentDispatchInput } from '@gugu/agent-store/run/postgres/dispatch'
+import { createInteractionResumeEnqueuer } from '@gugu/agent-store/interaction/postgres/resume'
+import type { InteractionSideEffects } from '@gugu/agent-store/interaction/postgres/consume'
+import { imInteractionScopeSql, imInteractionScopeParameters } from '@gugu/agent-store/interaction/postgres/replay'
 import { createPostgresImAccess } from '../inbound/access.js'
 import { createPostgresRedisBindingConsumer } from '../inbound/binding.js'
 import { imActorInputForDispatch, type ImAgentReconstructorOptions } from '../agent/reconstruct.js'
@@ -76,6 +80,7 @@ export function createPostgresImControls(options: {
   const binding=createPostgresRedisBindingConsumer({pool:options.pool,redis:options.redis,secretKey:options.secretKey,
     invalidate:options.invalidateBinding,publishChanged:options.publishBindingChanged,report(){report('binding_post_commit_pending')}})
   const runModelCommand = createImModelCommand()
+  const confirmGoal = createPersistentGoalConfirmation()
   const commandNames = ['stop', 'status', 'goal', ...(options.resetContext ? ['new'] : []), ...(options.compact ? ['compact'] : []), ...(options.readMemory ? ['memory'] : []), ...(options.forgetMemory ? ['forget'] : []), 'workspace', ...(options.modelCatalog ? ['model'] : []), ...(options.automaticModeEnabled === undefined ? [] : ['auto']), 'help']
   const shortcut=createImShortcutControls({state:createPostgresImShortcut({...options,diagnose:report,wake:options.wakeDispatch}),diagnose:report,compact:options.compact,helpCommands:commandNames})
   const workspaces = createPostgresWorkspaceBindingOperations(options.pool)
@@ -109,7 +114,7 @@ export function createPostgresImControls(options: {
             await withPostgresTransaction(options.pool, async client => {
               const session = await options.resetContext?.readOwnerSession(client, scope)
               if (session == null) throw new Error('会话不存在')
-              await client.query('UPDATE agent_sessions SET model_id=$3 WHERE id=$1 AND user_id=$2',
+              await client.query('UPDATE agent_sessions SET model_id=$3,model_config_version=model_config_version+CASE WHEN model_id IS DISTINCT FROM $3 THEN 1 ELSE 0 END WHERE id=$1 AND user_id=$2',
                 [session, scope.ownerId, id || 'platform'])
             })
           },
@@ -124,7 +129,11 @@ export function createPostgresImControls(options: {
         const bot = await scopedAccess(client).readBot(scope)
         if (!bot || resolveImAccess(scope, bot).role !== 'owner') return { reply: '只有绑定 Bot 的用户可以管理目标任务。' }
         if (!action) return { reply: '用法：/goal <目标>、/goal status、/goal pause、/goal resume、/goal cancel。' }
-        if (action === 'create') return null
+        if (action === 'create') {
+          const reply = confirmGoal(JSON.stringify([scope.ownerId, scope.platform, scope.botId, scope.chatType, scope.chatId, scope.platformUserId]),
+            command.argument, process.env.GUGU_PERSISTENT_REASONING === '1')
+          return reply ? { reply } : null
+        }
         const bound = await options.resetContext?.readOwnerSession(client, scope)
         const fields = 'id,session_context,active_run_id'
         type Session = { id: number; session_context: unknown; active_run_id: string | null }
@@ -160,7 +169,7 @@ export function createPostgresImControls(options: {
           `SELECT id FROM agent_sessions WHERE ${imSessionScopeSql} ORDER BY updated_at DESC,id DESC LIMIT 1 FOR UPDATE`,
           [scope.ownerId, scope.platform, scope.botId, scope.chatId, scope.platformUserId])).rows[0]?.id
         if (!session) return { reply: '当前还没有可重置的对话。' }
-        const keys = await resetPostgresImSessionLocked(client, scope.ownerId, session)
+        const keys = await resetPostgresImSessionLocked(resetRunState, client, scope.ownerId, session)
         return keys === null ? { reply: '请先等待当前任务结束或停止任务。' }
           : { reply: '已开启新对话，旧的对话上下文已清空。', keys }
       }, fail)
@@ -170,25 +179,23 @@ export function createPostgresImControls(options: {
       return { action: 'reply' as const, reply: result.reply }
     }
     if (command?.name === 'auto' && options.automaticModeEnabled !== undefined) {
-      const bot = await access.readBot(scope)
-      if (!bot) throw fail()
-      const reply = await runImAutomaticModeCommand(command.argument, {
-        owner: resolveImAccess(scope, bot).role === 'owner', enabled: options.automaticModeEnabled,
-        async read() {
-          const { rows: [row] } = await options.pool.query<{ enabled: boolean }>(`
-            SELECT COALESCE(data_json::jsonb->'automatic_mode_enabled' = 'true'::jsonb, false) AS enabled
-            FROM user_preferences WHERE user_id=$1`, [scope.ownerId])
-          return row?.enabled === true
-        },
-        async write(enabled) {
-          await options.pool.query(`INSERT INTO user_preferences (user_id,data_json,updated_at)
-            VALUES ($1,jsonb_build_object('automatic_mode_enabled',$2::boolean)::text,CURRENT_TIMESTAMP)
-            ON CONFLICT (user_id) DO UPDATE SET data_json=jsonb_set(
-              user_preferences.data_json::jsonb - 'automaticModeEnabled','{automatic_mode_enabled}',to_jsonb($2::boolean))::text,
-              updated_at=CURRENT_TIMESTAMP`, [scope.ownerId, enabled])
-          return enabled
-        },
-      })
+      const enabled = options.automaticModeEnabled
+      const reply = await withPostgresTransaction(options.pool, async client => {
+        signal.throwIfAborted()
+        await client.query(`SELECT b.id FROM user_bots b JOIN users u ON u.id=b.user_id
+          WHERE b.user_id=$1 AND b.id=$2 AND b.platform=$3 FOR SHARE OF b,u`, [scope.ownerId, scope.botId, scope.platform])
+        const bot = await scopedAccess(client).readBot(scope)
+        if (!bot || resolveImAccess(scope, bot).role !== 'owner') return '只有绑定 Bot 的用户可以管理自动模式。'
+        const bound = await options.resetContext?.readOwnerSession(client, scope)
+        const id = bound ?? (await client.query<{ id: number }>(
+          `SELECT id FROM agent_sessions WHERE ${imSessionScopeSql} ORDER BY updated_at DESC,id DESC LIMIT 1 FOR UPDATE`,
+          [scope.ownerId, scope.platform, scope.botId, scope.chatId, scope.platformUserId])).rows[0]?.id
+        if (!id) return '当前还没有会话，请先发送一条普通消息。'
+        return withBorrowedAgentPostgres(client, db => {
+          const request = createSessionApprovalCommand(db, 'postgres', enabled, true)
+          return runImSessionApproval(command.argument, true, enabled, input => request(scope.ownerId, id, input))
+        })
+      }, fail)
       return { action: 'reply' as const, reply }
     }
     const forget = options.forgetMemory
@@ -361,7 +368,7 @@ export function createPostgresImControls(options: {
       ||(pending.kind==='confirmation')!==(bound.kind==='confirm')
       ||pending.kind==='question'&&!['question','choice'].includes(bound.kind))throw fail()
     const snapshot=await scopedAccess(client).snapshot(proof.input),actor=snapshot.actor(proof.input)
-    if(actor.role==='unknown'||scope.chatType==='c2c'&&actor.role!=='owner'||!imCanUseTool(actor,pending.toolCall.name))throw fail()
+    if(actor.role==='unknown'||(scope.chatType==='c2c'||pending.kind==='confirmation')&&actor.role!=='owner'||!imCanUseTool(actor,pending.toolCall.name))throw fail()
     signal.throwIfAborted()
   }
   function perScope(scope:ImPreflightScope,signal:AbortSignal) {
@@ -418,7 +425,7 @@ export function createPostgresImControls(options: {
     ...shortcut,decideShortcut,reply:options.reply,
   }
   /** 原生按钮只消费给定token，不轮换token或按label/序号重新选择。 */
-  async function consumeNativeAction(scope:ImPreflightScope,promptId:number,token:string,signal:AbortSignal,replayOnly=false):Promise<{accepted:boolean;replayed:boolean;awaitingText?:boolean; nextQuestion?: { index: number; text: string }}> {
+  async function consumeNativeAction(scope:ImPreflightScope,promptId:number,token:string,signal:AbortSignal,replayOnly=false):Promise<{accepted:boolean;replayed:boolean;awaitingText?:boolean; nextQuestion?: { index: number; text: string; review: boolean }}> {
     if(!Number.isSafeInteger(promptId)||promptId<1||typeof token!=='string'||!token||token.length>256||!await authorize(scope,signal))return{accepted:false,replayed:false}
     const bot=await access.readBot(scope)
     if(!bot||scope.platform==='telegram'&&resolveImAccess(scope,bot).role!=='owner'||scope.chatType==='c2c'&&!await privateOwner(scope,signal))return{accepted:false,replayed:false}
@@ -438,10 +445,9 @@ export function createPostgresImControls(options: {
     }
     if(replayOnly||action.status!=='pending'||!action.live)return{accepted:false,replayed:false}
     const bound=perScope(scope,signal),target={identity:{ownerId:scope.ownerId,sessionId:String(row.session_id),runId:row.run_id},promptId,toolCallId:row.tool_call_id}
-    if(!await bound.authorizeTarget(target))return{accepted:false,replayed:false}
     const schema=row.schema_json as Record<string,unknown>
     if(Array.isArray(schema.secret_fields)&&schema.secret_fields.length){
-      if(scope.chatType!=='c2c'||!['input_credentials','cancel'].includes(action.option_id))return{accepted:false,replayed:false}
+      if(scope.chatType!=='c2c'||!['input_credentials','cancel'].includes(action.option_id)||!await bound.authorizeTarget(target))return{accepted:false,replayed:false}
       const stage=await bound.secret.inspectSecret(scope,signal)
       if(!('reference' in stage))return{accepted:stage.status==='replay',replayed:stage.status==='replay'}
       const result=await bound.secret.applyNativeSecret(scope,stage.reference,{action:action.option_id==='cancel'?'cancel':'start'},{promptId,token},signal)
@@ -449,17 +455,19 @@ export function createPostgresImControls(options: {
       return{accepted:result.status!=='failed',replayed:result.status==='replay'}
     }
     const service=createAgentInteractionRespondService({pool:options.pool,effects:options.interactionEffects,enqueue:bound.enqueueChecked,wake:options.wakeInteractions,diagnose(){report('interaction_wake_pending')}})
-    const result=await service.respond(scope.ownerId,promptId,token,scope.eventId)
-    if(result.prompt_id!==promptId||String(result.session_id)!==target.identity.sessionId)throw fail()
+    const outcome = await submitImChoice({ sessionId: row.session_id, promptId },
+      () => bound.authorizeTarget(target), () => service.respond(scope.ownerId, promptId, token, scope.eventId), signal)
+    if (!outcome) return { accepted:false, replayed:false }
+    const { receipt: result, accepted, replayed, awaitingText } = outcome
+    if (replayed) return { accepted, replayed, awaitingText }
     if (result.result.status === 'question_next' && typeof result.result.question_index === 'number'
       && typeof result.result.text === 'string')
-      return { accepted: true, replayed: false, nextQuestion: { index: result.result.question_index, text: result.result.text } }
-    const awaitingText = result.result.status === 'awaiting_text'
+      return { accepted: true, replayed: false, nextQuestion: { index: result.result.question_index, text: result.result.text, review: result.result.question_review === true } }
     if ((scope.platform === 'qq' || scope.platform === 'telegram') && awaitingText) {
-      try { await options.reply(scope, '请直接发送你的回复，咕咕会继续处理。', { quote: false, signal }) }
+      try { await options.reply(scope, imNativeChoiceFeedback(outcome).toast, { quote: false, signal }) }
       catch { report('interaction_wake_pending') }
     }
-    return{accepted:result.result.status!=='error',replayed:false,awaitingText}
+    return { accepted, replayed, awaitingText }
   }
   return{ports,preflight:createImInboundPreflight(ports),consumeNativeAction,
     replyQuestion: (scope: ImPreflightScope, text: string, signal: AbortSignal) => options.reply(scope, text, { quote: false, signal }),

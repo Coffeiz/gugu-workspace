@@ -321,17 +321,17 @@ function handleToggleTodo(todo: ProjectTodo) {
 /* ProjectInfoPanel's .section-label is scoped to that component, so stages must own the same
    typography instead of accidentally falling back to browser <label> styling. */
 .stages-header .section-label {
-  display: flex; align-items: center; gap: 6px; flex-shrink: 0;
-  font-size: 10px; font-weight: 600; color: var(--content-secondary);
+  display: flex; align-items: center; gap: var(--space-sm); flex-shrink: 0;
+  font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); color: var(--content-secondary);
   text-transform: uppercase; letter-spacing: .07em;
 }
 .stages-header .label-hint {
-  font-size: 10px; font-weight: 400; color: var(--content-tertiary);
+  font-size: var(--font-size-xs); font-weight: var(--font-weight-regular); color: var(--content-tertiary);
   text-transform: none; letter-spacing: 0;
 }
 .add-stage-btn {
   background: none; border: none; padding: 0; cursor: pointer;
-  font: 600 11px var(--font-sans); color: var(--action-primary);
+  font: var(--font-weight-medium) var(--font-size-xs) var(--font-sans); color: var(--action-primary);
   text-transform: none; letter-spacing: 0;
   transition: color var(--motion-hover-control) var(--motion-ease-standard), opacity var(--motion-hover-control) var(--motion-ease-standard);
 }
@@ -339,7 +339,7 @@ function handleToggleTodo(todo: ProjectTodo) {
 .stage-flow { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow-y: auto; padding: 2px 11px 0 8px; margin-right: -3px; }
 .stage-node { display: flex; flex-direction: column; position: relative; cursor: grab; transition: opacity var(--motion-hover-control) var(--motion-ease-standard); padding: 0 0 0 5px; margin-bottom: 2px; }
 .stage-node.stage-dragging { opacity: .15; pointer-events: none; transition: none; }
-.node-row { display: flex; align-items: center; gap: 8px; padding: 5px 8px 5px 0; position: relative; }
+.node-row { display: flex; align-items: center; gap: var(--space-sm); padding: 5px var(--space-sm) 5px 0; position: relative; }
 .node-row::before {
   content: ''; position: absolute; left: -5px; top: 50%; transform: translateY(-50%);
   width: 2px; height: 14px; border-radius: var(--radius-pill);
@@ -357,17 +357,17 @@ function handleToggleTodo(todo: ProjectTodo) {
 .stage-node.active .node-circle { border-color: transparent; }
 .stage-node.locked .node-circle { cursor: not-allowed; opacity: .7; }
 .stage-node.locked .node-label { opacity: .6; }
-.node-num { font-size: 10px; font-weight: 700; color: var(--content-secondary); line-height: 1; }
+.node-num { font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); color: var(--content-secondary); line-height: 1; }
 .stage-node.active .node-num { color: var(--content-on-accent); }
-.node-body { flex: 1; display: flex; align-items: center; gap: 6px; min-width: 0; }
-.node-label { font-size: 13px; color: var(--content-primary); }
+.node-body { flex: 1; display: flex; align-items: center; gap: var(--space-sm); min-width: 0; }
+.node-label { font-size: var(--font-size-ui); color: var(--content-primary); }
 .stage-node.done .node-label { color: var(--content-secondary); text-decoration: line-through; }
-.stage-node.active .node-label { font-weight: 600; }
-.todo-count { font-size: 10px; color: var(--content-tertiary); white-space: nowrap; }
+.stage-node.active .node-label { font-weight: var(--font-weight-medium); }
+.todo-count { font-size: var(--font-size-xs); color: var(--content-tertiary); white-space: nowrap; }
 .stage-input {
   width: 110px; height: var(--input-control-height-compact); box-sizing: border-box;
   padding: 0 4px; border-radius: var(--radius-compact); outline: none;
-  font: 13px var(--font-sans); line-height: var(--line-height-ui); color: var(--input-fg); background: var(--input-bg);
+  font: var(--font-size-ui) var(--font-sans); line-height: var(--line-height-ui); color: var(--input-fg); background: var(--input-bg);
   border: 1px solid var(--input-border); box-shadow: var(--input-hover-shadow), 0 0 0 0 transparent;
   transition: background-color var(--motion-hover-control) var(--motion-ease-standard), border-color var(--motion-hover-control) var(--motion-ease-standard), box-shadow var(--motion-hover-control) var(--motion-ease-standard);
 }

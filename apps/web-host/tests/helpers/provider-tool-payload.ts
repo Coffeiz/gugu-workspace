@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import type { ToolResult } from '@gugu/core/agent'
+import type { ToolResult } from '@gugu/agent/models'
 
 /** 验证真实缓存投影和 checkpoint 信封后读取工具结果，不绕过 Provider wire。 */
 export function providerToolPayload(message: { tool_call_id?: string; content?: unknown },
@@ -14,14 +14,18 @@ export function providerToolPayload(message: { tool_call_id?: string; content?: 
     content = content[0].text
   }
   assert.ok(typeof content === 'string')
-  assert.ok(content.startsWith('[tool_result]'))
   const result = committed.findLast(entry => entry.callId === message.tool_call_id)?.result
   assert.ok(result?.kind === 'completed')
   const envelope = (typeof result.value === 'string' ? JSON.parse(result.value) : result.value) as {
-    type: string; scope: { callId: string }; payload: unknown
+    type: string; scope: { callId: string; toolName: string }; payload: unknown
   }
   assert.equal(envelope.type, 'harness-tool-result-checkpoint')
   assert.equal(envelope.scope.callId, message.tool_call_id)
+  if (result.successful && envelope.scope.toolName === 'search_tools') {
+    const projected = JSON.parse(content)
+    assert.ok(Array.isArray(projected.results))
+    return projected
+  }
   assert.match(content, result.successful
     ? /^\[tool_result\].* · success/u
     : /^\[tool_result\].* · (error|unknown|partial|cancelled)/u)

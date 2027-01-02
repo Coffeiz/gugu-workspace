@@ -15,6 +15,9 @@ import { definePostgresMigration, runPostgresMigrations } from '../../../../pack
 import { conversationRoleSequenceIndex as index } from '../../../../packages/database/src/migrations/0049_conversation_role_sequence.js'
 import type { LogicalMigration } from '../../../../packages/database/src/migrations/plan.js'
 
+const previousAgentCatalog = logicalMigrations.filter(item => item.id < '0103')
+const collaborationReceipt = JSON.stringify({ created: true, session_id: 19, dispatch_error: { code: 'outcome_unknown' } })
+
 const sample: LogicalMigration = {
   id: '9000_sample',
   targets: ['postgres', 'sqlite'],
@@ -47,6 +50,17 @@ test('SQLite 共同迁移覆盖建库、旧库升级、结构校验和事务重�
     assert.equal(await migrateSqlite(path, 'check'), 'pending')
     assert.equal(await migrateSqlite(path, 'apply'), 'applied')
     assert.equal(await migrateSqlite(path, 'apply'), 'unchanged')
+    const collaboration = new Driver(path)
+    try {
+      collaboration.exec(`INSERT INTO agent_sessions(id,user_id,title,title_locked,summary,context_epoch,created_at,updated_at)
+        SELECT 19,lower(replace(value,'-','')),'合成收据',0,'',1,'2026-01-01','2026-01-01' FROM core_runtime_meta WHERE key='owner_id'`)
+      collaboration.prepare('INSERT INTO agent_session_decisions VALUES (19,?,?,?)')
+        .run('synthetic-create', 'synthetic-intent', collaborationReceipt)
+      assert.throws(() => migrateSqliteLogical(collaboration, 'apply', previousAgentCatalog), /结构不兼容/)
+      assert.equal(migrateSqliteLogical(collaboration, 'apply'), 'unchanged')
+      assert.equal(collaboration.prepare("SELECT result FROM agent_session_decisions WHERE request_id='synthetic-create'")
+        .pluck().get(), collaborationReceipt)
+    } finally { collaboration.close() }
     const triggers = new Driver(path)
     try {
       const definition = (triggers.prepare("SELECT sql FROM sqlite_schema WHERE name='rag_snapshot_delete'").get() as { sql: string }).sql
@@ -90,6 +104,16 @@ test('PostgreSQL 共同迁移保留历史校验，并验证引擎步骤和事务
     assert.equal(await migratePostgres(pool, 'check'), 'pending')
     assert.equal(await migratePostgres(pool, 'apply'), 'applied')
     assert.equal(await migratePostgres(pool, 'apply'), 'unchanged')
+    const owner = randomUUID()
+    await pool.query("INSERT INTO users (id,username,email,hashed_password) VALUES ($1,'synthetic','fixture@example.invalid','synthetic')", [owner])
+    await pool.query("INSERT INTO agent_sessions(id,user_id,title) VALUES (19,$1,'合成收据')", [owner])
+    await pool.query("INSERT INTO agent_session_decisions VALUES (19,'synthetic-create','synthetic-intent',$1)", [collaborationReceipt])
+    await assert.rejects(runPostgresMigrations(pool, 'apply', [definePostgresMigration({
+      revision: '0000_baseline', sql: postgresBaselineSql, tables: postgresBaselineTables, functions: postgresBaselineFunctions,
+    }), ...definePostgresLogicalMigrations(previousAgentCatalog)]), /结构不兼容/)
+    assert.equal(await migratePostgres(pool, 'apply'), 'unchanged')
+    assert.equal((await pool.query("SELECT result FROM agent_session_decisions WHERE request_id='synthetic-create'"))
+      .rows[0]?.result, collaborationReceipt)
     await pool.query(`DROP INDEX ${index}; CREATE INDEX ${index} ON agent_messages(role)`)
     await assert.rejects(migratePostgres(pool, 'check'), /结构不兼容/)
 
@@ -121,6 +145,10 @@ test('SQLite 0079 升级保留消息、置顶与级联关系，冲突完整回�
       INSERT INTO conversation_messages(id,session_id,conversation_seq,role,content,created_at)
         VALUES(42,7,9,'user','样本','2026-01-01');
       INSERT INTO conversation_pins VALUES('p',42,7,'event','2026-01-01');
+      INSERT INTO conversation_session_send_receipts VALUES
+        (7,'source','1','a',8,42,'queued-run','queued'),
+        (7,'retry','2','b',8,42,'queued-run','replayed'),
+        (7,'source','3','c',8,43,'cancelled-run','cancelled');
       CREATE TABLE agent_messages(id INTEGER)`)
     assert.throws(() => migrateSqliteLogical(db, 'apply'))
     assert.equal(db.prepare('SELECT id FROM conversation_sessions').pluck().get(), 7)
@@ -130,7 +158,12 @@ test('SQLite 0079 升级保留消息、置顶与级联关系，冲突完整回�
     assert.deepEqual(db.prepare('SELECT message_seq,content FROM agent_messages JOIN agent_session_pins p ON p.message_id=agent_messages.id').get(),
       { message_seq: 9, content: '样本' })
     assert.deepEqual(db.pragma('foreign_key_check'), [])
+    assert.equal(db.prepare('SELECT count(*) FROM agent_inbox_calls').pluck().get(),3)
+    assert.deepEqual(db.prepare('SELECT dispatch FROM agent_inbox_deliveries ORDER BY message_id').pluck().all(),['queued','cancelled'])
+    assert.equal(db.prepare("SELECT target_run_id FROM agent_inbox_calls WHERE run_id='retry'").pluck().get(),'queued-run')
+    assert.equal(db.prepare("SELECT count(*) FROM sqlite_schema WHERE name='agent_session_send_receipts'").pluck().get(),0)
     db.exec('DELETE FROM agent_sessions WHERE id=7')
+    assert.equal(db.prepare('SELECT count(*) FROM agent_inbox_calls').pluck().get(),0)
     assert.equal(db.prepare('SELECT count(*) FROM agent_session_pins').pluck().get(), 0)
   } finally { db.close() }
 })

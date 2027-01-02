@@ -1,10 +1,11 @@
 import {reportedReflectionUsage} from './usage.js'
-import {stableJson,type Json} from '@gugu/core/agent'
+import { stableJson } from '@gugu/agent/context/history/canonical-history'
+import { type Json } from '@gugu/agent/models'
 import {parseStructuredJson} from '@gugu/model-gateway/providers'
 import {strip} from '@gugu/core/shared/values'
 import {prepareOwnerDailyCompactionBatch,ownerDailyDatesPreserved,buildOwnerDailyReferenceQuery,renderOwnerDailyEventReferences} from '@gugu/core/owner-daily-compaction'
 import {normalizeGroupEventMemory,deduplicateGroupEventMemory} from '@gugu/core/im-group-daily-compaction'
-import {imOwnerMemoryMaintenanceAllowed} from '@gugu/core/agent/scenes/im'
+import {imOwnerMemoryMaintenanceAllowed} from '@gugu/agent/scenes/im/index'
 import {createImReflectionFiles,type ImReflectionFilePlan} from './files.js'
 import type {ImReflectionJob,ImReflectionRuntime} from './contracts.js'
 

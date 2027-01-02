@@ -60,21 +60,20 @@
     </div>
 
     <!-- 分页 -->
-    <div class="pagination" v-if="filtered.length > pageSize">
-      <button class="pg-btn" :disabled="page <= 1" @click="page--">
-        <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor"
-          stroke-width="1.6" stroke-linecap="round"><path d="M9 11L5 7l4-4"/></svg>
-      </button>
-      <span class="pg-info">{{ page }} / {{ totalPages }}</span>
-      <button class="pg-btn" :disabled="page >= totalPages" @click="page++">
-        <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor"
-          stroke-width="1.6" stroke-linecap="round"><path d="M5 11l4-4-4-4"/></svg>
-      </button>
-    </div>
+    <LogPagination
+      v-if="filtered.length > pageSize"
+      :page="page"
+      :total-pages="totalPages"
+      :known-total="true"
+      :summary="t('adminLogs.count', { count: filtered.length })"
+      @prev="page--"
+      @next="page++"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
+import LogPagination from '../../../../shared/components/common/logs/LogPagination.vue'
 import { ref, computed, watch, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAdminStore } from '@/stores/admin'
@@ -183,7 +182,7 @@ onMounted(load)
   display: flex; align-items: center; gap: var(--space-xs);
   padding: var(--admin-page-header-gap) var(--admin-page-inset) 0; flex-shrink: 0;
 }
-.toolbar-count { font-size: 12px; color: rgba(255,255,255,0.3); margin-left: var(--space-xs); }
+.toolbar-count { font-size: var(--font-size-sm); color: var(--content-tertiary); margin-left: var(--space-xs); }
 .load-error {
   margin: var(--space-md) var(--admin-page-inset) 0;
   padding: 9px var(--space-md);
@@ -191,24 +190,12 @@ onMounted(load)
   border-radius: 8px;
   background: rgba(220, 80, 80, 0.1);
   color: rgba(245, 150, 150, 0.95);
-  font-size: 12px;
+  font-size: var(--font-size-sm);
 }
 
 .log-table-wrap {
   flex: 1; padding: var(--admin-page-panel-gap) var(--admin-page-inset) 0; overflow: hidden;
 }
-.pagination {
-  display: flex; align-items: center; justify-content: center; gap: var(--space-md);
-  padding: var(--space-lg) var(--admin-page-inset) var(--admin-page-bottom);
-}
-.pg-btn {
-  width: 30px; height: 30px; border-radius: 8px; display: flex; align-items: center; justify-content: center;
-  border: 1px solid rgba(255,255,255,0.09); background: rgba(255,255,255,0.05);
-  color: rgba(255,255,255,0.5); cursor: pointer; transition: all 0.15s;
-}
-.pg-btn:hover:not(:disabled) { background: rgba(255,255,255,0.1); color: rgba(255,255,255,0.85); }
-.pg-btn:disabled { opacity: 0.3; cursor: default; }
-.pg-info { font-size: 12px; color: rgba(255,255,255,0.35); min-width: 60px; text-align: center; }
 </style>
 
 <style scoped src="../../../../shared/components/common/logs/admin-log-table.css"></style>

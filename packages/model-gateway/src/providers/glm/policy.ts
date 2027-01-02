@@ -18,6 +18,15 @@ const glmOverrides: Partial<ProviderPolicy> = {
   capabilities: config => shared.cap({ api_format: 'openai', cache_mode: 'none', thinking: glmThinking(config), structured_json: true, tools: true, image: /^(glm-4v|glm-4\.1v|glm-5v)/.test(shared.model(config)) }),
   supportedApiFormats: () => ['openai', 'responses', 'anthropic'], protocol: config => shared.protocol(config),
   baseUrl: config => glmBase(config, false),
+  allowCustomBaseUrl: () => false,
+  endpointPresets: () => [
+    { id: 'general-openai', label: '通用 API（OpenAI）', url: 'https://open.bigmodel.cn/api/paas/v4', protocols: ['openai'] },
+    { id: 'general-responses', label: '通用 API（Responses）', url: 'https://open.bigmodel.cn/api/v1', protocols: ['responses'] },
+    { id: 'general-anthropic', label: '通用 API（Anthropic）', url: 'https://open.bigmodel.cn/api/anthropic', protocols: ['anthropic'] },
+    { id: 'coding-openai', label: 'Coding Plan（OpenAI）', url: 'https://open.bigmodel.cn/api/coding/paas/v4', protocols: ['openai'] },
+    { id: 'coding-responses', label: 'Coding Plan（Responses）', url: 'https://open.bigmodel.cn/api/v1', protocols: ['responses'] },
+    { id: 'coding-anthropic', label: 'Coding Plan（Anthropic）', url: 'https://open.bigmodel.cn/api/anthropic', protocols: ['anthropic'] },
+  ],
   reasoningCapabilities: glmReasoning,
   responsesStore: config => shared.protocol(config) === 'responses' ? false : undefined,
   parameters: (config, format): JsonObject => {

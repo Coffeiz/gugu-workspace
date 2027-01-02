@@ -637,8 +637,8 @@ onUnmounted(() => {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 12px;
-  font-size: 13px;
+  gap: var(--space-md);
+  font-size: var(--font-size-ui);
 }
 .vv-error { color: rgba(200, 180, 160, 0.7); }
 </style>

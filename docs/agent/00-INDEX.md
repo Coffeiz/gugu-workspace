@@ -2,9 +2,11 @@
 
 [文档导航](../OVERVIEW.md) · [English](en/00-INDEX.md)
 
-从[一次运行](03-AGENT-LOOP.md)了解请求如何执行。要给其他会话发消息，先查[跨会话工具](05-TOOLS-AND-SKILLS.md#跨会话工具)。要把子任务交给独立执行者，参阅[子 Agent](13-SUBAGENT.md)。
+要委派一次研究，读[子 Agent](13-SUBAGENT.md)。要接入客户端，查[驱动能力矩阵](14-EXTERNAL-AGENTS.md#驱动能力矩阵)。要追踪派单、等待和回报，读[多智能体协作](15-AGENT-COLLABORATION.md)。
 
 第一次阅读，按[一次请求](01-OVERVIEW.md) → [宿主边界](02-ARCHITECTURE.md) → [模型循环](03-AGENT-LOOP.md)建立全貌。想复算结果，可直接查看[预压缩阈值](04-CONTEXT-ENGINEERING.md)、[检索评分](06-RAG-AND-KNOWLEDGE.md)、[记忆合并](07-MEMORY-AND-REFLECTION.md)与[群聊准入](12-GROUP-AUTO-REPLY-ALGORITHM.md)。
+
+排查回复收尾时，先看[提交与存储边界](02-ARCHITECTURE.md)，再对照[终态和重放](09-MESSAGE-PROTOCOL.md)、[故障恢复](10-RELIABILITY.md)与[性能测量](17-HARNESS-PERFORMANCE.md)。[开发记录](../devlog/2027-01-02-Harness与Core收敛.md)列出双端样本及限制。
 
 ## 阅读顺序
 
@@ -21,6 +23,10 @@
 11. [11-LOOPSCOPE.md](./11-LOOPSCOPE.md)：开发观测、Context Provenance、Prefix Diff 和 cache 排障。
 12. [12-GROUP-AUTO-REPLY-ALGORITHM.md](./12-GROUP-AUTO-REPLY-ALGORITHM.md)：群聊自动回复的注意力准入、延迟 ASK 与 Run 内静默选择总流程。
 13. [13-SUBAGENT.md](13-SUBAGENT.md) — 子任务委派、权限、等待与报告保留。
+14. [14-EXTERNAL-AGENTS.md](14-EXTERNAL-AGENTS.md) — 桌面驱动能力矩阵、登录、模型、原生会话和故障恢复。
+15. [15-AGENT-COLLABORATION.md](15-AGENT-COLLABORATION.md) — 八个协作工具、投递回执、收件箱、权限和 IM 答复。
+16. [16-AGENT-SESSION.md](16-AGENT-SESSION.md) — 会话时间线折叠、产物区、工具行、三档审批与滚动跟随策略。
+17. [17-HARNESS-PERFORMANCE.md](17-HARNESS-PERFORMANCE.md) — 双端运行路径、性能参数、缓存失效、诊断与回归。 调查新问题从[性能技能](../../agentskills/performance/SKILL.md)开始。
 
 ## 参考文档
 
@@ -28,7 +34,7 @@
 
 ## 领域文档
 
-- 画布、文件、Shell 沙盒和定时任务：见 [Core 工具](../../packages/core/src/agent/tools/README.md)、[沙箱](../../packages/sandbox/) 及对应测试。
+- 画布、文件、Shell 沙盒和定时任务：见 [Core 工具](../../packages/agent/src/tools)、[沙箱](../../packages/sandbox/) 及对应测试。
 - Mermaid 跨端渲染：见[统一 Mermaid 渲染与跨端 PNG 输出](../prds/completed/%5B已完成%5DPRD-MERMAID-1-统一Mermaid渲染与跨端PNG输出.md)。
 
 ## 运维文档
@@ -44,6 +50,7 @@
 | 现象 | 先查 | 再查 |
 | --- | --- | --- |
 | 一直显示执行中 | [循环阶段和等待对象](03-AGENT-LOOP.md) | [租约和恢复](10-RELIABILITY.md) |
+| 首字慢、切页重载或输入卡顿 | [分段定位](17-HARNESS-PERFORMANCE.md) | [观测与前缀对照](11-LOOPSCOPE.md) |
 | 模型遗漏资料 | [检索命中](06-RAG-AND-KNOWLEDGE.md) | [请求预算](04-CONTEXT-ENGINEERING.md)与[实际请求](11-LOOPSCOPE.md) |
 | 页面有回复，群里没有 | [渠道回执](08-CHANNELS.md) | [群聊静默条件](12-GROUP-AUTO-REPLY-ALGORITHM.md) |
 | 切换会话后重复显示 | [事件游标](09-MESSAGE-PROTOCOL.md) | [工具调用与业务回执](05-TOOLS-AND-SKILLS.md) |

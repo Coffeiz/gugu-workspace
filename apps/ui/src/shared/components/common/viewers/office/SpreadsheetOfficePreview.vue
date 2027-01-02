@@ -412,16 +412,16 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .office-viewer-root { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; }
-.sheet-tabs { display: flex; gap: 4px; padding: 8px 12px 0; flex-wrap: wrap; border-bottom: 1px solid var(--panel-glass-border); }
-.sheet-tab { border: 1px solid var(--panel-glass-border); background: var(--panel-glass-bg); color: var(--content-secondary); border-radius: 6px 6px 0 0; padding: 3px 10px; font-size: 12px; cursor: pointer; }
-.sheet-tab.active { color: var(--content-primary); border-bottom-color: transparent; font-weight: 600; }
-.office-container { flex: 1; min-height: 0; overflow: auto; padding: 12px; background: var(--surface-card-solid, var(--bg-primary)); }
+.sheet-tabs { display: flex; gap: var(--space-xs); padding: var(--space-sm) var(--space-md) 0; flex-wrap: wrap; border-bottom: 1px solid var(--panel-glass-border); }
+.sheet-tab { border: 1px solid var(--panel-glass-border); background: var(--panel-glass-bg); color: var(--content-secondary); border-radius: 6px 6px 0 0; padding: 3px 10px; font-size: var(--font-size-sm); cursor: pointer; }
+.sheet-tab.active { color: var(--content-primary); border-bottom-color: transparent; font-weight: var(--font-weight-medium); }
+.office-container { flex: 1; min-height: 0; overflow: auto; padding: var(--space-md); background: var(--surface-card-solid, var(--bg-primary)); }
 .office-content-surface { min-height: 0; }
 .office-container :deep(.xlsx-grid) { border-collapse: collapse; width: max-content; min-width: max-content; table-layout: fixed; }
-.office-container :deep(.xlsx-grid td) { border: 1px solid var(--border-document-table); height: 24px; padding: 2px 8px; font-size: 12px; color: var(--content-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.office-container :deep(.xlsx-grid td.xlsx-title) { height: 31px; padding: 4px 10px; font-size: 13px; font-weight: 600; text-align: center; vertical-align: middle; }
-.office-container :deep(.xlsx-grid td.xlsx-header), .office-container :deep(.xlsx-grid td.xlsx-row-header) { background: var(--surface-soft); font-weight: 600; }
-.office-container :deep(.xlsx-embedded-image) { display: block; max-width: none; height: auto; margin: 4px 0; }
-.office-container :deep(.xlsx-empty), .office-container :deep(.xlsx-truncated) { padding: 10px 4px; color: var(--content-secondary); font-size: 12px; }
-.office-notice { padding: 11px 14px; border-top: 1px solid var(--panel-glass-border); color: var(--content-secondary); font-size: 12px; }
+.office-container :deep(.xlsx-grid td) { border: 1px solid var(--border-document-table); height: 24px; padding: 2px var(--space-sm); font-size: var(--font-size-sm); color: var(--content-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.office-container :deep(.xlsx-grid td.xlsx-title) { height: 31px; padding: var(--space-xs) 10px; font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); text-align: center; vertical-align: middle; }
+.office-container :deep(.xlsx-grid td.xlsx-header), .office-container :deep(.xlsx-grid td.xlsx-row-header) { background: var(--surface-soft); font-weight: var(--font-weight-medium); }
+.office-container :deep(.xlsx-embedded-image) { display: block; max-width: none; height: auto; margin: var(--space-xs) 0; }
+.office-container :deep(.xlsx-empty), .office-container :deep(.xlsx-truncated) { padding: 10px var(--space-xs); color: var(--content-secondary); font-size: var(--font-size-sm); }
+.office-notice { padding: 11px 14px; border-top: 1px solid var(--panel-glass-border); color: var(--content-secondary); font-size: var(--font-size-sm); }
 </style>

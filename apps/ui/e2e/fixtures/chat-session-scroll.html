@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="UTF-8"><title>会话首屏定位</title></head>
+<body>
+<div id="app" style="display:flex;width:800px;height:550px"></div>
+<style>.msg { white-space: pre-wrap; line-height: 24px; }</style>
+<script type="module">
+import { KeepAlive, createApp, h, ref, nextTick } from 'vue'
+import { createPinia } from 'pinia'
+// 使用产品的间距和行高，避免状态文字入场位移越过缺失的底部留白。
+import '/src/shared/assets/styles/global.css'
+import { i18n } from '/src/shared/i18n/index.ts'
+import { useChatSession } from '/src/shared/components/common/chat/sessions/useChatSession.ts'
+import List from '/src/shared/components/common/chat/messages/ChatMessageList.vue'
+
+const list = ref()
+const scope = ref(1)
+const messages = ref([])
+const settling = ref(false)
+const external = ref(false)
+const generating = ref(false)
+const status = ref('')
+const frame = () => new Promise(resolve => requestAnimationFrame(resolve))
+let chat
+const native = location.search === '?native'
+let release
+let pause = false
+const visible = ref(true)
+const Panel = { setup() {
+  if (native) chat = useChatSession({
+    messageListRef: list, composerRef: ref(null), pendingAtt: ref([]),
+    refreshAfterTools: async () => {}, playIncomingMessageSfx() {}, onSyncSmallH() {},
+    sessionAccess: {
+      listSessions: async () => [],
+      readFirstPage: async id => {
+        if (pause) await new Promise(resolve => { release = resolve })
+        return {
+          active: false, pendingQueue: [],
+          messages: Array.from({ length: 80 }, (_, i) => ({
+            id: id * 100 + i, role: 'user', content: '合成长消息\n'.repeat(id === 13 ? [1, 4, 2, 39, 6][i % 5] : 12), createdAt: '2026-01-01T00:00:00Z',
+          })),
+        }
+      },
+    },
+  })
+  return () => h(List, {
+    key: external.value ? scope.value : 'native', ref: list, messages: native ? chat.messages.value : messages.value,
+    scopeKey: external.value ? scope.value : undefined,
+    sessionId: native ? chat.sessionId.value : external.value ? null : scope.value, sessionSettling: native ? chat.sessionSettling.value : settling.value,
+    expanded: true, resizing: false, streaming: native ? chat.streaming.value : generating.value, statusKind: status.value, statusTyped: '',
+    isGroupSession: false, interactionAnswerMode: 'composer', copiedId: null, voicePlayingId: null, voiceBars: [],
+  })
+} }
+createApp({ render: () => h(KeepAlive, null, {default: () => visible.value ? h(Panel) : null}) }).use(i18n).use(createPinia()).mount('#app')
+
+window.openHistory = async mode => {
+  const rows = Array.from({ length: 80 }, (_, index) => ({
+    id: index + 1, _syncKey: mode + index, role: 'user', text: '合成长消息\n'.repeat(12), time: '12:00',
+  }))
+  external.value = mode === 'external'
+  settling.value = !external.value
+  scope.value++
+  messages.value = mode === 'cold' ? [] : rows
+  if (mode === 'cold') {
+    await frame()
+    await frame()
+    messages.value = rows
+  }
+  await nextTick()
+  await nextTick()
+  if (!external.value) list.value.scrollToBottom()
+  const el = list.value.el
+  const gaps = []
+  const sample = () => {
+    if (getComputedStyle(el).visibility === 'visible')
+      gaps.push(el.scrollHeight - el.clientHeight - el.scrollTop)
+  }
+  // rAF 后虚拟行还会重新测量，必须同时捕捉绘制前的尺寸变化。
+  const observer = new ResizeObserver(sample)
+  observer.observe(el.querySelector('.msg-virtual-spacer'))
+  for (let i = 0; i < 10; i++) {
+    await frame()
+    sample()
+  }
+  observer.disconnect()
+  return gaps
+}
+window.readEarlier = async () => {
+  const el = list.value.el
+  el.scrollTop -= 850
+  await frame()
+  await frame()
+  const anchor = list.value.captureScrollAnchor()
+  const index = messages.value.findIndex(row => row._syncKey === anchor.messageKey)
+  list.value.scrollToBottom()
+  await frame()
+  list.value.restoreScrollAnchor(index, anchor.offset)
+  await frame()
+  const before = el.scrollTop
+  const height = el.scrollHeight
+  messages.value.at(-1).text += '延迟内容\n'.repeat(20)
+  await nextTick()
+  settling.value = false
+  for (let i = 0; i < 5; i++) await frame()
+  return { growth: el.scrollHeight - height, anchor, restored: list.value.captureScrollAnchor(), before, after: el.scrollTop }
+}
+window.switchPage = async (atBottom) => {
+  if (native) await chat.loadSession(11)
+  else await window.openHistory('external')
+  const el = list.value.el
+  if (atBottom) list.value.scrollToBottom()
+  else {
+    el.dispatchEvent(new WheelEvent('wheel', { deltaY: -300 }))
+    el.scrollTop = Math.floor(el.scrollHeight / 2)
+  }
+  for (let i = 0; i < 8; i++) await frame()
+  function sample() {
+    const box = el.getBoundingClientRect()
+    const row = [...el.querySelectorAll('.msg-virtual-row')].find(node => {
+      const rect = node.getBoundingClientRect()
+      return rect.bottom > box.top && rect.top < box.bottom
+    })
+    return {
+      key: row?.dataset.messageId,
+      offset: row && row.getBoundingClientRect().top - box.top,
+      top: el.scrollTop, gap: el.scrollHeight - el.clientHeight - el.scrollTop,
+    }
+  }
+  const before = sample()
+  visible.value = false
+  for (let i = 0; i < 5; i++) await frame()
+  visible.value = true
+  await nextTick()
+  const samples = [sample()]
+  for (let i = 0; i < 8; i++) { await frame(); samples.push(sample()) }
+  return {before,samples}
+}
+
+window.returnToMiddle = async (continueReading = false) => {
+  await chat.loadSession(11)
+  const el = list.value.el
+  // 等待首次定位后再模拟用户向上阅读，避免把初始滚动误作人工滚动。
+  await frame()
+  el.dispatchEvent(new WheelEvent('wheel', { deltaY: -300 }))
+  el.scrollTop = Math.floor(el.scrollHeight / 2)
+  for (let i = 0; i < 8; i++) await frame()
+  const anchor = list.value.captureScrollAnchor()
+  await chat.loadSession(12)
+  pause = true
+  const loading = chat.loadSession(11)
+  await nextTick()
+  const samples = []
+  const sample = () => {
+    if (getComputedStyle(el).visibility === 'visible') samples.push(list.value.captureScrollAnchor() ?? null)
+  }
+  const observer = new ResizeObserver(sample)
+  observer.observe(el.querySelector('.msg-virtual-spacer'))
+  for (let i = 0; i < 12; i++) { await frame(); sample() }
+  const cachedFrames = samples.length
+  if (continueReading) {
+    el.dispatchEvent(new WheelEvent('wheel', { deltaY: 160 }))
+    el.scrollTop += 160
+    await frame()
+    await frame()
+  }
+  const beforeMerge = list.value.captureScrollAnchor()
+  release()
+  await loading
+  await frame()
+  sample()
+  observer.disconnect()
+  return { anchor, samples, cachedFrames, beforeMerge, final: list.value.captureScrollAnchor() }
+}
+window.streamHistory = async id => {
+  if (native) {
+    await chat.loadSession(id)
+    chat.streaming.value = true
+  } else {
+    await window.openHistory('external')
+    generating.value = true
+  }
+  const rows = native ? chat.messages : messages
+  rows.value.push({ id: 10001, role: 'ai', streaming: true, text: '开始', time: '12:00' })
+  const el = list.value.el
+  const positions = () => new Map(Array.from(el.querySelectorAll('.msg-virtual-row'), row =>
+    [row.dataset.messageId, row.getBoundingClientRect().top]))
+  let previous
+  const gaps = []
+  const errors = []
+  for (let i = 0; i < 200; i++) {
+    // 滚动发生在上轮绘制与下一次行高测量之间。跨越多屏，迫使未测量的历史行进入窗口。
+    const delta = i >= 36 && i < 155 ? -96 : i >= 155 && i < 185 ? 96 : 0
+    if (delta) {
+      el.dispatchEvent(new WheelEvent('wheel', { deltaY: delta }))
+      el.scrollTop += delta
+    }
+    // 上翻时插入较早一页，消息序号会变，比较时必须按消息身份定位。
+    if (id === 13 && i === 70) {
+      rows.value.unshift(...Array.from({ length: 50 }, (_, index) => ({
+        id: 7000 + index, role: 'user', text: '较早的消息', time: '11:00',
+      })))
+    }
+    rows.value.at(-1).text += '\n合成增量'
+    await nextTick()
+    await frame()
+    const current = positions()
+    if (i < 36) gaps.push(el.scrollHeight - el.clientHeight - el.scrollTop)
+    else {
+      // scrollTop 包含虚拟行高补偿，只比较两帧共同可见的消息相对视口的实际位移。
+      const top = el.getBoundingClientRect().top
+      const row = Array.from(el.querySelectorAll('.msg-virtual-row')).find(node => {
+        const rect = node.getBoundingClientRect()
+        return rect.bottom > top && rect.top < top + el.clientHeight
+      })
+      const key = row?.dataset.messageId
+      errors.push(key && previous.has(key) ? Math.abs(current.get(key) - previous.get(key) + delta) : -1)
+    }
+    previous = current
+  }
+  return { gaps, errors }
+}
+window.resumeFollowing = async () => {
+  const el = list.value.el
+  const rows = native ? chat.messages : messages
+  document.querySelector('.chat-scroll-to-bottom').click()
+  const gaps = []
+  for (let i = 0; i < 16; i++) {
+    if (i === 8) {
+      rows.value.at(-1).streaming = false
+      if (native) chat.streaming.value = false
+      else generating.value = false
+    } else if (i < 8) rows.value.at(-1).text += '\n继续生成'
+    await frame()
+    gaps.push(el.scrollHeight - el.clientHeight - el.scrollTop)
+  }
+  return gaps
+}
+// 前一条报告在下一轮运行时异步排版。除了滚动距离，还要检查浏览器测量前的相邻行。
+window.reflowHistory = async () => {
+  if (native) {
+    await chat.loadSession(11)
+    chat.streaming.value = true
+  } else {
+    await window.openHistory('external')
+    generating.value = true
+  }
+  const rows = native ? chat.messages : messages
+  const report = { id: 11000, role: 'ai', text: '检查结果', time: '10:00' }
+  rows.value.push(report, { id: 11001, role: 'user', text: '继续', time: '10:01' },
+    { id: 11002, role: 'ai', text: '第一部分', streaming: true, time: '10:02' },
+    { id: 11003, role: 'tool', text: '', toolName: 'read_file', toolCallId: 'read', toolStatus: 'running' },
+    { id: 11004, role: 'user', text: '下一项', time: '10:03' })
+  const el = list.value.el
+  for (let i = 0; i < 6; i++) await frame()
+  const overlap = [], gaps = [], tail = [], heights = []
+  const check = () => {
+    const items = [...el.querySelectorAll('.msg-virtual-row')].map(row => row.getBoundingClientRect())
+    for (let j = 1; j < items.length; j++) overlap.push(items[j - 1].bottom - items[j].top)
+  }
+  for (let i = 0; i < 32; i++) {
+    const count = i % 2 ? 5 : 17
+    rows.value.at(-5).html = '<table><tbody>' + '<tr><td>合成数据</td></tr>'.repeat(count) + '</tbody></table>'
+    rows.value.at(-3).text += '补充内容'
+    status.value = i < 12 ? 'dots' : 'model'
+    await nextTick()
+    check()
+    await frame()
+    check()
+    // 每次变更留出一次测量与回填，再检查贴底后气泡是否仍被遮挡。
+    await frame()
+    gaps.push(el.scrollHeight - el.clientHeight - el.scrollTop)
+    heights.push(el.querySelector('[data-message-id="11000"]').offsetHeight)
+    tail.push(el.querySelector('[data-message-id="11004"]').getBoundingClientRect().bottom - el.getBoundingClientRect().bottom)
+  }
+  return { growth: Math.max(...heights) - Math.min(...heights), overlap: Math.max(...overlap), gap: Math.max(...gaps.map(Math.abs)), tail }
+}
+</script>
+</body></html>

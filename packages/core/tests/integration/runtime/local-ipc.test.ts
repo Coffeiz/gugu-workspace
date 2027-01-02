@@ -6,18 +6,18 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { ProjectRecord } from '../../../src/contracts/index.js'
-import { LocalRuntime } from '../../../dist/runtime/local.js'
+import { LocalRuntime } from '@gugu/agent-host/desktop/local'
 import { openSqliteRuntime } from '../../../src/data/sqlite.js'
 import { createKyselyProjectCreateRuntime } from '../../../src/projects/create-store.js'
-import { createAgentProjectCreator } from '../../../src/agent/tools/projects/creation-port.js'
+import { createAgentProjectCreator } from '../../../src/projects/agent-creation-port.js'
 import { createAgentProjectUpdater } from '../../../src/projects/project-update.js'
 import { createKyselyProjectUpdateTransaction } from '../../../src/projects/update-store.js'
 import SQLite from 'better-sqlite3'
-import { desktopFrame } from '../../../src/runtime/commands.js'
+import { desktopFrame } from '@gugu/agent-host/desktop/commands'
 
 const folders: string[] = []
 const entry = fileURLToPath(
-  new URL('../../../dist/runtime/transport/stdio.js', import.meta.url),
+  new URL(import.meta.resolve('@gugu/agent-host/desktop/stdio')),
 )
 function file(): string {
   const root = mkdtempSync(join(tmpdir(), 'gugu-core-ipc-'))

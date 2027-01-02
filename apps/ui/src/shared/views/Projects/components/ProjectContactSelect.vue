@@ -86,7 +86,7 @@ async function createContact() {
 
 <style scoped>
 .project-contact-select { width: 100%; min-width: 0; }
-.project-contact-select :deep(.select-popup-trigger) { position: relative; width: 100%; min-width: 0; min-height: var(--control-sm); justify-content: center; }
+.project-contact-select :deep(.select-popup-trigger) { position: relative; width: 100%; min-width: 0; justify-content: center; }
 .project-contact-trigger-content { display: inline-block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.5; }
 .project-contact-select :deep(.select-popup-trigger > .project-contact-chevron) { position: absolute; right: 12px; color: var(--popup-item-fg-muted); }
 .project-contact-option { display: flex; align-items: center; justify-content: center; gap: var(--space-xs); text-align: center; }

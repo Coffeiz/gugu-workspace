@@ -1,4 +1,4 @@
-import type { ChatImAccess } from '@/components/common/gugu-chat/im/useChatImConnect'
+import type { ChatImAccess } from '@/components/common/chat/im/useChatImConnect'
 import { hasDesktopTelegramGateway, nativeDesktopBridge, requestDesktopTelegram } from '@desktop/bridge/bridge'
 import { desktopFeishuConnectApi, hasDesktopFeishuPairing } from './connect/platforms/feishu/desktop'
 import { desktopQqConnectApi, hasDesktopQqPairing } from './connect/platforms/qq/desktop'

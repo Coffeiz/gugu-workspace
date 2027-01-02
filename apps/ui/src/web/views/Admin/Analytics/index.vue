@@ -15,7 +15,7 @@
           :aria-label="t('adminAnalytics.range')"
           @update:model-value="setRange"
         />
-        <RefreshButton class="data-header-control" :loading="refreshing" :disabled="loading" @click="load" :title="t('adminAnalytics.refresh')" />
+        <RefreshButton size="sm" :loading="refreshing" :disabled="loading" @click="load" :title="t('adminAnalytics.refresh')" />
       </div>
     </div>
 
@@ -87,7 +87,7 @@
           </svg>
         </div>
         <div class="funnel-box">
-          <div class="f-num">{{ pct(data.funnel.retention_7d ?? 0) }}<span style="font-size:16px;font-weight:500">%</span></div>
+          <div class="f-num">{{ pct(data.funnel.retention_7d ?? 0) }}<span style="font-size:var(--font-size-lg);font-weight:var(--font-weight-medium)">%</span></div>
           <div class="f-lbl">{{ t('adminAnalytics.retention7') }}</div>
           <div class="f-rate">{{ data.funnel.retained_7d ?? 0 }} / {{ data.funnel.cohort_7d ?? 0 }} {{ t('adminAnalytics.people') }}</div>
         </div>
@@ -98,7 +98,7 @@
           </svg>
         </div>
         <div class="funnel-box">
-          <div class="f-num">{{ pct(data.funnel.retention_30d ?? 0) }}<span style="font-size:16px;font-weight:500">%</span></div>
+          <div class="f-num">{{ pct(data.funnel.retention_30d ?? 0) }}<span style="font-size:var(--font-size-lg);font-weight:var(--font-weight-medium)">%</span></div>
           <div class="f-lbl">{{ t('adminAnalytics.retention30') }}</div>
           <div class="f-rate">{{ data.funnel.retained_30d ?? 0 }} / {{ data.funnel.cohort_30d ?? 0 }} {{ t('adminAnalytics.people') }}</div>
         </div>
@@ -356,12 +356,12 @@ onMounted(load)
 
 /* ── section label ── */
 .section-label {
-  font-size: 10.5px; font-weight: 600; letter-spacing: 0.08em;
-  color: rgba(255,255,255,0.3); text-transform: uppercase;
+  font-size: var(--font-size-ui); font-weight: var(--font-weight-semibold); line-height: var(--line-height-ui);
+  color: var(--content-heading);
   padding: var(--admin-page-header-gap) var(--admin-page-inset) var(--space-sm);
-  display: flex; align-items: baseline; gap: 10px;
+  display: flex; align-items: baseline; gap: var(--space-sm);
 }
-.sl-hint { font-size: 10px; font-weight: 500; letter-spacing: 0; text-transform: none; color: rgba(255,255,255,0.22); }
+.sl-hint { font-size: var(--font-size-sm); font-weight: var(--font-weight-regular); color: var(--content-tertiary); }
 
 /* ── funnel ── */
 .funnel-strip {
@@ -373,19 +373,19 @@ onMounted(load)
   border-radius: 12px; padding: var(--space-lg) var(--space-md) var(--space-md);
   display: flex; flex-direction: column; align-items: center; justify-content: center;
 }
-.f-num  { font-size: 26px; font-weight: 700; color: rgba(255,255,255,0.88); line-height: 1; }
-.f-lbl  { font-size: 11px; color: rgba(255,255,255,0.4); margin-top: 5px; }
+.f-num  { font-size: 26px; font-weight: var(--font-weight-medium); color: var(--content-primary); line-height: 1; }
+.f-lbl  { font-size: var(--font-size-xs); color: var(--content-secondary); margin-top: 5px; }
 .f-rate {
-  font-size: 10px; font-weight: 600; margin-top: 6px;
+  font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); margin-top: 6px;
   color: rgba(150,155,210,0.8);
   min-height: 1.2em;
 }
 .funnel-arr { flex-shrink: 0; color: rgba(255,255,255,0.18); padding: 0 6px; }
 .funnel-extra {
   flex-shrink: 0; margin-left: calc(var(--space-lg) + var(--space-xs)); padding: 0 var(--space-lg);
-  font-size: 12px; color: rgba(255,255,255,0.35); white-space: nowrap;
+  font-size: var(--font-size-sm); color: var(--content-secondary); white-space: nowrap;
 }
-.funnel-extra strong { color: rgba(255,255,255,0.7); font-weight: 600; }
+.funnel-extra strong { color: var(--content-primary); font-weight: var(--font-weight-semibold); }
 
 /* ── cards ── */
 .cards-grid {
@@ -407,10 +407,10 @@ onMounted(load)
 .ic-amber { background: rgba(201,148,58,0.18);  color: rgba(215,165,75,0.9); }
 .ic-teal  { background: rgba(90,158,136,0.18);  color: rgba(100,175,150,0.9); }
 
-.card-val  { font-size: 28px; font-weight: 700; color: rgba(255,255,255,0.88); line-height: 1; }
-.card-unit { font-size: 13px; font-weight: 400; color: rgba(255,255,255,0.35); }
-.card-lbl  { font-size: 11px; color: rgba(255,255,255,0.4); margin-top: 7px; }
-.card-sub  { font-size: 11px; color: rgba(255,255,255,0.22); margin-top: 3px; }
+.card-val  { font-size: 28px; font-weight: var(--font-weight-medium); color: var(--content-primary); line-height: 1; }
+.card-unit { font-size: var(--font-size-ui); font-weight: var(--font-weight-regular); color: var(--content-tertiary); }
+.card-lbl  { font-size: var(--font-size-xs); color: var(--content-secondary); margin-top: 7px; }
+.card-sub  { font-size: var(--font-size-xs); color: var(--content-tertiary); margin-top: 3px; }
 
 .card-active { border-color: rgba(201,148,58,0.25); }
 .card-active .card-val { color: #c9943a; }
@@ -431,17 +431,17 @@ onMounted(load)
   gap: var(--space-md); margin-bottom: 14px; flex-wrap: wrap;
 }
 .chart-title {
-  display: flex; align-items: center; gap: 6px;
-  font-size: 13px; font-weight: 600; color: rgba(255,255,255,0.7);
+  display: flex; align-items: center; gap: var(--space-sm);
+  font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); color: var(--content-heading);
 }
 .ct-icon { flex-shrink: 0; }
 .ic-blue-raw  { color: rgba(150,155,210,0.9); }
 
-.chart-stats { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.chart-stats { display: flex; align-items: center; gap: var(--space-sm); flex-wrap: wrap; }
 .cs-item { display: flex; flex-direction: column; align-items: flex-end; }
-.cs-lbl  { font-size: 10px; color: rgba(255,255,255,0.28); line-height: 1; }
-.cs-val  { font-size: 13px; font-weight: 600; color: rgba(255,255,255,0.78); line-height: 1.3; }
-.cs-sep  { color: rgba(255,255,255,0.15); font-size: 12px; }
+.cs-lbl  { font-size: var(--font-size-xs); color: var(--content-secondary); line-height: 1; }
+.cs-val  { font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); color: var(--content-body); line-height: 1.3; }
+.cs-sep  { color: var(--content-tertiary); font-size: var(--font-size-sm); }
 
 .chart-wrap { height: 180px; position: relative; overflow: hidden; }
 </style>

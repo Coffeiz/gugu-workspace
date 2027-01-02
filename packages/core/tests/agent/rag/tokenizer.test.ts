@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { tokenizeRaw, configureRagJieba } from '../../../src/agent/rag/tokenizer.js'
+import { tokenizeRaw, configureRagJieba } from '@gugu/agent/rag/tokenizer'
 
 /** 固定词边界只替代 Jieba；日期别名与 ASCII 紧邻词合并仍经过生产 tokenizer。 */
 const jieba = { cut: (text: string) => [text] }

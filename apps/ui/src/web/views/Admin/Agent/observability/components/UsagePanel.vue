@@ -22,9 +22,13 @@
             {{ activeModel }} ×
           </button>
           <div class="date-nav">
-            <button :aria-label="shiftedAnchor(-1)" @click="shiftAnchor(-1)">‹</button>
+            <ActionButton icon-only size="sm" variant="glass" :aria-label="shiftedAnchor(-1)" @click="shiftAnchor(-1)">
+              <Icon name="action.chevron-back" size="sm" />
+            </ActionButton>
             <span>{{ chartRangeLabel }}</span>
-            <button :aria-label="shiftedAnchor(1)" :disabled="shiftedAnchor(1) > usage.current_date" @click="shiftAnchor(1)">›</button>
+            <ActionButton icon-only size="sm" variant="glass" :aria-label="shiftedAnchor(1)" :disabled="shiftedAnchor(1) > usage.current_date" @click="shiftAnchor(1)">
+              <Icon name="action.chevron-next" size="sm" />
+            </ActionButton>
           </div>
         </header>
         <AdminLineChart :labels="chartData.map(day => formatChartDate(day.date))" :values="chartValues"
@@ -69,6 +73,8 @@ import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AdminLineChart from '@/components/admin/AdminLineChart.vue'
 import SegmentedTabs from '@/components/common/controls/SegmentedTabs.vue'
+import ActionButton from '@/components/common/controls/ActionButton.vue'
+import Icon from '@/components/common/icons/Icon.vue'
 import RefreshButton from '@/components/common/controls/RefreshButton.vue'
 import { fmtTok } from '@/utils/chartKit'
 import { useUsage } from '../useUsage'
@@ -190,12 +196,12 @@ const summaries = computed(() => {
   font-variant-numeric: tabular-nums;
 }
 .usage-note, .usage-content :deep(header p) { margin: 0; line-height: 1.6; }
-.usage-content :deep(header h3) { font-size: 14px; margin: 0 0 var(--space-xs); }
+.usage-content :deep(header h3) { font-size: var(--font-size-md); margin: 0 0 var(--space-xs); }
 .usage-content :deep(header) { margin-bottom: var(--space-md); }
 header, .date-nav { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); }
 header { justify-content: space-between; }
 .date-nav { margin-left: auto; font-variant-numeric: tabular-nums; }
-.date-nav button, .filter {
+.filter {
   min-width: 26px;
   min-height: 26px;
   border: 1px solid var(--border-default);
@@ -205,9 +211,8 @@ header { justify-content: space-between; }
   cursor: pointer;
 }
 .filter { padding: 0 var(--space-sm); overflow-wrap: anywhere; font-size: var(--font-size-sm); }
-.date-nav button:disabled { opacity: .35; cursor: default; }
 .usage-content :deep(.table-scroll) { overflow-x: auto; }
-.usage-content :deep(table) { width: 100%; border-collapse: collapse; font-size: 13px; }
+.usage-content :deep(table) { width: 100%; border-collapse: collapse; font-size: var(--font-size-ui); }
 .usage-content :deep(:is(th, td)) {
   padding: 10px var(--space-sm);
   text-align: right;
@@ -217,9 +222,9 @@ header { justify-content: space-between; }
   color: var(--content-secondary);
 }
 .usage-content :deep(th:first-child) { text-align: left; }
-.usage-content :deep(thead th) { font-size: 11px; font-weight: 500; }
-.usage-content :deep(tbody th) { font-weight: 400; color: var(--content-primary); }
+.usage-content :deep(thead th) { font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); }
+.usage-content :deep(tbody th) { font-weight: var(--font-weight-regular); color: var(--content-primary); }
 tbody tr, tbody button { cursor: pointer; }
 tbody button { padding: 0; border: 0; background: none; font: inherit; color: inherit; }
-.date-nav button:enabled:hover, .filter:hover { background: var(--surface-glass-hover); }
+.filter:hover { background: var(--surface-glass-hover); }
 </style>

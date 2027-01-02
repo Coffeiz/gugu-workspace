@@ -6,7 +6,7 @@ import { initializeSqlite, openSqliteRuntime } from '../../../src/data/sqlite.js
 import { dataContract } from '../../fixtures/data-contract.js'
 import { expect, it } from 'vitest'
 import { dataContext } from '../../../src/contracts/index.js'
-import { execute, validateCommandParams } from '../../../src/runtime/commands.js'
+import { execute, validateCommandParams } from '@gugu/agent-host/desktop/commands'
 import type { ClientRecord, ProjectRecord } from '../../../src/contracts/index.js'
 
 dataContract('临时 SQLite 的项目/联系人同逻辑回归', async () => {

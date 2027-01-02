@@ -1,8 +1,11 @@
 import { runWhileAuthorized } from '@gugu/sandbox/authorization'
 import type { RuntimeLog } from '@gugu/log/runtime'
 import { createHash } from 'node:crypto'
-import { actionApprovalMode, createHostShellGrants, evaluateSandboxShell, sandboxExecutionPlan, stableJson, type RunIdentity, type ToolResult } from '@gugu/core/agent'
-import { createAgentShellTool } from '@gugu/core/tools'
+import { actionApprovalMode } from '@gugu/agent/tools/confirmation'
+import { sessionShellGrants, evaluateSandboxShell, sandboxExecutionPlan } from '@gugu/agent/security/shell-policy'
+import { stableJson } from '@gugu/agent/context/history/canonical-history'
+import { type RunIdentity, type ToolResult } from '@gugu/agent/models'
+import { createAgentShellTool } from '@gugu/agent/tools/shell/index'
 import { executeBubblewrapShell, type ShellMountPlan } from '../../../terminals/sandbox/bubblewrap.js'
 import { parseShellTrash } from '../../../terminals/shell/trash.js'
 import { SandboxWorkingDirectoryError } from '../../../terminals/sandbox/mounts.js'
@@ -25,11 +28,11 @@ export type AgentShellSnapshot = {
 const rejected = (error: string): ToolResult => ({
   kind: 'completed', successful: false, mutated: false, executed: false, value: { error },
 })
-const hostGrants = createHostShellGrants(30 * 60 * 1000)
+const hostGrants = sessionShellGrants.postgres
 
 /** 每次准备、确认及执行都使用绑定当前 Run 的可信授权。 */
 export function createWebAgentShell(options: {
-  background?: import('@gugu/core/agent').BackgroundShell
+  background?: import('@gugu/agent-host/sessions/shell').BackgroundShell
   recheck?(identity: RunIdentity): Promise<AgentShellSnapshot | null>
   log?: RuntimeLog
   rootfs: string

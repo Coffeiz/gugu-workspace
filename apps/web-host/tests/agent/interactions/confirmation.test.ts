@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Pool } from 'pg'
-import type { RunIdentity } from '@gugu/core/agent'
-import type { AgentDispatchLease } from '../../../src/modules/agent/run/dispatch.js'
+import type { RunIdentity } from '@gugu/agent/models'
+import type { AgentDispatchLease } from '@gugu/agent-store/run/postgres/dispatch'
 import { createWebAgentConfirmationAuthorization, createWebAgentToolConfirmation } from '../../../src/modules/agent/tools/confirm.js'
 
 const identity: RunIdentity = { ownerId: 'owner-a', sessionId: '7', runId: 'run-a' }
@@ -12,7 +12,7 @@ const lease: AgentDispatchLease = {
   mode: 'start', cancelRequested: false,
 }
 
-test('IM 群聊仅允许已验证的主人确认 Shell 和生图，私人操作仍限私聊', () => {
+test('IM 群聊仅允许已验证的主人确认 Shell、生图和会话协作，私人操作仍限私聊', () => {
   const make = (chatType: 'c2c' | 'group', platform: 'qq' | 'wechat', owner: boolean, action = 'delete_client') =>
     createWebAgentToolConfirmation({
       lease: { ...lease, input: { ...lease.input, v: 3, source: 'im', origin: null,
@@ -25,7 +25,7 @@ test('IM 群聊仅允许已验证的主人确认 Shell 和生图，私人操作�
   assert.ok(make('c2c', 'qq', true).gate)
   assert.throws(() => make('c2c', 'qq', false))
   assert.throws(() => make('group', 'qq', true))
-  for (const name of ['shell', 'generate_image']) {
+  for (const name of ['shell', 'generate_image', 'agent_set', 'session_interact']) {
     assert.ok(make('group', 'qq', true, name).gate)
     assert.throws(() => make('group', 'qq', false, name))
     assert.throws(() => make('group', 'wechat', true, name))

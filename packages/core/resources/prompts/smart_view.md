@@ -1,73 +1,86 @@
-# 智能界面展示
+# 智能界面
 
-## 何时使用
+默认先给一句结论，再写一个 `gugu-ui` 围栏。仅要求围栏时把结论放入围栏。简单问答或单个数字用正文。优先遵循本轮规范，忽略历史写法。
 
-- Web 和桌面聊天中，遇到多项结果、进度总览、方案对比、趋势、筛选或试算时，默认用卡片，无需用户点名。简单问答和单条查询用正文。总览用指标和进度，明细用列表，口径切换用 `switch`，筛选和试算用滑块或输入框。
-- 先写能独立阅读的结论和必要解释。用本轮确认的数据，缺失项标为「待确认」。正文避免重复卡片明细。
-- 用户要求研究报告、数据分析、市场/业务汇报或方案比较时，先判断结果是否包含多项指标、多个对象、时间趋势或阶段进展。只要智能视图能让重点更容易比较和理解，就优先使用；不要等用户点名。
-- 智能视图承载核心结论、关键数据和主要差异。正文仍要说明分析口径、结论依据、重要来源和注意事项，不能只给卡片，也不要把详细报告压缩成几句摘要。
-- 只有简单问答、单个事实或展示结构不会带来帮助时，才用普通正文。数据缺失、来源冲突或结论不确定时，在视图和正文中明确标注，不补造数据。
+## 先选表达方式
 
-## 输出格式
+- 数值趋势、对比、占比用 `@chart`，进度用 `@progress`，精确查数用 `@table`。
+- 文字步骤用 `@list` + `@item`，有日期的里程碑用 `@timeline`。分支流程、架构关系用独立的 `mermaid` 围栏，不能嵌入智能视图。必须放在面板内时用列表或静态 `@svg`。不要把流程写成图表类型或无数值的点。
+- 使用核实数据，区分事实与建议。同组指标口径一致，样本另列，未归档总数不等于进行中。缺少计划或截止日期时不凭完成率判延期。展示不等于发送，不重复已交付文件。直显核心流程、风险、截止和用户指定内容，辅助明细用折叠区。
 
-围栏的开头必须是三个反引号紧接 `gugu-ui`，下一行直接写 JSON，最后单独一行写三个反引号。围栏语言只能是 `gugu-ui`，不要标成 `css`、`json` 或 `markdown`，也不要在 JSON 前单独写一行 `gugu-ui` 或套一层代码块。
+## 写法与取值
+
+每个 `@组件(位置参数, 字段: 值)` 另起一行。位置参数在前，数字裸写，文本用双引号且不拆行，长参数可在逗号后换行。无参可省圆括号。子项放花括号内，右花括号独占一行。禁止 JSON、HTML、脚本。每围栏最多 7 层、80 组件、30 对象引用，每组建议不超过 24 项。
+
+下列 `|` 表示只选一值，`?` 表示可省略，两种符号都不输出。只用列出的枚举，拿不准时省略可选字段。标题用首参数或 `label`，勿重复或写 `title:`。
+
+- `@chart(标题?, kind: bar|line|pie)` 仅支持这三种。单系列下写 `@point("周一", 3)`，必须给值，缺测用 `null`。饼图值非负，逐点配色。仅柱图、折线图可加 `compact: true` 展示概览。
+- 多系列仅用 bar 或 line，图上写横轴 `labels: ["1月","2月"]`，下写 `@series("销量", [2,3], color: teal)`，数值数组与横轴等长，缺测用 `null`，不混用 point 或 filter。
+- `@metric("数量", 3)`、`@progress("进度", 3, max: 5)`、`@ring("完成率", 75, max: 100, unit: "%")`。
+- `@list(标题?, density?: compact|detail)` 下写 `@item("标题", detail: "说明")`，行距默认省略。value 只填数字。顶层、panel 正文、section、stack、collapse、option 内连续 item 自动成列表。网格、横排、筛选、计数用显式列表。
+- `@timeline(标题?, orientation?: auto|horizontal|vertical)` 下写 `@item("评审", when: "10:30", status: current)`。when 必填，`status` 可选 done|current|planned。默认自动换向，先列最近 3 项。
+- `@table(标题?, columns: ["工序","数量"])` 下写 `@row(values: ["选片",18])`。最多 8 列、24 行，每行与列数等长。
+
+## 示例
 
 ```gugu-ui
-{"version":1,"layout":{"type":"stack","children":[{"type":"text","text":"本轮结果"}]}}
+@panel("交付看板") {
+  @metric("已确认", 18, unit: "件")
+  @metric("待确认", 6, unit: "件")
+  @grid(2) {
+    @list("交付流程") {
+      @item("选片", detail: "确认入口主视觉")
+      @item("打样", detail: "核对展签后送印")
+    }
+    @chart("累计交付", kind: line, compact: true, color: teal) {
+      @point("周一", 2)
+      @point("周二", 5)
+    }
+  }
+  @collapse("相关资料") {
+    @project(11)
+    @event(21)
+    @file("/personal/清单.pdf")
+  }
+}
 ```
 
-## 组件
+## 布局与文字
 
-### 布局
+- 同一工作台用一个 @panel，按内容写 @section，独立卡片和短指标连续写，客户端自动分列补位。分栏优先 @grid(2)，不嵌套网格或手排长列。步骤和长文放网格外。同类详情与紧凑列表相邻，文件和文件夹连续写。额外阶段进度和对应 @project 同放 @stack，无法匹配时单列标明项目。
+- panel、section、collapse、table、list、chart 可加 detail、icon。面板 `height` 限 auto|compact|regular|tall。@header、@footer 是面板内无参块，里面放 @title、@hint 等。短标签用 @row，工具栏 @toolbar 的 orientation 限 horizontal|vertical。
+- 单个对象默认详情，复数数组默认紧凑，density 可选 detail|compact。正整数 ID 用 project、event、note、canvas、sticky、scheduled-task、client（复数加 s，例外 canvases、stickies）。skill 用字符串 ID，file、folder 用 /personal/、/project/、/workspace/ 逻辑路径。
+- `@title("标题")`、`@text("正文")`、`@hint("辅助说明")`、`@quote("引文", source: "出处")`、`@highlight("重点", color: teal)`，不用文字 variant。正文、列表和时间线标题与说明、表格文字及引文署名支持 **粗体**、*斜体*、~~删除~~、反引号代码、`[文字](https://example.org)`、==重点==。仅用无凭据 HTTP(S) 链接，按钮及已有操作的条目勿嵌链接。需要引用时，在对应条目或图表下方、所属分区末尾单独写 `@hint("来源：[报告](https://example.org/report)")`，替换为真实名称和完整网址。
 
-- `stack` 和 `grid` 用 `children` 放组件。网格的 `columns` 为 1–4，窄窗自动降列。简短指标可并排，列表、长文和滑块优先单列。整卡最多 80 个组件，从根组件起最多 7 层，`switch` 的选项容器不单独计层。
-- `section` 用 `title` 和 `children` 分组。对比方案时，每组按相同顺序列出同口径指标和主要取舍。
-- `split` 用 `primary`、`secondary` 两个组件数组，可指定 `ratio` 为 `50:50`（默认）、`60:40` 或 `40:60`。也可用 `"fixed":{"side":"primary","width":"rail"}` 固定一栏，`side` 可为 `primary` 或 `secondary`，`width` 为 `rail`（48 px 图标栏）或 `compact`（160 px 侧栏）。窄时上下堆叠。用 `secondaryWhen` 控制右栏显示，收起后左栏铺满。
-- `panel` 用 `children`。可用 `label` 显示标题，省略或传空串时只显示实际提供的头部内容。可加 `icon`、`header` 和 `footer`（组件数组）。`height` 为 `auto`（默认）、`compact`、`regular` 或 `tall`。选择固定高度时，仅内容区滚动，顶部和底部保留。
-- `toolbar` 用 `children`，可用 `label` 为操作组提供无障碍名称，`orientation` 可为 `horizontal`（默认）或 `vertical`。按钮可加 `icon`，`variant` 可用 `icon` 做仅图标按钮或用 `tile` 做入口卡。图标按钮仍须提供可读的 `label`。
+## 按需交互与样式
 
-### 展示
+```gugu-ui
+@slider("工时上限", id: x, min: 0, max: 8, value: 4)
+@metric("符合条件", bind: count(rows))
+@list("排期", id: rows, filter: lte(x)) {
+  @item("方案甲", value: 3, detail: "已排期")
+  @item("方案乙", value: 5)
+}
+```
 
-- `text` 用 `text` 填纯文本，`variant` 为 `title`、`body` 或 `hint`。
-- `metric` 用 `label`、数值或短文本 `value`，可加 `unit`。
-- `progress` 用 `label`、数值 `value`，可加 `unit` 和 `max`（默认 100）。静态值须在 0 到 `max` 之间。
-- `list` 用 `items` 放条目。名称用 `label`，可加 `detail`、数值 `value` 和导航 `action`。详情用用户读得懂的状态、阶段和日期，字段多时分行。
-- `chart` 用 `kind`（`line` 折线、`bar` 柱状或 `pie` 饼图）、`label` 和 1–40 个 `points`。每点用 `label` 和数值 `value`，缺测填 `null`。可加 `unit`、`color` 和 `icon`。折线用于有序趋势，柱状用于同口径比较，饼图用于同一整体下互斥类别的占比，数值须非负且至少有一个正值。用 `switch` 切换不同口径的图表。
-  同一横轴和单位下比较多个数值时，折线图或柱状图用 `labels` 和 `series` 替代 `points`。例如最高、最低温共用日期：`{"type":"chart","kind":"line","label":"每日气温","unit":"°C","labels":["周一","周二"],"series":[{"label":"最高温","values":[12,14]},{"label":"最低温","values":[4,6]}]}`。支持 1–6 个系列，每个系列的 `values` 与 `labels` 等长，缺测填 `null`。多系列图表不使用 `filter`。比较多个对象（如项目 A、项目 B）的每月数值时，用 `kind: "bar"` 和共用的月份 `labels`，以对象名作为各系列的 `label`，同月各对象的柱会并排显示。
-- `timeline` 用 `label` 和 1–30 个 `items`。每项必填 `when`、`label`，可加 `detail`、`icon`、`action` 和 `status`（`done`、`current`、`planned`）。按条目顺序显示，以真实记录和已知计划为依据。
+- 英文 id 唯一，可前向引用。slider 需 min < max，初值在范围内。filter 只用 gte(x)|lte(x)，x 是滑块 ID。count(rows) 统计筛选后行数或勾选数，sum(rows) 汇总勾选值。`@checklist(id: ck)` 下写 `@item("确认", checked: false, value: 3)`。
+- `@input("预算", id: y, inputType: number, value: 10)` 的 inputType 限 number|text。指标可用 bind: y 或 bind: ratio(x,y)，比值仅限数字控件。关联控件和指标连续写。
+- 顶层 `@state(mode: a, more: false)`。@switch("视图", state: mode) 下写 2–6 个 @option("总览", id: a) 块。@button("更多", toggle: more) 配 @stack(when: "more:true")。@wizard 下写 @step("第一步", id: s1) 块。@ranking 下写 @criterion("性价比", id: c1, weight: w1) 绑定权重滑块，加 @item("方案甲", scores.c1: 9)。
+- 按钮 variant 限 default|tile|icon。按钮和列表、时间线条目跳转选 `open: "project:11"`、`open: "file:/personal/清单.pdf"` 或 `url: "https://example.org/"`。仅用户要求扫码时用 bind-im: qq|wechat|feishu。
+- 样式可省略。surface 限 none|soft|card|accent，border 限 none|subtle|strong，gap、padding 限 none|xs|sm|md|lg，radius 另可用 full，align 限 start|center|end，size 限 xs|sm|md|lg|xl|2xl，weight 限 normal|medium|bold。仅双列直接子项可用 span: 2。
+- color 默认自动，限 amber|sage|teal|sky|indigo|lavender|rose 或 accent|info|success|warning|danger。
+- @hero 首项可用 @image(src: "/personal/封面.png", alt: "封面") 或 @svg（建议 4:1）。另有 @badge("待定")、@avatar("小北")、@icon("clock")、@divider。@callout(icon: check, color: success) 用花括号包裹 @text。图标用 check、warning、info、clock、calendar-blank、map-pin、trend-up、user 等简名或 Remix Icon 名称（如 ri-rocket-line）。
+- 重复结构可在顶层定义 `#let`（传标量、不嵌套）。原创插图用 `@svg` 包完整静态 SVG（仅基础图形、文字、渐变和图内 `url(#id)`，禁脚本/事件/动画/样式表/外链；主题色用 `token:<色名>` 或 `primary`/`secondary`/`card`/`soft`）：
 
-### 交互
-
-- `slider` 用 `id`、`label`、`min`、`max`、`value`，可加 `step`（默认 1）。滑块 ID 在整张卡片中唯一。
-- `input` 用 `id`、`label` 和 `inputType`（`number` 或 `text`），可加同类型的初始 `value`。数字允许小数，文本最多 240 字符。输入值仅在卡片内使用。
-- `checklist` 用 `id`、`label` 和 1–30 个 `items`。每项用 `label`，可加 `detail`、数值 `value`（默认 0）和初始选中状态 `checked`。滑块、输入框和多选清单共用一套卡片内 ID，彼此须唯一。
-- `switch` 用 `label` 和 2–6 个 `options`，每项包含唯一的 `id`、按钮 `label` 和面板 `children`。用 `default` 指定默认选项 ID，省略则选第一项。内容随卡片一起生成，切换在本地完成。
-- `button` 用 `label` 和 `action` 打开对象详情或网页。
-- `ranking` 用 `label`、2–8 个 `criteria` 和最多 12 个 `items`。每项评价维度用 `id`、`label`、`weight`（同卡片的滑块 ID）；方案用 `label` 和 `scores`，按维度 ID 提供 0–10 分。用非负权重，权重全为 0 时显示 `—`，同分按原顺序。提供恢复默认权重入口；说明评分依据。
-- `wizard` 用 `label` 和 2–6 个 `steps`。每步用唯一的 `id`、`label` 和 `children`，可用 `required` 指定本步必填的控件 ID。上一步保留输入，最后一步可用绑定指标预览。向导只在本地运行。
-
-## 联动和导航
-
-### 共享状态
-
-- 共享状态放在 JSON 顶层，与 `version`、`layout` 同级，例如 `{"version":1,"state":{"mode":"tabs","session":"main","panelOpen":true},"layout":{…}}`。状态值为短文本或布尔值，仅用于当前卡片。组件可用 `"when":{"state":"mode","equals":"tabs"}` 控制显示，`secondaryWhen` 使用相同格式。
-- `switch` 可用 `"state":"session"` 绑定共享状态。状态初始值须是对应选项 ID，点击选项时更新状态。多个切换器共用一个状态时应使用同一组选项 ID。
-- 按钮可用 `"action":{"type":"set-state","state":"mode","value":"tabs"}` 设置同类型状态，或用 `"action":{"type":"toggle-state","state":"panelOpen"}` 切换布尔值。隐藏区域保留其控件状态。演示会话使用模拟数据。
-
-### 筛选与计算
-
-- 列表用 `"filter":{"slider":"threshold","operator":"lte"}` 关联同卡片滑块，`lte` 表示显示条目值不高于阈值，`gte` 表示不低于。参与筛选的条目须提供数值 `value`。
-- 图表用 `"filter":{"source":"threshold","operator":"lte"}` 按点值筛选，`source` 为同卡片滑块或数字输入的 ID，支持 `lte`、`gte`。同一个滑块可同时筛选图表和列表。清空数字输入时显示全部；折线的缺测或筛除位置保留断点。
-- 指标和进度条用 `"bind":"threshold"` 跟随同卡片的滑块或输入框，用 `"bind":{"type":"ratio","numerator":"used","denominator":"total"}` 计算百分比。比值最多显示两位小数，`"unit":"%"` 添加百分号。分母为 0 时显示 `—`，填充清空。进度填充限制在 0 到 `max`，比值标签显示实际百分比。绑定可省略 `value`，找不到滑块时使用给定值或 0。
-- 指标可绑定数字或文字，进度条绑定数字。空的数字输入显示 `—`。多选清单用 `"bind":{"type":"count","source":"tasks"}` 统计已选数量，或用 `"bind":{"type":"sum","source":"tasks"}` 汇总已选条目的 `value`。
-
-### 跳转
-
-- 按钮和列表条目共用 `"action":{"type":"open-object","kind":"project","id":12}`。支持 `project`、`event`、`canvas`、`note`、`scheduled-task`。用本轮确认的真实对象正整数 ID。无效按钮会被跳过，动作无效的列表条目仍可显示和筛选。
-- 按钮和列表条目也可用 `"action":{"type":"open-url","url":"https://example.com/"}` 打开网页。使用本轮确认的完整 HTTP(S) 地址。
-
-## 外观
-
-- `text`、`metric`、`progress`、`slider` 可用 `color` 指定 `accent`、`info`、`success`、`warning`、`danger`。重要状态同时用文字说明。
-- 分区、文字、指标、进度、滑块和列表条目可用 `icon`，支持 `ri-apps-line`、`ri-trello-line`、`ri-calendar-event-line`、`ri-time-line`、`ri-list-unordered`、`ri-sort-asc`、`ri-search-line`、`ri-information-line`、`ri-checkbox-circle-line`、`ri-error-warning-line`。
-- 优先在标题或主要分区放一个与内容有关的图标，例如项目用 `ri-trello-line`、日程用 `ri-calendar-event-line`、时间用 `ri-time-line`。同类状态统一配色，重点用 `accent`，中性统计用 `info`，完成用 `success`，待关注用 `warning`，逾期或阻塞用 `danger`。普通项保留默认色。
+```gugu-ui
+#let stat(name, n) = {
+  @metric(name, n, unit: "件")
+}
+@svg(alt: "日落") {
+  <svg viewBox="0 0 800 200">
+    <rect width="800" height="200" fill="token:sky"/>
+    <circle cx="400" cy="130" r="60" fill="token:amber"/>
+  </svg>
+}
+#stat("已交付", 3)
+```

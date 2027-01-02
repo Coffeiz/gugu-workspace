@@ -1,6 +1,8 @@
-import { stableJson, type AgentRunnerPorts, type CanonicalRunContext, type RunIdentity } from '@gugu/core/agent'
+import { stableJson } from '@gugu/agent/context/history/canonical-history'
+import { type AgentRunnerPorts } from '@gugu/agent/ports'
+import { type CanonicalRunContext, type RunIdentity } from '@gugu/agent/models'
 import type { ImActorInput } from '@gugu/core/im/access'
-import { createChooseNoReplyTool } from '@gugu/core/tools'
+import { createChooseNoReplyTool } from '@gugu/agent/tools/meta/index'
 
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 /** 与正式准备能力及实时授权共同判定；工具名或模型参数本身不赋予静默权限。 */

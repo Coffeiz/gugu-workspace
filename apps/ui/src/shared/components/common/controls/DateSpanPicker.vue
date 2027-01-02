@@ -255,15 +255,14 @@ watch(() => props.startDate, v => {
    此前这里没有任何 border/background 声明，adoption 层只补 border-color——
    没有 border-style 时 border-color 不生效，表现为无描边的裸文字行。 */
 .drp-input {
-  display: flex; align-items: center; justify-content: center; gap: 7px;
-  /* 几何与 DatePicker.dp-input / 普通输入框（popup-input）逐字一致：8px 11px + 13px，
-     保证同一表单里高度和视觉节奏相同。 */
-  padding: 8px 11px;
+  display: flex; align-items: center; justify-content: center; gap: var(--space-sm);
+  min-height: var(--input-control-height); box-sizing: border-box;
+  padding: var(--space-xs) var(--space-md);
   border: 1px solid var(--input-border);
   border-radius: var(--control-radius);
   background: var(--input-bg);
   color: var(--input-fg);
-  font-size: 13px;
+  font-size: var(--font-size-ui);
   cursor: pointer; user-select: none;
   transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
 }
@@ -271,8 +270,10 @@ watch(() => props.startDate, v => {
    open 始终只消费 focus token，移走鼠标前后视觉保持一致。 */
 .drp-input:hover:not(.open) { border-color: var(--input-border-hover); background: var(--input-bg-hover); box-shadow: var(--input-hover-shadow); }
 .drp-input.open { border-color: var(--input-border-focus); background: var(--input-bg-focus); }
+.drp-input > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .drp-input.placeholder span { opacity: 0.6; }
-.drp-input.placeholder, .drp-input.placeholder span { color: var(--input-placeholder); }
+.drp-input.placeholder, .drp-input > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.drp-input.placeholder span { color: var(--input-placeholder); }
 .drp-icon { flex-shrink: 0; color: var(--input-placeholder); }
 .drp-sep { opacity: 0.4; }
 .drp-end-placeholder { opacity: 0.5; }
@@ -280,18 +281,18 @@ watch(() => props.startDate, v => {
 
 <style>
 .drp-popup {
-  padding: 12px; user-select: none;
+  padding: var(--space-md); user-select: none;
 }
 
 .drp-header {
   display: flex; align-items: center; justify-content: space-between;
-  margin-bottom: 8px;
+  margin-bottom: var(--space-sm);
 }
 .drp-period {
-  display: flex; align-items: center; gap: 4px;
-  font-size: var(--font-size-md); font-weight: 700;
+  display: flex; align-items: center; gap: var(--space-xs);
+  font-size: var(--font-size-md); font-weight: var(--font-weight-medium);
   border: none; background: none; cursor: pointer;
-  padding: 3px 8px; border-radius: 7px;
+  padding: 3px var(--space-sm); border-radius: 7px;
   font-family: var(--font-family-ui);
 }
 .drp-period-caret { opacity: 0.5; flex-shrink: 0; transition: transform 0.15s; }
@@ -304,23 +305,23 @@ watch(() => props.startDate, v => {
 
 /* 阶段提示 */
 .drp-hint {
-  display: flex; align-items: center; justify-content: center; gap: 6px;
-  font-size: var(--font-size-sm); font-weight: 600;
-  margin-bottom: 8px; letter-spacing: 0.03em;
+  display: flex; align-items: center; justify-content: center; gap: var(--space-sm);
+  font-size: var(--font-size-sm); font-weight: var(--font-weight-medium);
+  margin-bottom: var(--space-sm); letter-spacing: 0.03em;
 }
 
 .drp-weekrow {
   display: grid; grid-template-columns: repeat(7, 1fr);
-  margin-bottom: 4px;
+  margin-bottom: var(--space-xs);
 }
-.drp-wh { text-align: center; font-size: 10px; font-weight: 600; padding: 2px 0; }
+.drp-wh { text-align: center; font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); padding: 2px 0; }
 
 .drp-grid { display: grid; grid-template-columns: repeat(7, 1fr); }
 .drp-day {
   aspect-ratio: 1;
   display: flex; align-items: center; justify-content: center;
   border: none; background: none; cursor: pointer; padding: 0;
-  font-size: var(--font-size-sm); font-weight: 500; line-height: 1;
+  font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); line-height: 1;
   border-radius: 7px;
   font-family: var(--font-family-ui);
   position: relative;
@@ -328,7 +329,7 @@ watch(() => props.startDate, v => {
 }
 .drp-day-label { position: relative; z-index: 2; }
 .drp-day.today:not(.sel-start):not(.sel-end) {
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
 }
 
 /* 区间 */
@@ -338,7 +339,7 @@ watch(() => props.startDate, v => {
 
 /* 起止端点 */
 .drp-day.sel-start, .drp-day.sel-end {
-  font-weight: 700;
+  font-weight: var(--font-weight-medium);
   border-radius: 7px; z-index: 1;
 }
 .drp-day.sel-start::before,
@@ -357,24 +358,24 @@ watch(() => props.startDate, v => {
 .drp-day.sel-end.in-range-left::after    { left: 0;  border-radius: 0; }
 
 /* 年份网格 */
-.drp-year-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 2px 0 4px; }
+.drp-year-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--space-xs); padding: 2px 0 var(--space-xs); }
 .drp-year-btn {
-  height: 34px; border-radius: 8px; border: none; background: none;
-  font-size: var(--font-size-sm); font-weight: 500; cursor: pointer;
+  height: var(--control-height-md); border-radius: 8px; border: none; background: none;
+  font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); cursor: pointer;
   font-family: var(--font-family-ui);
 }
-.drp-year-btn.this-year:not(.selected) { font-weight: 700; }
+.drp-year-btn.this-year:not(.selected) { font-weight: var(--font-weight-medium); }
 .drp-year-btn.selected {
-  font-weight: 700;
+  font-weight: var(--font-weight-medium);
 }
 
 .drp-footer {
   display: flex; justify-content: space-between;
-  margin-top: 8px; padding-top: 8px;
+  margin-top: var(--space-sm); padding-top: 8px;
 }
 .drp-clear, .drp-today {
-  font-size: 11px; font-weight: 600;
-  padding: 4px 10px; border-radius: 7px; border: none;
+  font-size: var(--font-size-xs); font-weight: var(--font-weight-medium);
+  padding: var(--space-xs) 10px; border-radius: 7px; border: none;
   cursor: pointer; font-family: var(--font-family-ui);
 }
 .drp-clear { background: none; }

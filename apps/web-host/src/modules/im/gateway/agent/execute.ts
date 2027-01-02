@@ -1,5 +1,7 @@
-import { isVerifiedImOwner } from '@gugu/core/agent/scenes/im'
-import { evaluateSandboxShell, stableJson, type RunIdentity } from '@gugu/core/agent'
+import { isVerifiedImOwner } from '@gugu/agent/scenes/im/index'
+import { evaluateSandboxShell } from '@gugu/agent/security/shell-policy'
+import { stableJson } from '@gugu/agent/context/history/canonical-history'
+import { type RunIdentity } from '@gugu/agent/models'
 import { Executor, messages } from '@gugu/sandbox/executor'
 import {
   ExecutionError, type HarnessExecutorPorts, type HarnessExecutionScope,

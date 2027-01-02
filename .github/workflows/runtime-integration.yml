@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 开发用 quick，合并前用 full，安装包专项用 package
+        description: 开发用 quick，合入 main 前用 full，安装包专项用 package
         type: choice
         options: [quick, full, package]
         default: quick
@@ -23,12 +23,18 @@ on:
         description: 比较基线，例如 origin/v2.0
         default: origin/main
         type: string
+      skip_macos:
+        description: 开发分支手动验证时跳过 macOS
+        type: boolean
+        default: false
+
 permissions:
   contents: read
   actions: read
 
 jobs:
   plan:
+    name: Plan checks
     runs-on: ubuntu-latest
     outputs:
       jobs: ${{ steps.plan.outputs.jobs }}
@@ -68,6 +74,7 @@ jobs:
     uses: ./.github/workflows/ci-desktop.yml
     with:
       artifact: ${{ needs.plan.outputs.desktop_artifact }}
+      skip_macos: ${{ github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && github.ref_name != 'main' && inputs.mode != 'package' && inputs.skip_macos == true }}
 
   ui:
     needs: plan
@@ -95,7 +102,7 @@ jobs:
     uses: ./.github/workflows/ci-docker.yml
 
   summary:
-    name: ${{ inputs.mode == 'quick' && '快速检查' || '完整验收' }}
+    name: ${{ (github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && github.ref_name != 'main' && inputs.mode != 'package' && inputs.skip_macos == true) && 'Development checks (macOS skipped)' || (inputs.mode == 'quick' && 'Quick checks' || 'Full checks') }}
     needs: [plan, quality, core, webhost, desktop, ui, runtime, e2e, loopscope, docker]
     if: always()
     runs-on: ubuntu-latest
@@ -106,12 +113,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '26.13.1'
-      - name: 汇总实际耗时
+      - name: Summarize job timings
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" | node scripts/ci/summary.ts >> "$GITHUB_STEP_SUMMARY"
-      - name: 核对任务执行结果
+      - name: Verify job results
         env:
           MODE: ${{ inputs.mode || 'full' }}
           JOBS: ${{ needs.plan.outputs.jobs }}

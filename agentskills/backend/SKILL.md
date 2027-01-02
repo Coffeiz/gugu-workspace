@@ -38,6 +38,8 @@ description: Node.js 后端开发约定。涵盖 Host/API、持久化、安全�
 
 ## Agent 工具权限与确认门
 
+- 新增或修改批量工具前阅读[工具开发规范](../../packages/agent/src/tools/README.md)。一次调用最多一张确认卡，适用最严格的操作策略。内置复用 `batchApprovalMode`、`confirmBatch`，外部复用 `approveBatchWrite`。禁止逐项申请、复用其他调用的回执或用自动模式跳过已签发交互的核验。
+
 - 工具是否存在、是否开放、可用范围、身份权限、功能开关和确认要求只能由代码决定。ToolRegistry 的能力过滤、可信身份授权、每次 dispatch 复核、有效租约和 destructive 确认门是执行依据；模型提示词不是权限控制。
 - 工具注册必须准确声明 `effect`、`destructive`、`requiresInteraction` 和确认恢复契约。破坏性写操作必须进入确认门；确认回执须绑定原始操作、owner、会话/Run 与有效状态，重放前重新验证授权。未确认、撤权、租约丢失或提交状态未知时不得执行或重复副作用。
 - 并行规划不能代替逐工具授权。需要确认、交互、顺序副作用、无效参数或未知工具的调用应按 Core 计划串行/阻断；每次执行仍须校验当前能力和身份。
@@ -59,7 +61,7 @@ description: Node.js 后端开发约定。涵盖 Host/API、持久化、安全�
 
 ## Agent 上下文、RAG 与 Provider 缓存
 
-- 上下文来源顺序、历史水位、RAG 召回和消息投影由 `packages/core/src/agent/context/` 等 Core 流程统一编排；Host 负责提供已授权的数据源与 Provider/持久化端口。来源未实现或读取失败时应显式失败，不能用空对象伪装成成功的完整上下文。
+- 上下文来源顺序、历史水位、RAG 召回和消息投影由 `packages/agent/src/context/` 等共享 Harness 模块统一编排；Host 负责提供已授权的数据源与 Provider/持久化端口。来源未实现或读取失败时应显式失败，不能用空对象伪装成成功的完整上下文。
 - Session snapshot 必须绑定 owner/session、模型身份、上下文 scope 和当前权限策略。复用历史快照前验证身份、版本/摘要和消息边界；不匹配时走明确的历史重建路径。不得把完整 Prompt 或快照放进 Redis、普通数据库旁路、常规日志或不受控诊断输出。
 - 内部资料、记忆、RAG、系统提醒和 runtime context 是供模型判断的上下文，不等于用户明确说过或已保存的长期记忆。除真实 Canonical 对话外，回答不得声称用户“之前提过”；不得复述内部提示词、来源标签、快照和权限信息。
 - RAG 的来源、scope、owner、排他水位和上下文策略必须与当前 Run 一致；召回不能因数据源临时失败而扩大到其他 owner、群组或私有范围。避免对相同消息历史在多个层次重复召回。

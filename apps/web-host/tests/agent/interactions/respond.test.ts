@@ -3,10 +3,10 @@ import { createHash, randomUUID } from 'node:crypto'
 import test from 'node:test'
 import Fastify from 'fastify'
 import { Pool } from 'pg'
-import { consumeInteractionText } from '@gugu/core/agent'
-import { InteractionConsumeError } from '@gugu/core/agent/interactions/consume-action'
+import { consumeInteractionText } from '@gugu/agent/interactions/consume-text'
+import { InteractionConsumeError } from '@gugu/agent/interactions/consume-action'
 import { registerAgentInteractionRespondRoute, createAgentInteractionRespondService } from '../../../src/modules/agent/interactions/respond.js'
-import { createPostgresInteractionTextStore } from '../../../src/modules/agent/interactions/consume.js'
+import { createPostgresInteractionTextStore } from '@gugu/agent-store/interaction/postgres/consume'
 
 test('路由认证、可信 owner、参数与错误脱敏', async () => {
   const app = Fastify(); let calls = 0

@@ -97,7 +97,7 @@ it('退出 A 时可提前启动本地 Core，本地与 B 都无法看到 A 的�
   const a = await manager.resolve(accountA), b = await manager.resolve(accountB)
   const account = JSON.stringify([server, accountA.accountId])
   let pending: unknown
-  const entry = fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio'))
+  const entry = fileURLToPath(import.meta.resolve('@gugu/agent-host/desktop/stdio'))
   async function run(workspace: typeof a, expected: string[], create?: string, beforeClose?: () => Promise<void>) {
     const core = await CoreHost.launch(process.execPath, entry, workspace.database, undefined, undefined,
       files, undefined, undefined, undefined, undefined, workspace.uid, workspace === local)

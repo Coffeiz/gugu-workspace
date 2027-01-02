@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { Json, PreparedToolDefinition } from '../../../src/agent/models.js'
-import { normalizeToolInput } from '../../../src/agent/tools/normalize-input.js'
+import type { Json, PreparedToolDefinition } from '@gugu/agent/models'
+import { normalizeToolInput } from '@gugu/agent/tools/normalize-input'
 
 function definition(name = 'update_project'): PreparedToolDefinition {
   return { name, schema: { type: 'function', function: { name, parameters: { type: 'object', properties: {
@@ -68,10 +68,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { initializeSqlite, openSqliteRuntime } from '../../../src/data/sqlite.js'
 import { dataContext } from '../../../src/contracts/index.js'
-import { createClientTools } from '../../../src/agent/tools/clients/index.js'
-import { createListProjectsTool } from '../../../src/agent/tools/projects/index.js'
-import { createToolRegistry } from '../../../src/agent/tools/registry.js'
-import type { ToolScope } from '../../../src/agent/tools/contracts.js'
+import { createClientTools } from '../../../src/clients/agent-tools.js'
+import { createListProjectsTool } from '../../../src/projects/agent-index.js'
+import { createToolRegistry } from '@gugu/agent/tools/registry'
+import type { ToolScope } from '@gugu/agent/tools/contracts'
 
 describe('输入兼容经过真实 registry 与临时 SQLite', () => {
   it('旧名称、数字电话、文本ID及归档false归一后真实读写；重复批量ID不执行', async () => {
@@ -115,7 +115,7 @@ describe('输入兼容经过真实 registry 与临时 SQLite', () => {
 })
 
 import { vi } from 'vitest'
-import { createProjectTool } from '../../../src/agent/tools/projects/index.js'
+import { createProjectTool } from '../../../src/projects/agent-index.js'
 
 function containerDefinition(items: Record<string, any> = { type: 'object', properties: { label: { type: 'string' } } }): PreparedToolDefinition {
   return { name: 'test', schema: { type: 'function', function: { parameters: { type: 'object', properties: {
@@ -187,7 +187,7 @@ describe('有限容器兼容不替代Schema验证', () => {
 })
 
 import { z } from 'zod'
-import type { ToolDefinition } from '../../../src/agent/tools/contracts.js'
+import type { ToolDefinition } from '@gugu/agent/tools/contracts'
 
 function strictArrayRegistry(strictArrayFields?: readonly string[]) {
   const item = z.object({ file_id: z.number().int(), enabled: z.boolean(), content: z.string(), tags: z.array(z.string()).optional() }).strict()
@@ -345,4 +345,16 @@ it('可选字段显式空值策略不改变必填、未声明策略或union，�
   const input={optional:'\u001c ',required:'',array:'',plain:'',union:''}
   expect(normalizeToolInput(tool,input)).toEqual({required:'',array:[],plain:'',union:''})
   expect(input).toEqual({optional:'\u001c ',required:'',array:'',plain:'',union:''})
+})
+
+it('仅对声明 x-coerce-number 的 number 字段转换有限十进制数字字符串，并支持嵌套对象', () => {
+  const tool: PreparedToolDefinition = { name: 'synthetic', schema: { type: 'function', function: { parameters: { type: 'object', properties: {
+    timeout: { type: 'number', 'x-coerce-number': true },
+    strict: { type: 'number' },
+    region: { type: 'object', properties: { x_min: { type: 'number', 'x-coerce-number': true } } },
+  } } } } }
+  expect(normalizeToolInput(tool, { timeout: '12.5', strict: '12.5', region: { x_min: '0.25' } }))
+    .toEqual({ timeout: 12.5, strict: '12.5', region: { x_min: 0.25 } })
+  expect(normalizeToolInput(tool, { timeout: 'abc', region: { x_min: '1e2' } }))
+    .toEqual({ timeout: 'abc', region: { x_min: '1e2' } })
 })

@@ -7,8 +7,8 @@ import { tablesSql } from '../../src/data/schema.js'
 import { createScheduledTaskDeleter, ScheduledTaskNotFound } from '@gugu/scheduler/tasks'
 import { createKyselyScheduledTaskDeleteRuntime } from '../../src/tasks/task-delete-data.js'
 import { createKyselyScheduledTaskRagReader } from '../../src/tasks/task-list.js'
-import { createScheduledTaskRagSource } from '../../src/agent/rag/scheduled-task-source.js'
-import { createSqlRagRebuildWorker } from '../../src/agent/rag/rebuild-worker.js'
+import { createScheduledTaskRagSource } from '@gugu/agent/rag/scheduled-task-source'
+import { createSqlRagRebuildWorker } from '../../src/rag/rebuild-worker.js'
 
 test('定时任务删除与 RAG 墓碑队列原子提交并保持 owner 隔离', async () => {
   const db = new Kysely<Record<string, never>>({ dialect: new SqliteDialect({ database: new SQLite(':memory:') }) })

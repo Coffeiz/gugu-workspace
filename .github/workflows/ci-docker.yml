@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   docker-build:
-    name: 构建并验证 WebHost linux/${{ matrix.arch }}
+    name: Build and verify WebHost / linux/${{ matrix.arch }}
     strategy:
       fail-fast: false
       matrix:
@@ -30,12 +30,12 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-workspace
       - run: pnpm --filter gugu-workspace install --ignore-scripts --frozen-lockfile
-      - name: 校验产品版本、标签与发布目标
+      - name: Verify product version, tag and release targets
         id: product
         run: |
           pnpm release:check
           echo "IMAGE=ghcr.io/coffeiz/gugu-web:v$(node -p "require('./package.json').version")" >> "$GITHUB_ENV"
-      - name: 验证发布目录和清理策略
+      - name: Verify release directory and cleanup policy
         run: node --test scripts/release/*.test.ts
       - uses: docker/setup-buildx-action@v3
       - uses: docker/build-push-action@v6
@@ -51,18 +51,18 @@ jobs:
             GUGU_REVISION=${{ github.sha }}
           cache-from: type=gha,scope=web-${{ matrix.arch }}
           cache-to: type=gha,scope=web-${{ matrix.arch }},mode=max
-      - name: 导入离线包并核对容器平台
+      - name: Import offline package and verify container platform
         run: |
           set -euo pipefail
           archive="$RUNNER_TEMP/web-$ARCH.tar"
           test "$(stat -c %s "$archive")" -lt 2147483648
           docker load -i "$archive"
           test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$IMAGE")" = "linux/$ARCH"
-      - name: 在临时卷上验证迁移、就绪状态和静态页面
+      - name: Verify migrations, readiness and static pages on a temporary volume
         env:
           GUGU_STANDALONE_TEST_IMAGE: ${{ env.IMAGE }}
         run: node --test scripts/release/web-release.test.ts
-      - name: 扫描待发布的本地镜像
+      - name: Scan local image before publishing
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           input: ${{ runner.temp }}/web-${{ matrix.arch }}.tar

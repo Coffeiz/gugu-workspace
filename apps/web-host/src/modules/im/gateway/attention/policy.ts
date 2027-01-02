@@ -1,7 +1,7 @@
 import type { Pool } from 'pg'
-import type { RunIdentity } from '@gugu/core/agent'
+import type { RunIdentity } from '@gugu/agent/models'
 import type { ImActorInput } from '@gugu/core/im/access'
-import { parseImAttentionRecord } from '@gugu/core/im/attention/directive'
+import { parseImAttentionRecord } from '@gugu/agent/shared/im-attention'
 
 /** 冻结的自动回复只在相同当前策略下有效；不替代actor、工具或平台投递权限。 */
 export function createPostgresImAttentionPolicyGuard(options: { pool: Pick<Pool,'query'>; identity: RunIdentity; input: ImActorInput; record: unknown }) {

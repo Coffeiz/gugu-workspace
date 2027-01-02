@@ -1,7 +1,7 @@
-import { projectRecentAttachments, type RecentAttachmentRow } from '@gugu/core/agent'
+import { projectRecentAttachments, type RecentAttachmentRow } from '@gugu/agent/attachments/recent'
 import type { RecentAttachmentsPort } from '@gugu/core/tools'
 import type { Pool, QueryResultRow } from 'pg'
-import type { AgentDispatchLease } from '../../run/dispatch.js'
+import type { AgentDispatchLease } from '@gugu/agent-store/run/postgres/dispatch'
 
 interface AttachmentRow extends QueryResultRow, RecentAttachmentRow {}
 
@@ -29,7 +29,7 @@ export function createWebAgentRecentAttachmentsPort(
         FROM chat_attachments a
         JOIN agent_messages m ON m.id=a.message_id
         JOIN agent_sessions s ON s.id=m.session_id AND s.user_id=a.user_id
-        WHERE a.user_id=$1 AND s.id=$2 AND a.state='attached'
+        WHERE a.user_id=$1 AND s.id=$2 AND a.state='attached' AND (a.extra->>'viewMedia') IS NULL
         ORDER BY a.attached_at DESC,a.created_at DESC LIMIT 20`, [bound.ownerId, Number(bound.sessionId)])
       signal.throwIfAborted()
       return projectRecentAttachments(staged.rows, attached.rows, now())

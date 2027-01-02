@@ -4,8 +4,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import type { Pool } from 'pg'
-import type { ContextSourceSelection, Json } from '@gugu/core/agent'
-import { readAgentPrompt } from '@gugu/core/agent/context/prompts'
+import type { ContextSourceSelection, Json } from '@gugu/agent/models'
+import { buildAgentStaticPrompt } from '@gugu/agent/context/prompt-format'
+import { readAgentPrompt } from '@gugu/agent/context/prompts'
 import { resolveImActor } from '@gugu/core/im/access'
 import { createImAgentContextServices, ImContextServicesError } from '../../../../src/modules/im/gateway/agent/services.js'
 
@@ -46,6 +47,10 @@ async function temporary() {
     let rows: Record<string, unknown>[]
     if (sql.includes('SELECT u.timezone,p.data_json')) rows = [{ timezone: 'Asia/Tokyo', data_json: raw }]
     else if (sql.includes('SELECT p.data_json')) rows = [{ data_json: raw }]
+    else if (sql.includes('SELECT group_message_format')) {
+      assert.deepEqual(values, [owner, '91'])
+      rows = [{ group_message_format: 'markdown', private_message_format: 'compat' }]
+    }
     else if (sql.includes('SELECT b.platform')) rows = [{ platform: 'telegram' }]
     else if (sql.startsWith('SELECT 1 FROM agent_sessions')) rows = [{}]
     else if (sql.includes('FROM calendar_events')) rows = [{ date: '2026-11-18', title: '合成事件' }]
@@ -103,7 +108,7 @@ test('群人格独立于私人人格，读取当前群配置与真实文件，�
   assert.equal(prompt.groupPersonalityPreference, '合成群人格')
   assert.equal(prompt.customReplyStyle, '合成群回复风格')
   assert.equal(prompt.personalityPreference, undefined)
-  assert.equal(prompt.afterBasePrompt, '合成群规则')
+  assert.equal(prompt.imGroupRules, '合成群规则')
   f.setRaw(JSON.stringify({ group_personality_preference_enabled: false }))
   const disabled = await createImAgentContextServices(config)
   assert.equal(disabled.builder.staticPrompt(config.selection, identity, {}).groupPersonalityPreferenceEnabled, false)
@@ -183,4 +188,17 @@ test('缺省偏好与本地知识允许为空，缺失覆盖使用默认模板�
   await writeFile(join(f.promptRoot, 'compress_conv.md'), '')
   await assert.rejects(createImAgentContextServices(f.options), code('unavailable'))
   await assert.rejects(createImAgentContextServices({ ...f.options, actor: { ...f.options.actor, chatType: 'group', chatId: null } }), code('invalid_scope'))
+}))
+
+test('QQ 运行按绑定读取群聊和私聊相反的非默认格式，群规则不串入私聊', async () => fixture(async f => {
+  for (const group of [true, false]) {
+    const config = { ...f.options, actor: { ...actor(group), platform: 'qq' as const }, selection: selection(group) }
+    const services = await createImAgentContextServices(config)
+    const prompt = buildAgentStaticPrompt(services.builder.staticPrompt(config.selection, identity, {}))
+    assert.match(prompt, /平台：QQ/)
+    assert.equal(prompt.includes('合成群规则'), group)
+    assert.equal(prompt.includes('Markdown：已启用'), group)
+    assert.equal(prompt.includes('数字回复'), !group)
+    assert.doesNotMatch(prompt, /synthetic-speaker|synthetic-group/)
+  }
 }))

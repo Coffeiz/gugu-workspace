@@ -2,7 +2,11 @@
 
 [目录](00-INDEX.md) · [English](en/01-OVERVIEW.md)
 
-用户可以在 Web、桌面和已绑定的即时通信渠道发起任务。定时任务也可以创建一次运行（Run）。宿主先确认发起人、会话与工作区，再把本轮允许使用的模型、数据和工具交给共享的 [Agent Runtime](../../packages/core/src/agent/README.md)。
+用户可以在 Web、桌面和已绑定的即时通信渠道发起任务。定时任务也可以创建一次运行（Run）。宿主先确认发起人、会话与工作区，再把本轮允许使用的模型、数据和工具交给共享的 [Agent Runtime](../../packages/agent/README.md)。
+先分清两个问题。谁执行任务由内置运行时或桌面驱动决定，如何交接取决于用户需要临时子任务还是可继续使用的持久会话。
+
+[子 Agent](13-SUBAGENT.md) · [外部智能体](14-EXTERNAL-AGENTS.md) · [多智能体协作](15-AGENT-COLLABORATION.md)
+
 
 ## 从消息到工作成果
 
@@ -48,9 +52,9 @@ flowchart TD
 
 | 目的 | 机制 | 结果在哪里 |
 | --- | --- | --- |
-| 找到另一段对话中的原话 | `session_list` 定位，再用 `session_read` 按消息锚点读取 | 来源 Run 获得可见消息，不启动目标 Run |
-| 把新任务交给已有会话 | `session_send` 投递带来源的消息 | 目标会话独立处理，来源获得投递回执 |
-| 委派研究子任务 | [子 Agent 服务](../../packages/core/src/agent/subagent/service.ts)管理内部子会话 | 父运行通过[收件箱](../../packages/core/src/agent/subagent/inbox.ts)接收结果 |
+| 找到另一段对话中的原话 | `agent_list` 定位，再用 `agent_read` 按目标和游标翻页 | 来源 Run 获得可见消息，不启动目标 Run |
+| 把新任务交给已有会话 | `agent_send` 投递带来源的消息 | 目标会话独立处理，来源获得投递回执 |
+| 委派研究子任务 | [子 Agent 服务](../../packages/agent/src/subagent/service.ts)管理内部子会话 | 父运行通过[收件箱](../../packages/agent-store/src/subagent/inbox.ts)接收结果 |
 
 委派时单独检查角色允许的工具、传入的资料和授权引用。子会话保留独立历史。详见[子 Agent 架构](13-SUBAGENT.md)。
 
@@ -58,4 +62,4 @@ flowchart TD
 
 从任务入口追到可用能力。涉及委派时，继续看子任务如何创建。
 
-[`runtime.ts`](../../packages/core/src/agent/runtime.ts) → [`chat-service.ts`](../../packages/core/src/agent/chat-service.ts) → [`subagent/service.ts`](../../packages/core/src/agent/subagent/service.ts)
+[`runtime.ts`](../../packages/agent/src/runtime.ts) → [`chat-service.ts`](../../packages/agent/src/chat-service.ts) → [`subagent/service.ts`](../../packages/agent/src/subagent/service.ts)

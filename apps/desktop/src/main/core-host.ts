@@ -8,8 +8,7 @@ import { spawn } from 'node:child_process'
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 import {
   DESKTOP_METHODS,
-  DESKTOP_ARCHIVE_TIMEOUT_MS,
-  DESKTOP_ARCHIVE_METHODS,
+  desktopRequestTimeout,
   DESKTOP_MUTATIONS,
   MAX_FRAME,
   MAX_AGENT_RESPONSE,
@@ -61,14 +60,14 @@ export async function verifyArtifact(
     typeof manifest.nodeAbi !== 'string' ||
     !/^\d+$/.test(manifest.nodeAbi) ||
     manifest.executable !== executable ||
-    manifest.entry !== 'host/dist/runtime/transport/stdio.js' ||
+    manifest.entry !== 'host/dist/desktop/stdio.js' ||
     !manifest.files ||
     Array.isArray(manifest.files)
   )
     throw new DesktopError('artifact_invalid', 'Node 制品与宿主、协议或数据版本不匹配')
-  const workerEntry = manifest.workerEntry ?? 'host/dist/runtime/worker.js'
+  const workerEntry = manifest.workerEntry ?? 'host/dist/desktop/worker.js'
   const agentRuntimeModule = manifest.agentRuntimeModule
-  if (workerEntry !== 'host/dist/runtime/worker.js' && workerEntry !== 'host/desktop-agent-worker.mjs'
+  if (workerEntry !== 'host/dist/desktop/worker.js' && workerEntry !== 'host/desktop-agent-worker.mjs'
     && !(sea && workerEntry === 'host/core-worker.mjs'))
     throw new DesktopError('artifact_invalid', 'Node 制品的桌面 Worker 入口无效')
   if (agentRuntimeModule !== 'host/agent/runtime.mjs')
@@ -151,7 +150,7 @@ export class CoreHost {
   ownerId?: string
   private imInboxListeners = new Set<(platform: string, connectionId: string) => void>()
   private agentMemoryListeners = new Set<() => void>()
-  private agentRunListeners = new Set<(sessionId: number, runId: string | undefined, interactionChanged?: true) => void>()
+  private agentRunListeners = new Set<(sessionId: number, runId: string | undefined, interactionChanged?: true, tokenOnly?: true) => void>()
   private hostControllers = new Map<number, AbortController>()
   private stopListeners = new Set<() => void>()
   onProjectWrite?: (reason: 'notices' | 'push-projects' | 'push-workspace' | 'push-local') => void
@@ -329,7 +328,7 @@ export class CoreHost {
         if (message.v === 2 && message.event === 'agent_run_changed'
           && typeof message.sessionId === 'number' && Number.isSafeInteger(message.sessionId) && message.sessionId > 0
           && (message.runId === undefined || (typeof message.runId === 'string' && /^[A-Za-z0-9:_-]{1,128}$/.test(message.runId)))) {
-          for (const listener of this.agentRunListeners) listener(message.sessionId, message.runId, message.interactionChanged === true ? true : undefined)
+          for (const listener of this.agentRunListeners) listener(message.sessionId, message.runId, message.interactionChanged === true ? true : undefined, message.tokenOnly === true ? true : undefined)
           continue
         }
         if (message.v === 2 && message.event === 'host_cancel' && typeof message.requestId === 'number') {
@@ -337,15 +336,15 @@ export class CoreHost {
           this.hostControllers.get(message.requestId)?.abort()
           continue
         }
-        if (message.v === 2 && message.event === 'image_request_chunk' && this.imageChunksAvailable
+        if (message.v === 2 && (message.event === 'image_request_chunk' || message.event === 'image_search_request_chunk') && this.imageChunksAvailable
           && typeof message.requestId === 'number' && Number.isSafeInteger(message.requestId) && message.requestId > 0) {
           const id = message.requestId
-          const parts = this.imageInputs.get(id) ?? new CloudImageParts('image_request_chunk')
+          const parts = this.imageInputs.get(id) ?? new CloudImageParts(message.event)
           const params = parts.append(message)
           if (!params) this.imageInputs.set(id, parts)
           else {
             this.imageInputs.delete(id)
-            void this.answerHostRequest(id, 'agent.media.generateCloudImage', params)
+            void this.answerHostRequest(id, message.event === 'image_search_request_chunk' ? 'agent.search.image_search' : 'agent.media.generateCloudImage', params)
           }
           continue
         }
@@ -418,7 +417,7 @@ export class CoreHost {
     return () => { this.agentMemoryListeners.delete(listener) }
   }
 
-  onAgentRunChanged(listener: (sessionId: number, runId: string | undefined, interactionChanged?: true) => void): () => void {
+  onAgentRunChanged(listener: (sessionId: number, runId: string | undefined, interactionChanged?: true, tokenOnly?: true) => void): () => void {
     this.agentRunListeners.add(listener)
     return () => { this.agentRunListeners.delete(listener) }
   }
@@ -490,7 +489,7 @@ export class CoreHost {
       return Promise.reject(new DesktopError('invalid_request', '当前 Core 未提供撤销能力'))
     if (!(DESKTOP_METHODS as readonly string[]).includes(method) && !undoMethod && !calendarMethod && !notesMethod && !canvasesMethod)
       return Promise.reject(new DesktopError('invalid_request', '此桌面能力不可用'))
-    const acceptsOperationId = undoWrite || ['projects.board.create', 'agent.sessions.create', 'agent.sessions.append', 'agent.sessions.rename', 'agent.sessions.delete', 'agent.sessions.queue'].includes(method)
+    const acceptsOperationId = undoWrite || ['mind.canvases.batch', 'projects.board.create', 'agent.sessions.create', 'agent.sessions.append', 'agent.sessions.rename', 'agent.sessions.delete', 'agent.sessions.queue'].includes(method)
     if ((undoWrite || callerOperationId !== undefined) &&
         (!acceptsOperationId || !operationSchema.safeParse(callerOperationId).success))
       return Promise.reject(new DesktopError('invalid_request', '操作标识无效'))
@@ -534,7 +533,8 @@ export class CoreHost {
           throw new DesktopError('invalid_request', '桌面请求超出长度限制')
         let response: Record<string, unknown>
         try {
-          const timeout = DESKTOP_ARCHIVE_METHODS.includes(method) ? DESKTOP_ARCHIVE_TIMEOUT_MS + 5_000 : undefined
+          const budget = desktopRequestTimeout(method, snapshot)
+          const timeout = budget && budget + 5_000
           const pending = this.frame(acceptChunks ? id : undefined, timeout)
           this.child.stdin.write(request)
           response = await pending

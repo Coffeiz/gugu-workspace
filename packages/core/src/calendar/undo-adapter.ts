@@ -3,7 +3,7 @@ import { sql } from 'kysely'
 import { dataContext } from '../contracts/index.js'
 import { databaseTime, nowUtc } from '../data/codec.js'
 import type { Backend } from '../data/repositories.js'
-import { enqueueScheduledTaskRagIndex } from '../agent/rag/scheduled-task-index-job.js'
+import { enqueueScheduledTaskRagIndex } from '@gugu/database/shared/scheduled-task-index-job'
 import { enqueueCalendarRagIndex } from './create-store.js'
 import {
   UndoAdapterConflict,
@@ -69,8 +69,8 @@ export function createCalendarUndoAdapter(backend: Backend): UndoResourceAdapter
       }
 
       if (operation.action === 'update') {
-        for (const ref of Object.keys(mode === 'undo' ? after : before)) {
-          if (ref.startsWith('task:')) {
+        for (const [ref, target] of Object.entries(mode === 'undo' ? before : after)) {
+          if (ref.startsWith('task:') && 'cron' in target) {
             const id = Number(ref.slice('task:'.length))
             await sql`UPDATE scheduled_tasks SET cron=${`@once:undo-reschedule-${randomUUID().replaceAll('-', '')}`} WHERE id=${id} AND user_id=${owner}`.execute(tx)
           }

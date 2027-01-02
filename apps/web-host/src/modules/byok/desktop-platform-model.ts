@@ -1,5 +1,5 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
-import { stableJson } from '@gugu/core/agent'
+import { stableJson } from '@gugu/agent/context/history/canonical-history'
 import { desktopPlatformRefPattern } from '@gugu/model-gateway/desktop-inference'
 import { readConfigOverride } from '../../adapters/config/config-override-file.js'
 import { resolvePlatformModelSettings } from '../agent/llm/platform.js'

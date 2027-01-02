@@ -1,6 +1,6 @@
 import type { Pool } from 'pg'
 import type { CalendarReminderTargetPort } from '@gugu/core/tools'
-import type { AgentDispatchLease } from '../run/dispatch.js'
+import type { AgentDispatchLease } from '@gugu/agent-store/run/postgres/dispatch'
 import type { TaskExternalResolution } from '../../scheduled-tasks/store.js'
 import type { SqlDataRuntime } from '@gugu/core/data'
 import { createAgentCalendarReader, createKyselyCalendarAgentReadPort, createKyselyCalendarReadPort, type EventCreatePublication, type EventUpdatePublication } from '@gugu/core/calendar'

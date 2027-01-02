@@ -1,3 +1,4 @@
+import { persistentOutput, preparePersistent } from './persistent.js'
 import { supportsCrossRunProviderReasoning } from '../cross-run-reasoning.js'
 import { MODEL_UNSUPPORTED_IMAGE_PLACEHOLDER } from '../../projection.js'
 import { isContextOverflowError } from '../../overflow.js'
@@ -148,6 +149,7 @@ function requestBody(input: ProviderInvocation, deps: ProviderDriverDependencies
     if (format.type === 'json_object') body.text = { format: { type: 'json_object' } }
     if (format.type === 'json_schema' && text(record(format.json_schema).name) && Object.keys(record(record(format.json_schema).schema)).length) body.text = { format: { type: 'json_schema', ...record(format.json_schema) } } as JsonObject
   }
+  preparePersistent(input, deps, body)
   if (streaming) body.stream = true
   return body
 }
@@ -165,6 +167,8 @@ async function* stream(input: ProviderInvocation, deps: ProviderDriverDependenci
   const body = requestBody(input, deps, true)
   const items = new Map<string, { item: JsonObject; order: number }>(), args = new Map<string, string>()
   let output = '', status: string | null = null, incomplete: string | null = null, usage = unknownUsage, terminal = false
+  let persistent: ReturnType<typeof persistentOutput>
+  const completedItems = new Map<number, string>()
   let thinkingAnnounced = false
   try { for await (const event of requestEvents(deps, openaiHttpRequest(input, body, 'responses'), input.signal)) {
     const data = record(event.data), type = text(data.type) || event.event
@@ -181,6 +185,12 @@ async function* stream(input: ProviderInvocation, deps: ProviderDriverDependenci
     if (type === 'response.output_text.delta') { const delta = text(data.delta); output += delta; if (delta) yield { type: 'token', text: delta } }
     else if (type === 'response.output_item.added' || type === 'response.output_item.done') {
       const item = record(data.item), key = text(item.id || item.call_id) || `index-${finite(data.output_index) ?? items.size}`
+      if (input.persistent && type === 'response.output_item.done') {
+        const index = finite(data.output_index)
+        if (index === null || !Number.isSafeInteger(index) || index < 0 ||
+          (completedItems.has(index) && completedItems.get(index) !== deps.digest(item))) throw new ProviderError('protocol')
+        completedItems.set(index, deps.digest(item))
+      }
       if (Object.keys(item).length) items.set(key, { item: clone(item) as JsonObject, order: finite(data.output_index) ?? items.get(key)?.order ?? items.size })
     } else if (type === 'response.function_call_arguments.delta') { const id = text(data.item_id); args.set(id, (args.get(id) ?? '') + text(data.delta)) }
     else if (['response.completed', 'response.incomplete', 'response.failed', 'error'].includes(type)) {
@@ -191,6 +201,18 @@ async function* stream(input: ProviderInvocation, deps: ProviderDriverDependenci
       if (type === 'error' || type === 'response.failed') failure(response, data, deps, !!output || items.size > 0 || args.size > 0)
       status = text(response.status) || (type === 'response.incomplete' ? 'incomplete' : 'completed')
       incomplete = text(record(response.incomplete_details).reason) || null
+      if (input.persistent) {
+        persistent = persistentOutput(input, deps, body, response)
+        const final = array(response.output)
+        for (const [index, digest] of completedItems) {
+          if (!final[index] || deps.digest(final[index]) !== digest) throw new ProviderError('protocol')
+        }
+        for (const { order, item } of items.values()) {
+          const confirmed = record(final[order])
+          if (item.type !== confirmed.type || (item.id && item.id !== confirmed.id)) throw new ProviderError('protocol')
+        }
+        items.clear()
+      }
       array(response.output).forEach((raw, index) => { const item = record(raw), key = text(item.id || item.call_id) || `final-${index}`; items.set(key, { item: clone(item) as JsonObject, order: index }) })
       terminal = true
       if (!output) {
@@ -200,6 +222,7 @@ async function* stream(input: ProviderInvocation, deps: ProviderDriverDependenci
       break
     }
   } } catch (error) {
+    if (input.persistent) throw error
     const classified = error instanceof ProviderError ? error : classifyProviderError(error)
     if (!input.signal.aborted && args.size === 0 && (output || thinkingAnnounced)
       && [...items.values()].every(({ item }) => item.type === 'message' || item.type === 'reasoning')
@@ -231,8 +254,13 @@ async function* stream(input: ProviderInvocation, deps: ProviderDriverDependenci
     return normalizedToolCall(id, name, text(item.arguments) || args.get(text(item.id)) || '{}', text(item.id) || undefined)
   })
   const reasoning = ordered.filter(item => item.type === 'reasoning' && (item.status === undefined || item.status === null || item.status === 'completed'))
+  if (persistent?.expired) {
+    yield { type: 'complete', text: output, calls: [], finishReason: 'incomplete', incompleteReason: 'reasoning_deadline_exceeded',
+      requiresTools: false, continuation: persistent }
+    return
+  }
   yield { type: 'complete', text: output, calls, finishReason: status, incompleteReason: incomplete, requiresTools: calls.length > 0,
-    ...(input.purpose === 'chat' && supportsCrossRunProviderReasoning('responses', input.scope.sessionId) && reasoning.length ? { continuation: { state_kind: 'openai_responses_reasoning', reasoning_items: clone(reasoning) } } : {}) }
+    ...(persistent ? { continuation: persistent } : input.purpose === 'chat' && supportsCrossRunProviderReasoning('responses', input.scope.sessionId) && reasoning.length ? { continuation: { state_kind: 'openai_responses_reasoning', reasoning_items: clone(reasoning) } } : {}) }
 }
 
 export const responsesDriver: ProtocolDriver = {
@@ -253,6 +281,8 @@ export const responsesDriver: ProtocolDriver = {
     reportUsage(deps, response.usage ?? null, usage)
     if (status === 'failed' || response.error) failure(response, response, deps)
     if (!Array.isArray(response.output) && typeof response.output_text !== 'string') throw new ProviderError('protocol', { protocolDetail: 'invalid_response_shape', requestStarted: true })
-    return { text: responsesOutputText(response), usage, finishReason: status || null, incompleteReason: text(record(response.incomplete_details).reason) || null }
+    const persistent = persistentOutput(input, deps, body, response)
+    if (persistent?.expired) return { text: responsesOutputText(response), usage, finishReason: 'incomplete', incompleteReason: 'reasoning_deadline_exceeded', continuation: persistent }
+    return { text: responsesOutputText(response), usage, ...(persistent && { continuation: persistent }), finishReason: status || null, incompleteReason: text(record(response.incomplete_details).reason) || null }
   },
 }

@@ -14,7 +14,7 @@
 | 双端邮箱入口与账户管理 | QQ 连接通过 | 共用邮箱界面，Web 账户按 owner 隔离，Desktop 账户绑定本机凭据存储。 |
 | IMAP 与 SMTP | QQ 自发自收通过 | 已接入授权码验证、邮件查询、草稿、整理、附件保存与文本发信。已通过协议边界替身测试，已通过 QQ 邮箱单封自发自收，其他服务商收发待验收。 |
 | Gmail 和 Outlook 授权 | 已接入，待实测 | [桌面 OAuth](../../apps/desktop/src/main/modules/mail/oauth.ts) 与 [Web 授权](../../apps/web-host/src/modules/mail/oauth.ts) 共用 PKCE 和令牌刷新，真实授权仍待验证。 |
-| 个人邮箱工具 | 账户查询、定向读信通过 | [工具契约](../../packages/core/src/agent/tools/email/README.md) 支持双端账户查询、读信、整理、草稿和发送。 |
+| 个人邮箱工具 | 账户查询、定向读信通过 | [工具契约](../../packages/agent/src/tools/email/) 支持双端账户查询、读信、整理、草稿和发送。 |
 
 ## 1. 背景与目标
 
@@ -69,7 +69,7 @@ SMTP 负责提交 MIME 邮件。可复用 Nodemailer 及现有 MIME 构造能力
 
 - [邮箱协议](../../packages/email/src/transport.ts)负责收发和副本检查，[共享授权](../../packages/email/src/oauth.ts)负责服务商端点、PKCE、令牌交换与刷新。
 - [Web](../../apps/web-host/src/modules/mail/runtime.ts)按登录用户隔离加密账户，[桌面](../../apps/desktop/src/main/modules/mail/index.ts)使用系统安全存储。
-- [邮箱界面](../../apps/ui/src/shared/views/Mail/)通过宿主适配器调用上述能力。[邮件整理](../../packages/core/src/agent/tools/email/organize.ts)在确认后复核目标并消费一次性授权。
+- [邮箱界面](../../apps/ui/src/shared/views/Mail/)通过宿主适配器调用上述能力。[邮件整理](../../packages/core/src/email/agent-organize.ts)在确认后复核目标并消费一次性授权。
 
 ## 4. 验证与上线
 

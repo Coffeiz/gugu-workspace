@@ -184,3 +184,10 @@ export function createDesktopQqPairing(directory: string, encryption: Encryption
     }),
   }
 }
+
+/** 对 Worker 只公开当前会话的格式，凭据和其他开关留在主进程。 */
+export async function readDesktopQqFormat(pairing: Pick<ReturnType<typeof createDesktopQqPairing>, 'status'>, chatType: unknown) {
+  const state = await pairing.status()
+  if (!state.enabled || (chatType !== 'group' && chatType !== 'c2c')) return null
+  return chatType === 'group' ? state.groupMessageFormat ?? 'compat' : state.privateMessageFormat ?? 'markdown'
+}

@@ -95,14 +95,14 @@ function fmtDateTime(iso: string) {
 .task-card:hover { box-shadow: var(--card-shadow-hover); }
 .task-card.off { opacity: 0.5; }
 .tc-top { display: flex; align-items: center; gap: var(--space-sm); min-width: 0; }
-.tc-name { min-width: 0; font-size: 13px; line-height: 19px; font-weight: 600; color: var(--text-primary); flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tc-when { font-size: 12px; color: var(--text-secondary); }
-.tc-window { display: grid; gap: var(--space-xs); min-height: 31px; font-size: 11px; color: var(--text-secondary); line-height: 1.4; }
+.tc-name { min-width: 0; font-size: var(--font-size-ui); line-height: 19px; font-weight: var(--font-weight-medium); color: var(--text-primary); flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tc-when { font-size: var(--font-size-sm); color: var(--text-secondary); }
+.tc-window { display: grid; gap: var(--space-xs); min-height: 31px; font-size: var(--font-size-xs); color: var(--text-secondary); line-height: 1.4; }
 .tc-window span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tc-status { align-self: flex-start; padding: var(--space-xs) var(--space-sm); border-radius: 999px; font-size: 11px; }
+.tc-status { align-self: flex-start; padding: var(--space-xs) var(--space-sm); border-radius: 999px; font-size: var(--font-size-xs); }
 .tc-status.ended { color: var(--status-danger); background: color-mix(in srgb, var(--status-danger) 10%, transparent); }
-.tc-payload { font-size: 12px; color: var(--text-secondary); background: rgba(0,0,0,0.035); border-radius: 8px; padding: var(--space-sm) var(--space-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tc-payload { font-size: var(--font-size-sm); color: var(--text-secondary); background: rgba(0,0,0,0.035); border-radius: 8px; padding: var(--space-sm) var(--space-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tc-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); margin-top: auto; }
-.tc-last { font-size: 11px; color: var(--text-secondary); opacity: 0.75; }
+.tc-last { font-size: var(--font-size-xs); color: var(--content-tertiary); }
 .tc-acts { display: flex; gap: var(--space-sm); flex-wrap: wrap; justify-content: flex-end; }
 </style>

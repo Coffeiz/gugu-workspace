@@ -11,10 +11,8 @@
 }
 .settings-popup .settings-menu-item {
   position:relative; z-index:0;
-  display:flex; align-items:center; gap:8px; width:100%;
-  padding:9px 12px; border:none; background:transparent; border-radius:0;
-  font-size:13px; font-family:var(--font-family-ui);
-  color:var(--settings-popup-item-fg,#1e2028); cursor:pointer; text-align:left; white-space:nowrap;
+  border:none; background:transparent; border-radius:0;
+  color:var(--settings-popup-item-fg,#1e2028);
 }
 .settings-popup .settings-menu-item::before {
   content:''; position:absolute; z-index:-1; inset:0;

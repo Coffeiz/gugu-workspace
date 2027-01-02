@@ -165,7 +165,7 @@ async function runSession(ws: WebSocket, owner: string, securityVersion: number,
     }
     await options.state.started(owner, terminalId, session)
     if (ws.readyState !== WebSocket.OPEN) { await clean(); return }
-    ws.send(JSON.stringify({ type: 'ready', terminalId, mode: 'interactive-pty', cols: session.cols, rows: session.rows }))
+    ws.send(JSON.stringify({ type: 'ready', fresh: !active, terminalId, mode: 'interactive-pty', cols: session.cols, rows: session.rows }))
     const accountCheck = setInterval(() => {
       void options.auth.lookupUser(owner).then(user => {
         if (!user || !user.isActive || (user.accountStatus ?? 'active') !== 'active'

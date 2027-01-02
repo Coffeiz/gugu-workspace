@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { sql, type Kysely } from 'kysely'
-import { createSqlAgentPendingQueue, QueueConflict, QueueSessionNotFound } from '../../src/agent/sessions/pending-queue.js'
+import { createSqlAgentPendingQueue, QueueConflict, QueueSessionNotFound } from '../../src/sessions/pending-queue.js'
 
 export function agentQueueContract(name: string, open: () => Promise<{ db: Kysely<any>; owner: string; other: string; close(): Promise<void> }>, dialect: 'postgres' | 'sqlite') {
   it(name, async () => {

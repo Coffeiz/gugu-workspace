@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { configureRagJieba, tokenizeRaw } from '@gugu/core/host/memory'
+import { configureRagJieba, tokenizeRaw } from '@gugu/agent/rag/tokenizer'
 import { getAgentRagJieba } from '../../../src/modules/agent/rag/jieba.js'
 
 type GoldenCase = { text: string; tokens: string[] }

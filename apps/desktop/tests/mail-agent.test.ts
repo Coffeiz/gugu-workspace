@@ -1,10 +1,10 @@
 import { createOrganizeMailTool } from '@gugu/core/host/tools'
-import { createSqliteToolConfirmation } from '@gugu/core/host/sessions'
-import { consumeSqliteInteraction } from '@gugu/core/host/sessions'
+import { createSqliteToolConfirmation } from '@gugu/agent-host/sqlite/confirmation'
+import { consumeSqliteInteraction } from '@gugu/agent-host/sqlite/interaction-consume'
 import { createHash } from 'node:crypto'
 import { sql } from 'kysely'
 import { initializeSqlite, openSqliteRuntime } from '@gugu/core/data'
-import { createSqliteInteractionActivator } from '@gugu/core/host/sessions'
+import { createSqliteInteractionActivator } from '@gugu/agent-store/interaction/activate'
 import { desktopFileReferenceKey } from '@gugu/core/host/sessions'
 import { createDesktopEmailTool } from '../src/main/modules/agent/tools/email-tools.js'
 import { mkdtemp, rm } from 'node:fs/promises'
@@ -95,7 +95,7 @@ describe('桌面 Agent 邮件宿主端口', () => {
     } finally { await runtime.close() }
   })
 
-  it.each(['im', 'send', 'draft', 'html'] as const)('桌面邮件确认与实际回复（%s）', async mode => {
+  it.each(['im', 'send', 'draft', 'html', 'template'] as const)('桌面邮件确认与实际回复（%s）', async mode => {
     const directory = await mkdtemp(join(tmpdir(), 'gugu-desktop-mail-confirm-'))
     directories.push(directory)
     const database = join(directory, 'core.db')
@@ -176,7 +176,7 @@ describe('桌面 Agent 邮件宿主端口', () => {
       expect(deliveries[0]).toMatchObject({ accountId: account,
         draft: format === 'plain'
           ? { to: ['recipient@example.test'], subject: '改写主题', text: '改写正文', html: '<p>改写正文</p>' }
-          : { to: ['sender@example.test'], subject: '合成主题', text: expect.stringContaining('合成正文'),
+          : { to: ['recipient@example.test'], subject: '改写主题', text: expect.stringContaining('合成正文'),
             html: expect.stringContaining(format === 'html' ? '<strong>原始 HTML</strong>' : 'cid:gugu-logo-mark') },
       })
       expect(await sendEmail!.execute(call.input, scope, call)).toMatchObject({ kind: 'completed', mutated: false })

@@ -79,21 +79,36 @@ Browse images in the same folder or read Markdown in a formatted preview. Select
 
 - **Notes and canvas** — Use `@` in notes to link projects, files, or events and jump back to the original work. Compare creative directions by placing references and sticky notes side by side on the canvas.
 - **Calendar and reminders** — See milestones and deadlines across projects on one calendar to spot conflicts early. Set reminders and schedule recurring tasks.
-- **Away from your desk** — Capture ideas or check progress through QQ, WeChat, Feishu, or Telegram. See [channel support](docs/agent/en/08-CHANNELS.md).
 
 <p align="center">
   <img src="docs/assets/planning-en.gif" width="100%" alt="Follow a note to the brand canvas, review cover revisions, then open the calendar to check the handoff time">
 </p>
 
-## Meet Gugu, your workspace agent
+## Your agent workspace
 
-Gugu connects your projects, files, notes, and calendar. It can turn feedback in your notes into project tasks and add delivery dates to your calendar. It can also write code and use the terminal, though coding isn’t its specialty.
+Follow up with the same delegate in the original conversation. Each delegate keeps its own history and returns a separate receipt for each execution. [Child sessions](docs/agent/en/13-SUBAGENT.md)
 
-- **Pick up where you left off.** Gugu uses the current workspace, conversation history, attachments, and tool results to understand the task. It can summarize long conversations and look up earlier discussions in other chats you have access to.
-- **Keep your working preferences.** Long-term memory can retain details like file naming conventions and delivery preferences. When you need to check the original requirements, Gugu can search your knowledge base for the relevant documents.
-- **Follow group conversations.** Gugu uses sender details and quoted replies to follow who’s talking to whom. With automatic replies enabled, it can wait for a pause and check the latest messages before deciding whether to respond. Group rules stay separate from personal preferences, and other members don’t inherit your workspace permissions.
+Gugu can exchange files and images with delegates and connected external agents. Each recipient gets a copy without access to the source directory. Active delegates can return attachments from their bound parent. Authorized later runs can reuse session attachments. [Batch saves](docs/agent/en/05-TOOLS-AND-SKILLS.md) report failures by input position. Image validation happens before delivery and preview compression preserves originals. [See examples](docs/agent/en/15-AGENT-COLLABORATION.md#agent-attachments)
 
-Turn recurring workflows into [skills](docs/agent/en/05-TOOLS-AND-SKILLS.md), connect tools through MCP, or delegate subtasks to other agents. Learn more about [context](docs/agent/en/04-CONTEXT-ENGINEERING.md), [memory and reflection](docs/agent/en/07-MEMORY-AND-REFLECTION.md), and [group replies](docs/agent/en/12-GROUP-AUTO-REPLY-ALGORITHM.md).
+Gugu is your built-in AI agent. It can turn feedback in your notes into project tasks, add deadlines to your calendar, and coordinate work with other agents.
+
+- **On desktop** — Manage conversations, assign tasks, and track progress across Gugu, Codex, Antigravity, WorkBuddy, DeepSeek Harness, and MiniMax Code in one window.
+- **Messaging** — Gugu is the only agent you can message directly on WeChat, QQ, Feishu, or Telegram. It can coordinate with other agents and send a summary back to the same chat.
+
+<p align="center">
+  <img src="docs/assets/agents-en.gif" width="100%" alt="Simulated demo of Gugu receiving a Telegram request, asking Codex to check mobile layout and Antigravity to test signup, and reporting back on Telegram">
+</p>
+
+### What Gugu can do
+
+- **Pick up where you left off** — Gugu uses your workspace, chat history, attachments, and tool results. It can also look up discussions in other chats you have access to.
+- **Remember preferences** — Gugu can remember file naming conventions and delivery preferences. It can also search your knowledge base for the original requirements.
+- **Follow group chats** — With auto-replies enabled, Gugu uses sender details, quoted messages, and follow-ups to decide when to reply. Group rules stay separate from personal preferences, and members don’t inherit your workspace permissions.
+- **Use skills and tools** — Turn recurring workflows into skills or connect more tools through MCP.
+
+> Only Gugu’s own harness uses its long-term memory system. External agents don’t inherit Gugu’s memories. What they remember across sessions depends on their own capabilities and settings.
+
+[Tools and skills](docs/agent/en/05-TOOLS-AND-SKILLS.md) · [Context management](docs/agent/en/04-CONTEXT-ENGINEERING.md) · [Long-term memory](docs/agent/en/07-MEMORY-AND-REFLECTION.md) · [Messaging channels](docs/agent/en/08-CHANNELS.md) · [Group replies](docs/agent/en/12-GROUP-AUTO-REPLY-ALGORITHM.md)
 
 ## Keep your workspace on your computer
 
@@ -139,7 +154,7 @@ Once `/health/ready` returns HTTP 200, open `/admin/login` on your server to con
 | --- | --- |
 | Explore the workspace | [Product overview](docs/product/overview_en.md) · [CLI](packages/cli/README.md) |
 | Deploy or upgrade | [Docker](docs/quick-deploy_en.md) · [NAS, backups and migration](docs/ops/deploy_en.md) · [Shell sandbox](apps/web-host/deploy/bubblewrap/README.md) |
-| Extend the Agent | [Agent guide](docs/agent/en/00-INDEX.md) · [Tools and skills](docs/agent/en/05-TOOLS-AND-SKILLS.md) · [Messaging](docs/agent/en/08-CHANNELS.md) |
+| Extend the Agent | [Agent guide](docs/agent/en/00-INDEX.md) · [External agents](docs/agent/en/14-EXTERNAL-AGENTS.md) · [Collaboration](docs/agent/en/15-AGENT-COLLABORATION.md) · [Tools and skills](docs/agent/en/05-TOOLS-AND-SKILLS.md) · [Messaging](docs/agent/en/08-CHANNELS.md) |
 | Understand what the Agent remembers | [Context](docs/agent/en/04-CONTEXT-ENGINEERING.md) · [Knowledge retrieval](docs/agent/en/06-RAG-AND-KNOWLEDGE.md) · [Memory](docs/agent/en/07-MEMORY-AND-REFLECTION.md) |
 | Work on the code | [Architecture](docs/architecture/README.md) · [Shared UI](docs/frontend/README.md) · [Core](packages/core/README.md) · [Desktop](apps/desktop/README.md) · [Web Host](apps/web-host/README.md) |
 
@@ -173,3 +188,5 @@ For server work, follow the [Web Host setup guide](apps/web-host/README.md). Des
   <img src="docs/assets/QRCode/QQGroup.jpg" width="148" alt="Scan with QQ to join the Gugu group"><br>
   <strong>QQ group</strong> · 699484238
 </p>
+
+See the [session tools](packages/agent/src/tools/sessions/README.md) and [attachment tools](packages/agent/src/tools/README.md) for per-run model bindings and batch save receipts.

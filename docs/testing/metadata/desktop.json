@@ -1,4 +1,20 @@
 {
+  "apps/desktop/tests/memory-pressure.test.ts": {
+    "domain": "desktop-agent",
+    "layer": "L1",
+    "owner": "apps/desktop/src/main/platform",
+    "productionEntry": "apps/desktop/src/main/platform/memory-pressure.ts",
+    "keyBehavior": "监听系统内存压力事件并按防抖策略触发空闲资源回收",
+    "ci": "desktop-node"
+  },
+  "apps/desktop/tests/external-tools.test.ts": {
+    "domain": "desktop-agent",
+    "layer": "L2",
+    "owner": "apps/desktop/src/main/modules/external-agents",
+    "productionEntry": "apps/desktop/src/main/modules/external-agents/local-tools.ts",
+    "keyBehavior": "外部会话仅能发现授权查询，输出排除正文、指令与本机路径，分页中撤权立即停止",
+    "ci": "desktop-node"
+  },
   "apps/desktop/tests/files.test.ts": {
     "domain": "desktop-files",
     "layer": "L2",
@@ -67,7 +83,7 @@
     "domain": "desktop",
     "layer": "L1",
     "owner": "apps/desktop",
-    "productionEntry": "packages/core/src/data/sqlite.ts；packages/core/src/agent/sessions/desktop.ts；packages/core/src/agent/run/sqlite-admission.ts",
+    "productionEntry": "packages/core/src/data/sqlite.ts；packages/core/src/sessions/desktop.ts；packages/agent-store/src/run/sqlite/admission.ts",
     "keyBehavior": "桌面聊天能读取已持久化的 MCP 确认，撤权后拒绝准备",
     "ci": "desktop-node"
   },
@@ -142,5 +158,125 @@
     "productionEntry": "桌面端 Agent 删除文件与删除项目工具 → Core 删除与撤销栈",
     "keyBehavior": "删除前整体核对目标并经过确认；删除项目连同项目目录移入回收站；撤销可恢复项目、同批日历活动与项目目录，目录搬移失败不留半恢复中间态",
     "ci": "desktop-node"
+  },
+  "apps/desktop/tests/local-search.test.ts": {
+    "domain": "desktop",
+    "layer": "L2",
+    "owner": "apps/desktop",
+    "productionEntry": "apps/desktop/src/main/modules/auth/store.ts",
+    "keyBehavior": "本地搜索索引与加密存储边界",
+    "ci": "desktop-node"
+  },
+  "apps/desktop/tests/run-latency.test.ts": {
+    "domain": "desktop",
+    "layer": "L2",
+    "owner": "apps/desktop",
+    "productionEntry": "apps/desktop/src/main/modules/agent/paid-search-host.ts",
+    "keyBehavior": "搜索发现并发合并、账号隔离、失败保留快照、执行实时授权与隔离首块基准",
+    "ci": "desktop-node"
+  },
+  "apps/desktop/tests/session-decisions.test.ts": {
+    "domain": "desktop",
+    "layer": "L2",
+    "owner": "apps/desktop",
+    "productionEntry": "apps/desktop/src/main/modules/agent/run/runner.ts",
+    "keyBehavior": "跨会话权限作用域、归属校验和静默跟踪",
+    "ci": "desktop-node"
+  },
+  "apps/ui/tests/desktop/external-model-picker.test.ts": {
+    "domain": "desktop",
+    "layer": "L2",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/desktop/external-agents/components/ExternalComposer.vue",
+    "keyBehavior": "外部会话模型的选择与显示",
+    "ci": "frontend"
+  },
+  "apps/ui/tests/desktop/external-voice.test.ts": {
+    "domain": "desktop",
+    "layer": "L2",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/desktop/external-agents/components/ExternalComposer.vue",
+    "keyBehavior": "外部会话输入区语音入口",
+    "ci": "frontend"
+  },
+  "apps/ui/tests/desktop/external-references.test.ts": {
+    "domain": "desktop",
+    "layer": "L1",
+    "owner": "apps/ui/src/desktop/external-agents/utils/turnReferences.ts",
+    "productionEntry": "apps/ui/src/desktop/external-agents/utils/turnReferences.ts",
+    "keyBehavior": "外部会话仅带入已选引用内容",
+    "ci": "frontend"
+  },
+  "apps/desktop/tests/native-inbox.test.ts": {
+    "domain": "desktop-agent",
+    "layer": "L2",
+    "owner": "apps/desktop/src/main/modules/agent",
+    "productionEntry": "apps/desktop/src/main/modules/agent/sessions/session-delivery.ts",
+    "keyBehavior": "校验桌面原生收件箱投递与去重状态机",
+    "ci": "desktop-node"
+  },
+  "apps/desktop/tests/renderer-health.test.ts": {
+    "domain": "desktop-shell",
+    "layer": "L1",
+    "owner": "apps/desktop/src/main",
+    "productionEntry": "apps/desktop/src/main/index.ts",
+    "keyBehavior": "校验桌面渲染进程健康检测与恢复逻辑",
+    "ci": "desktop-node"
+  },
+  "apps/ui/tests/desktop/agent-message-brand.test.ts": {
+    "domain": "desktop-external-agents",
+    "layer": "L1",
+    "owner": "apps/ui/src/desktop/external-agents",
+    "productionEntry": "apps/ui/src/desktop/external-agents/components/AgentDriverIcon.vue",
+    "keyBehavior": "外部智能体消息来源与驱动图标展示一致性",
+    "ci": "frontend"
+  },
+  "apps/ui/tests/desktop/external-session-unread.test.ts": {
+    "domain": "desktop-external-agents",
+    "layer": "L1",
+    "owner": "apps/ui/src/desktop/external-agents",
+    "productionEntry": "apps/ui/src/desktop/external-agents/composables/useExternalAgents.ts",
+    "keyBehavior": "外部智能体会话未读状态更新与切换清除",
+    "ci": "frontend"
+  },
+  "apps/desktop/tests/attachment-recovery.test.ts": {
+    "domain": "desktop-agent",
+    "layer": "L2",
+    "owner": "apps/desktop/src/main/modules/agent/tools",
+    "productionEntry": "apps/desktop/src/main/modules/agent/tools/attachment-tools.ts",
+    "keyBehavior": "桌面 IM 附件预检不占位，平台超时与回执写入失败后重开数据库不重复外发",
+    "ci": "desktop-node"
+  },
+  "apps/desktop/tests/attachment-tools.test.ts": {
+    "domain": "desktop-agent",
+    "layer": "L2",
+    "owner": "apps/desktop/src/main/modules/agent/tools",
+    "productionEntry": "apps/desktop/src/main/modules/agent/tools/attachment-tools.ts",
+    "keyBehavior": "桌面 IM 批量不能越过单文件确认，自动模式逐项投递、手动模式整批确认，授权绑定文件身份且不可重放",
+    "ci": "desktop-node"
+  },
+  "apps/desktop/tests/gateway-media-boundary.test.ts": {
+    "domain": "desktop-packaging",
+    "layer": "L1",
+    "owner": "apps/desktop/scripts/build/prepare-sidecar.ts",
+    "productionEntry": "apps/desktop/scripts/build/build-agent-runtime.ts",
+    "keyBehavior": "agent 运行时对 gateway 的引用都落在 sidecar 随包的 media 子路径内",
+    "ci": "desktop"
+  },
+  "apps/ui/tests/desktop/codex-questions.test.ts": {
+    "domain": "desktop",
+    "layer": "L2",
+    "owner": "apps/ui/src/desktop/",
+    "productionEntry": "apps/ui/src/desktop/",
+    "keyBehavior": "Codex 提问卡展示与提交",
+    "ci": "ui"
+  },
+  "apps/ui/tests/desktop/session-list-recovery.test.ts": {
+    "domain": "desktop",
+    "layer": "L2",
+    "owner": "apps/ui/src/desktop/",
+    "productionEntry": "apps/ui/src/desktop/",
+    "keyBehavior": "桌面会话列表恢复与账号切换",
+    "ci": "ui"
   }
 }

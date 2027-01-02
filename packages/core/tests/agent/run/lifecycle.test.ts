@@ -1,6 +1,6 @@
 import { expect,it } from 'vitest'
-import type { RunStatus } from '../../../src/agent/models.js'
-import { assertRunTransition } from '../../../src/agent/run/lifecycle.js'
+import type { RunStatus } from '@gugu/agent/models'
+import { assertRunTransition } from '@gugu/agent/harness/lifecycle/transition'
 
 it.each(['completed', 'cancelled', 'failed', 'unknown'] as const)('终态%s不能被迟到回调重新打开', status => {
   expect(() => assertRunTransition(status, 'running')).toThrow('运行状态转换无效')

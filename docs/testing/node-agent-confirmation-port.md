@@ -16,7 +16,7 @@
 | `.../persistence/agent-trusted-prompt-descriptions.ts` | 从可信 store 读取 confirmation intent，以已有 target identity 和创建确认码端口构造固定确认/取消按钮；凭据交互另有 owner-scoped 查询 | `createConfirmation` 是注入端口；确认码成功创建不证明授权检查、危险业务执行或版本验证已接通 |
 | `.../persistence/agent-interaction-activate-postgres.ts` | 同事务绑定 prompt/action 与 Run，确认交互禁止自定义文本；重复激活校验旧绑定；按队列轮到前台后激活 | 交互 prompt 不是领域资源锁；不能在用户等待期间一直持有业务事务或将原模型参数当可信意图 |
 | Core `agent/interactions/consume-action.ts`、Web Host `persistence/agent-interaction-consume-postgres.ts` | Core 处理过期、取消、一次性消费与重放；Host 提供 owner/prompt 限定、action 行锁及确认码兑换。现有命令动作只支持工作区删除与文件系统授权 | 通用危险 Agent 工具不能塞入现有 `command_action` 分支绕过 Tools；PG 与注入的 Redis 兑换不天然属于同一原子事务 |
-| `packages/core/src/agent/interactions/coordinator.ts` | 可信 resolution 绑定 pending interaction、校验类型、原子 checkpoint 消费 receipt；确认成功直接继续原调用，取消/过期收尾不再调用业务；秘密值不进 Canonical | Harness 只验证交互编排，Tools 仍须核验意图、授权和实际资源；`status=confirmed` 本身不是可执行授权 |
+| `packages/agent/src/interactions/coordinator.ts` | 可信 resolution 绑定 pending interaction、校验类型、原子 checkpoint 消费 receipt；确认成功直接继续原调用，取消/过期收尾不再调用业务；秘密值不进 Canonical | Harness 只验证交互编排，Tools 仍须核验意图、授权和实际资源；`status=confirmed` 本身不是可执行授权 |
 | `.../persistence/agent-interaction-resume-postgres.ts` | 持久恢复队列和 Run interaction receipt 查询 | 这是交互回答消费收据，不是危险业务已经提交的凭证 |
 
 上表 `...` 均为 `apps/web-host/src/modules/agent-sessions/`，禁止重复创建第二套确认 UI、token store、交互 worker 或 Agent 调度框架。
@@ -102,7 +102,7 @@ Python 重点基准包括 `backend/tests/agent/test_confirm_gate.py`、`test_int
 
 ## Core 核验边界实现（2026-11-14 状态）
 
-`packages/core/src/agent/tools/confirmation.ts` 新增 `createConfirmationGate`。该实现仅准备/核验可信持久意图，返回受限的 intentId/operationId 引用，不消费授权 claim、不执行 mutation，也不会使注册器开放危险工具。
+`packages/agent/src/tools/confirmation.ts` 新增 `createConfirmationGate`。该实现仅准备/核验可信持久意图，返回受限的 intentId/operationId 引用，不消费授权 claim、不执行 mutation，也不会使注册器开放危险工具。
 
 Host须提供可信时钟、最新授权epoch、prepare/load/inspect端口。意图与收据要求schemaVersion=2，包含完整owner/session/run/round/call/tool与规范化输入摘要绑定、purpose/action、目标/版本摘要、有效期。prepare必须先通过共享领域服务解析目标，再可靠保存；load须通过现有服务核验receipt，不信任resolution.value。inspect按原意图的固定目标复查当前归属、版本和级联集合。输入摘要必须由可信规范化层生成，不能直接读取模型的digest/confirm/targets字段作为授权。
 

@@ -289,7 +289,7 @@ describe('文件浏览 0.20.4 视觉回归契约', () => {
   it('列表行布局不会再被 global reset 清零，并保留当前列排布而不是回退 20.4', () => {
     expect(filesListRows).toContain('--file-list-inline-inset: var(--space-xs);')
     expect(filesListRows).toContain('padding-inline: var(--file-list-inline-inset);')
-    expect(filesListRows).toContain('column-gap: 8px;')
+    expect(filesListRows).toContain('column-gap: var(--space-sm);')
     expect(filesListRows).toContain('padding: 0 var(--space-md) var(--space-sm);')
     expect(filesListRows).toContain('padding: var(--space-sm) var(--space-md);')
     expect(filesListRows).toContain(':is(.file-list .list-row, .file-list-view .list-row')
@@ -300,7 +300,8 @@ describe('文件浏览 0.20.4 视觉回归契约', () => {
   })
 
   it('列表 compact proxy 只会收窄，窄项目文件区不会抓起一帧反向变宽', () => {
-    expect((runtimeSetup.match(/width: 'min\(300px, 100%\)'/g) ?? []).length).toBe(2)
+    expect(runtimeSetup).toContain("const compactWidth = 'min(300px, 100%)'")
+    expect(runtimeSetup.match(/width: compactWidth\b/g)).toHaveLength(2)
     expect(runtimeSetup).not.toContain("width: 'min(300px, calc(100vw - 48px))'")
   })
 

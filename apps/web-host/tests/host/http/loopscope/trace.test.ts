@@ -13,16 +13,18 @@ test('开启后 Host 仅传 Core 通用观测到受信 Collector transport', asy
   const requests: { url: string; body: Record<string, unknown> }[] = []
   const trace = createWebLoopScopeTrace({ enabled: 'yes', endpoint: 'http://collector.test', transport: {
     async request(input) {
-      requests.push({ url: input.url, body: input.body as Record<string, unknown> })
+      requests.push({ url: input.url, body: input.body instanceof Uint8Array
+        ? JSON.parse(new TextDecoder().decode(input.body)) : input.body as Record<string, unknown> })
       return { status: 200, headers: {}, body: (async function* () {})(), cancel() {} }
     },
   } })
   assert.ok(trace)
   trace.observation.record({ identity: { ownerId: 'owner-fixture', sessionId: 'session-fixture', runId: 'run-fixture' },
     kind: 'run', name: 'started', at: 1_800_000_000_000, status: 'running', spanId: 'run-fixture' })
-  await new Promise(resolve => setTimeout(resolve, 20))
+  trace.forSource('im').record({ identity: { ownerId: 'owner-fixture', sessionId: 'session-fixture', runId: 'im-run' },
+    kind: 'run', name: 'started', at: 1_800_000_000_000, status: 'running', spanId: 'im-run' })
   await trace.close()
   assert.equal(requests[0]?.url, 'http://collector.test/api/collector/runs')
-  assert.equal(requests[0]?.body.session_key, 'gugu:web:session-fixture')
+  assert.deepEqual(requests.map(item => item.body.session_key).sort(), ['gugu:im:session-fixture', 'gugu:web:session-fixture'])
   assert.equal(JSON.stringify(requests).includes('owner-fixture'), false)
 })

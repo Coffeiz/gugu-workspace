@@ -4,23 +4,27 @@ import { createNodeProviderTransport, desktopTransportOptions } from '@gugu/mode
 import { createDesktopRunModelTransport } from '@gugu/core/desktop/model-transport'
 import { createHash, randomUUID } from 'node:crypto'
 import { CoreError, DEFAULT_LLM_CONTEXT_TOKENS } from '@gugu/core/contracts'
-import { stableJson } from '@gugu/core/agent'
-import { readAgentPrompt, readAgentPromptSet } from '@gugu/core/agent/context/prompts'
-import { agentPromptPreferenceFields } from '@gugu/core/agent'
-import { createWebAgentContextBuilder } from '@gugu/core/agent'
+import { stableJson } from '@gugu/agent/context/history/canonical-history'
+import { readAgentPromptSet } from '@gugu/agent/context/prompts'
+import { agentPromptPreferenceFields } from '@gugu/agent/context/prompt-format'
+import { createWebAgentContextBuilder } from '@gugu/agent/context/builder'
 import type { ProviderConfig } from '@gugu/model-gateway/providers'
 import { ProviderError, providerErrorMessage } from '@gugu/model-gateway/providers'
 import { ProviderStreamSanitizer, stripThinking } from '@gugu/model-gateway/providers'
 import { type NodeProviderTransportOptions } from '@gugu/model-gateway/providers/transport/node'
 import { readDesktopScheduleImTargets, type DesktopScheduleImTarget } from '@gugu/core/host/tasks'
 import type { ScheduledTaskExecutionPlan } from '@gugu/core/tasks/execution-read'
-import type { ToolDefinition } from '@gugu/core/tools'
-import { sceneAllowsPrompt } from '@gugu/core/agent'
-import { createScheduledMcpToolResources, createScheduledTaskContextLoader, createScheduledTaskAgentAttempt, createScheduledTaskHarness, createScheduledTaskExecution, createScheduledOwnerToolDefinitions, createScheduledTaskRunToolPorts, createScheduledTaskSkillRuntime } from '@gugu/core/agent/scenes/task'
-import type { RunIdentity } from '@gugu/core/agent'
-import type { DesktopAgentRuntimePort } from '@gugu/core/host/storage'
-import type { AgentObservationPort } from '@gugu/core/agent'
-import type { CanonicalRunContext } from '@gugu/core/agent'
+import type { ToolDefinition } from '@gugu/agent/tools/contracts'
+import { createScheduledMcpToolResources } from '@gugu/agent-host/tools/scheduled-mcp'
+import { createScheduledTaskContextLoader } from '@gugu/agent/scenes/task/owner-context'
+import { createScheduledTaskAgentAttempt, createScheduledTaskExecution } from '@gugu/agent/scenes/task/execute'
+import { createScheduledTaskHarness } from '@gugu/agent/scenes/task/agent-harness'
+import { createScheduledTaskRunToolPorts } from '@gugu/agent-host/tools/scheduled'
+import { createScheduledTaskSkillRuntime } from '@gugu/agent/scenes/task/skills'
+import type { RunIdentity } from '@gugu/agent/models'
+import type { DesktopAgentRuntimePort } from '@gugu/agent-host/desktop/agent-port'
+import type { AgentObservationPort } from '@gugu/agent/observation'
+import type { CanonicalRunContext } from '@gugu/agent/models'
 import type { SqlDataRuntime } from '@gugu/core/data'
 
 const digest = (value: unknown) => createHash('sha256').update(stableJson(value)).digest('hex')
@@ -47,7 +51,6 @@ export function createDesktopScheduledAgent(options: {
 }): DesktopAgentRuntimePort['runScheduledInstruction'] {
   const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone
   const clock = { now: () => new Date(), timezone: async () => timezone }
-  const definitions = createScheduledOwnerToolDefinitions(options.core, clock)
   return async (task, isTrial, assertLease) => {
     await assertLease()
     const targets = readDesktopScheduleImTargets(task.deliveryTargets, task.channels)
@@ -72,10 +75,10 @@ export function createDesktopScheduledAgent(options: {
       attempt: createScheduledTaskAgentAttempt<CanonicalRunContext>(async ({ prompt }) => {
         const identity = { ownerId: task.ownerId, sessionId: `scheduled-task:${task.id}`, runId: randomUUID() }
         const accessScopeHash = digest(identity)
-        const ownerDefinitions = task.groupScope ? definitions : await options.ownerTools(config, identity, assertTarget)
+        const ownerDefinitions = await options.ownerTools(config, identity, assertTarget)
         await assertTarget()
         const skills = await createScheduledTaskSkillRuntime({
-          ...await options.skillResources(identity), identity, channels: task.channels, groupChat: Boolean(task.groupScope),
+          ...await options.skillResources(identity), identity, channels: task.channels,
         })
         const mcpRuntime = createDesktopMcpAgentRuntime(options.core.db, task.ownerId, createDesktopMcpCrypto(options.databasePath), {
           transport: () => createNodeProviderTransport(desktopTransportOptions(false, options.resolveProxy)),
@@ -110,8 +113,6 @@ export function createDesktopScheduledAgent(options: {
                   staticPrompt: (selection, _identity, style) => ({
                     ...readAgentPromptSet(options.promptDirectory), timezone, skillIndex, now: clock.now(),
                     locale: selection.locale, groupChat: selection.groupChat, scene: selection.scene,
-                    smartView: sceneAllowsPrompt(selection.scene ?? 'default', 'smart_view')
-                      ? readAgentPrompt('smart_view.md', options.promptDirectory) : undefined,
                     ...agentPromptPreferenceFields(style),
                   }),
                   sessionInfo: () => ({}),
@@ -123,7 +124,7 @@ export function createDesktopScheduledAgent(options: {
               return context
             },
             references: { async dehydrate(entry) { return entry.message }, async hydrate(entry) { return entry.message } },
-            finalization: { async complete() {} },
+            finalization: { requestMode: 'summary', async complete() {} },
             preparation: { async buildRag() { return { tail: [] } } },
             prepareRequest: unavailable, compaction: { summarize: unavailable }, currentRequest: () => null,
             stageContinuation: unavailable, async releaseContinuations() {}, diagnoseCompactionFailure() {},

@@ -10,6 +10,7 @@
     ".": "./dist/index.js",
     "./models": "./dist/models.js",
     "./overflow": "./dist/overflow.js",
+    "./run-failure": "./dist/run-failure.js",
     "./redaction": "./dist/redaction.js",
     "./projection": "./dist/projection.js",
     "./strip": "./dist/strip.js",

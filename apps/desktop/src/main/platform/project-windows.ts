@@ -2,7 +2,7 @@ import { DESKTOP_CHANNELS, type DesktopProjectDetails } from '@gugu/core/desktop
 import { BrowserWindow, ipcMain, screen, type IpcMainInvokeEvent } from 'electron'
 import { projectWindowChannels as channels } from '@gugu/desktop-contracts'
 import { DesktopError, desktopReply } from '../core-host.js'
-import { createProjectWindowBoundsStore, desktopWindowMaterial, fitProjectWindowBounds, presentDesktopSecondaryWindow, secureWindow, trustedCaller, windowOptions } from './windows.js'
+import { createProjectWindowBoundsStore, desktopWindowMaterial, fitProjectWindowBounds, presentDesktopSecondaryWindow, resolveMainWindowBoundsToSave, secureWindow, trustedCaller, windowOptions } from './windows.js'
 
 const projectFileActions = new Set(['list', 'reference', 'mkdir', 'upload', 'move-dropped', 'copy', 'move', 'trash', 'undo-trash', 'redo-trash', 'download', 'reveal', 'open', 'search'])
 
@@ -26,12 +26,30 @@ export function registerProjectWindows(options: {
 }) {
   const ipc = options.ipc ?? ipcMain
   const boundsStore = createProjectWindowBoundsStore(options.dataDirectory)
+  let boundsSaveTimer: ReturnType<typeof setTimeout> | undefined
   function saveBounds(window: BrowserWindow) {
+    clearTimeout(boundsSaveTimer)
+    boundsSaveTimer = undefined
+    if (window.isDestroyed()) return
     try {
-      boundsStore.save(window.getNormalBounds())
+      const next = resolveMainWindowBoundsToSave({
+        bounds: window.getBounds(),
+        normalBounds: window.getNormalBounds(),
+        minimized: window.isMinimized(),
+        maximized: window.isMaximized(),
+        fullScreen: window.isFullScreen(),
+        displayIdFor: rect => screen.getDisplayMatching(rect).id,
+      })
+      if (next && next.x !== undefined && next.y !== undefined) {
+        boundsStore.save({ x: next.x, y: next.y, width: next.width, height: next.height })
+      }
     } catch {
       console.warn('无法保存项目窗口位置和尺寸')
     }
+  }
+  function scheduleSaveBounds(window: BrowserWindow) {
+    clearTimeout(boundsSaveTimer)
+    boundsSaveTimer = setTimeout(() => saveBounds(window), 150)
   }
 
   const windows = new Map<number, { window: BrowserWindow; url: string; verified: Promise<boolean> }>()
@@ -86,6 +104,8 @@ export function registerProjectWindows(options: {
     const verified = verification.then(() => true, () => false)
     windows.set(id, { window, url: url.href, verified })
     let ready = false
+    window.on('resize', () => { if (ready) scheduleSaveBounds(window) })
+    window.on('move', () => { if (ready) scheduleSaveBounds(window) })
     window.on('close', event => {
       if (!ready) return
       if (options.quitting() || window.webContents.isCrashed()) {

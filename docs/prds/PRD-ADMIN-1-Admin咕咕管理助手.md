@@ -8,7 +8,7 @@
 > 关联模块：`apps/ui/src/web/layouts/AdminLayout.vue`、`apps/ui/src/web/views/Admin/`、`apps/web-host/src/modules/admin/`、`packages/core/src/agent/tools/`
 > 背景参考：`agentskills/design/references/admin-design.md`、`docs/prds/README.md`
 
-首版从 [Admin 布局](../../apps/ui/src/web/layouts/AdminLayout.vue) 核对入口。即使复用聊天界面，仍需独立验证管理员身份、数据脱敏和审计。[AGENT-11](PRD-AGENT-11-Agent解耦与桌面智能体接入.md) 的桌面智能体不能提供管理端授权。
+首版从 [Admin 布局](../../apps/ui/src/web/layouts/AdminLayout.vue) 核对入口。即使复用聊天界面，仍需独立验证管理员身份、数据脱敏和审计。[AGENT-11](completed/%5B已完成%5DPRD-AGENT-11-Agent解耦与桌面智能体接入.md) 的桌面智能体不能提供管理端授权。
 
 ## 0. 实际状态
 

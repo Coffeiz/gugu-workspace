@@ -6,7 +6,7 @@ import { utc } from '../../data/codec.js'
 import type { ExternalCalendarEvent } from '../sync/contracts.js'
 
 export interface CalendarReadOptions { readonly signal?: AbortSignal }
-export interface AgentEventQuery { from?: string; to?: string; type?: string; limit: number; subscription?: string }
+export interface AgentEventQuery { titleQuery?: string; from?: string; to?: string; type?: string; limit: number; skipReminders?: boolean; subscription?: string }
 export interface AgentSubscriptionEvent {
   event: ExternalCalendarEvent
   subscriptionId: string

@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
-import { formatAttachmentReferences } from '../../../src/agent/context/history/ordering.js'
-import { sanitizeMediaPayload } from '../../../src/agent/context/messages/media.js'
+import { formatAttachmentReferences } from '@gugu/agent/context/history/ordering'
+import { sanitizeMediaPayload } from '@gugu/agent/context/messages/media'
 import { renderOpenaiHistory } from '@gugu/model-gateway/providers/openai/history'
 import { projectAnthropicHistory } from '@gugu/model-gateway/providers/anthropic/history'
 import { adapterFor } from '@gugu/model-gateway/providers/registry'
-import { resolveCurrentTurnImages, resolveCurrentTurnTextAttachments } from '../../../src/agent/attachments/current-turn.js'
+import { resolveCurrentTurnImages, resolveCurrentTurnTextAttachments } from '@gugu/agent/attachments/current-turn'
 
 const attachment = {
   attach_id: 'synthetic-attach', name: '设计稿', ext: 'txt', mime: 'text/plain',

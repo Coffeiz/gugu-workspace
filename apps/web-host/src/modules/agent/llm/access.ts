@@ -1,5 +1,6 @@
 import { createHmac } from 'node:crypto'
-import { contextAccessScopeHash, type ContextSourceSelection, type HistoryIdentity } from '@gugu/core/agent'
+import { contextAccessScopeHash } from '@gugu/agent/context/prepare'
+import { type ContextSourceSelection, type HistoryIdentity } from '@gugu/agent/models'
 /** 仅使用可信版本号，不把密钥或配置原文用于身份计算。 */
 export function agentAccessScopeHash(secret: string, ownerId: string, revisions: { permissions: string; model: string; credentials: string }, contextBinding = 'owner'): string {
   if (!secret || !ownerId || !revisions.permissions || !revisions.model || !revisions.credentials) throw new TypeError('访问范围版本无效')

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import type { RunIdentity, ToolCall, ToolResult } from '@gugu/core/agent'
+import type { RunIdentity, ToolCall, ToolResult } from '@gugu/agent/models'
 import { createWebAgentToolPorts } from '../../../src/modules/agent/run/reconstruct.js'
 
 const lease = { identity: { ownerId: 'owner-a', sessionId: '17', runId: 'run-a' } }

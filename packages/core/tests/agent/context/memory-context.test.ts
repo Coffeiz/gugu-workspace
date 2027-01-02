@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createHash } from 'node:crypto'
-import { loadAgentMemoryContext } from '../../../src/agent/memory/context.js'
+import { loadAgentMemoryContext } from '@gugu/agent/memory/context'
 
 const owner = 'f17421a3-8520-4c8b-92e5-736882f4bd82'
 

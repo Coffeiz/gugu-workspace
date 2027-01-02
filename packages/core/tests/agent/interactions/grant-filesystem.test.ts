@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'vitest'
-import { createSessionFilesystemGrant } from '../../../src/agent/interactions/grant-filesystem.js'
+import { createSessionFilesystemGrant } from '@gugu/agent/interactions/grant-filesystem'
 
 const ownerId = '00000000-0000-4000-8000-000000000001'
 

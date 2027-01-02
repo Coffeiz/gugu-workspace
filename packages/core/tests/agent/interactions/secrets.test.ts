@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { normalizeSecretFields, resolvedSecretPromptResult, validateSecretValues } from '../../../src/agent/interactions/secrets.js'
+import { normalizeSecretFields, resolvedSecretPromptResult, validateSecretValues } from '@gugu/agent/interactions/secrets'
 
 describe('Agent 敏感字段交互规则', () => {
   it('规范字段定义并拒绝空、重复或超限字段', () => {

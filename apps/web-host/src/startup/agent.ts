@@ -1,46 +1,72 @@
-import { BackgroundShell, manageBackground } from '@gugu/core/agent'
+import { validateTransferImage } from '@gugu/gateway/media/image'
+import { DEFAULT_LLM_OUTPUT_TOKENS } from '@gugu/core/contracts'
+import { readTransferFiles } from '@gugu/core/host/sessions'
+import type { ReadTransfer } from '@gugu/agent/attachments/transfer'
+import { createWorkspaceFileReads } from '../modules/workspaces/files.js'
+import { boundPostgresSession } from '@gugu/agent-store/subagent/session-binding'
+import { withSessionDecisions } from '@gugu/agent-host/sessions/desktop'
+import { sessionAutomatic } from '@gugu/core/host/sessions'
+import { createViewedImageCache } from '@gugu/core/host/tools'
+import { bindMediaSource } from '@gugu/agent/tools/files/media-source'
+import {sessionCatalog} from '../modules/byok/service.js'
+import {configureSession} from '../modules/agent/tools/session-settings.js'
+import { BackgroundShell } from '@gugu/agent-host/sessions/shell'
+import { manageBackground } from '@gugu/core/host/sessions'
 import { createWebReflection } from './reflection.js'
-import { filterConfiguredAgentTools } from '@gugu/core/agent'
+import { filterConfiguredAgentTools } from '@gugu/agent/tools/configuration'
 import { createWebOwnerTools } from './owner-tools.js'
 import { modelNetwork } from '@gugu/model-gateway'
 import { sessionModelChoice } from '../modules/byok/model-catalog.js'
 import { createPostgresSessionDelivery } from '../modules/agent/tools/session-delivery.js'
-import { imOwnerCanConfirm } from '@gugu/core/agent/scenes/im'
+import { imOwnerCanConfirm } from '@gugu/agent/scenes/im/index'
 import { createMcpConfirmationPolicy } from '../modules/agent/tools/mcp/ports.js'
 import { createImAudioProcessor, videoProcessorPorts, type ImVoiceInput } from '@gugu/gateway/media'
 import { createImVoiceTranscriber } from '../modules/im/gateway/media/voice.js'
 import { createImVoiceSelection } from '../modules/im/gateway/media/config.js'
 import { createOrganizeMailTool, createUnpinMessageTool } from '@gugu/core/tools'
-import { createSessionPins, createPostgresAgentSessionDirectoryReader } from '@gugu/core/agent-sessions'
+import { createSessionPins } from '@gugu/core/agent-sessions'
+import { createPostgresAgentSessionDirectoryReader } from '@gugu/agent-store/sessions/session-tools'
 import { createWebScheduledShellBinding } from '../modules/scheduled-tasks/run/shell.js'
 import { createWebMailRuntime } from '../modules/mail/runtime.js'
-import { sceneAllowsPrompt } from '@gugu/core/agent'
 import { createWebProjectWorkspaceBinding } from '../modules/workspaces/project-links.js'
-import { registerWebSubagentStartup } from '../modules/agent/run/start.js'
+import { registerWebSubagentStartup } from '@gugu/agent-store/run/postgres/start'
 import { createWebAgentShell } from '../modules/agent/tools/shell/sandbox.js'
 import { createWebSearcherFileAccess } from '../modules/agent/tools/files/searcher.js'
-import { createPostgresInteractionActivator } from '../modules/agent/interactions/activate.js'
-import { agentDispatchReadyChannel, createAgentInbox, createDelegatedAgentHarness, searcherPreset, createSubagentDeliveryStore, createSubagentService, createSubagentServiceTools } from '@gugu/core/agent'
-import type { CanonicalRunContext, RunIdentity } from '@gugu/core/agent'
-import { connectProviderHarness } from '@gugu/core/providers'
-import { createToolRegistry, createHttpGetTool, createAgentShellTool, createListMailTool } from '@gugu/core/tools'
-import { createRedisAgentRunCancellationPort, isWebSubagentParentCancelled } from '../modules/agent/run/cancel.js'
-import { createPostgresAgentRunLeasePort } from '../modules/agent/run/lease.js'
-import { recordAgentUsage } from '../modules/agent/run/usage.js'
+import { createPostgresInteractionActivator } from '@gugu/agent-store/interaction/postgres/activate'
+import { agentDispatchReadyChannel } from '@gugu/agent-host/worker'
+import { createAgentInbox } from '@gugu/agent-store/subagent/inbox'
+import { createDelegatedAgentHarness } from '@gugu/agent/subagent/runner'
+import { searcherPreset } from '@gugu/agent/subagent/searcher/context'
+import { createSubagentDeliveryStore } from '@gugu/agent-store/subagent/registration'
+import { createSubagentService } from '@gugu/agent/subagent/service'
+import { createSubagentServiceTools } from '@gugu/agent-store/subagent/tools'
+import type { CanonicalRunContext, RunIdentity } from '@gugu/agent/models'
+import { connectProviderHarness } from '@gugu/agent/providers/index'
+import { createToolRegistry } from '@gugu/agent/tools/registry'
+import { createHttpGetTool } from '@gugu/agent/tools/web/index'
+import { createAgentShellTool } from '@gugu/agent/tools/shell/index'
+import { createListMailTool } from '@gugu/agent/tools/email/list'
+import { createRedisAgentRunCancellationPort } from '@gugu/agent-host/postgres/cancel'
+import { isWebSubagentParentCancelled } from '@gugu/agent-store/run/postgres/control'
+import { createPostgresAgentRunLeasePort } from '@gugu/agent-store/run/postgres/lease'
+import { recordAgentUsage } from '@gugu/agent-store/run/postgres/usage'
 import { mcpServiceReminder } from '@gugu/core/mcp/tool-directory'
 import { canvasConfirmationLabels, createPresentFileTool, createSaveAttachmentTool } from '@gugu/core/tools'
-import { type SerialWorker } from '../workers/admission.js'
+import { type SessionWorker } from '../workers/admission.js'
 import { createOwnerFileTools } from '../modules/agent/tools/owner.js'
-import { createAgentToolBrief } from '@gugu/core/agent/tool-brief'
+import { createAgentToolBrief } from '@gugu/agent/capabilities/brief'
 import type { ImOwnerToolFactory } from '../modules/agent/tools/registry.js'
 import { createWebRuntimeLog } from '../shared/log-files.js'
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { createNodeProviderTransport, createNodeProviderTransportFactory, isPublicAddress } from '@gugu/model-gateway/node'
 import { validateMcpEndpoint } from '@gugu/core/mcp/server-config'
 import { createSessionWorkspaceTargetReader } from '@gugu/core/workspaces/shell-target'
 import { resolveFileDirectoryRoot } from '../modules/workspaces/files.js'
 import { createTerminalWorkspaceMounts, sandboxTarget } from '../modules/terminals/sandbox/mounts.js'
-import { AgentRunError, agentPromptPreferenceFields, createFirstTurnTitleWriter, stableJson } from '@gugu/core/agent'
+import { AgentRunError } from '@gugu/agent/models'
+import { agentPromptPreferenceFields, projectChatFileWorkspace } from '@gugu/agent/context/prompt-format'
+import { createFirstTurnTitleWriter } from '@gugu/core/host/sessions'
+import { canonicalHistoryDigest as digest } from '@gugu/agent/context/history/digest'
 import { ProviderError, ProviderStreamSanitizer, providerErrorMessage, stripThinking } from '@gugu/model-gateway/providers'
 import { createMcpServerConfigLister } from '@gugu/core/mcp/server-list'
 import { createMcpSkillToolDirectory } from '../modules/mcp/skill-tool-directory.js'
@@ -52,7 +78,9 @@ import { createConfiguredByokEnvelope, readConfiguredByokMasterKeys } from '../m
 import { createPostgresAgentEmbeddingSettingsResolver } from '../modules/byok/store.js'
 import { createAgentRagEmbeddingTransportFactory } from '../modules/agent/rag/transport.js'
 import { createWebAgentSkillDeleteStorage } from '../modules/skills/agent-storage.js'
-import { createDurableFileSkillDeletePort, createFileSkillDeleteTool, describeFileSkillDeleteTarget } from '@gugu/core/tools'
+import { createDurableFileSkillDeletePort } from '@gugu/core/tools'
+import { createFileSkillDeleteTool } from '@gugu/agent/tools/skill-management/file-delete'
+import { describeFileSkillDeleteTarget } from '@gugu/agent/tools/skill-management/file-delete-target'
 import { createLocalAgentRememberPort } from '../modules/agent/tools/memory/write.js'
 import { createAgentSkillRuntimePorts, createBuiltinSkillDefinitions, createFileSkillDefinitions, formatBuiltinSkillIndex, isUserSkillBundleEnabled } from '@gugu/core/skills'
 import { createSafeEgressSettingsReader } from '../modules/admin/network.js'
@@ -62,13 +90,17 @@ import { createGlobalSearchOperations } from '@gugu/search'
 import { type WebUiConfig } from '../config.js'
 import { readConfigOverride, resolveConfigOverridePath } from '../adapters/config/config-override-file.js'
 import { createRedisLiveSubscription } from '../adapters/cache/redis-live-subscription.js'
-import { createKnowledgeDeleteTool, createProjectDeleteTool, createClientDeletePort, createMcpManagementTool, createMcpManagementCreateOperations, createMcpManagementRemoveOperations, createMcpManagementEditOperations, createScheduledTaskDeleteTool, formatScheduledTaskDeleteSummary, createWebLinkButtonDeliveryPort, createUndoLastActionTool } from '@gugu/core/tools'
+import { createKnowledgeDeleteTool } from '@gugu/agent/tools/knowledge/index'
+import { createProjectDeleteTool, createClientDeletePort, createMcpManagementTool, createMcpManagementCreateOperations, createMcpManagementRemoveOperations, createMcpManagementEditOperations, createScheduledTaskDeleteTool, formatScheduledTaskDeleteSummary } from '@gugu/core/tools'
+import { createWebLinkButtonDeliveryPort } from '@gugu/agent/tools/im/link-buttons'
+import { createUndoLastActionTool } from '@gugu/agent/tools/undo/index'
 import { createHostCoreUndoOperations } from '../modules/undo/service.js'
 import { createLocalSkillUndoStorage } from '../modules/skills/undo-storage.js'
 import { createLocalFileUndoStorage } from '../modules/files/storage/undo.js'
 import { createRuntimeUndoTransactionPort } from '@gugu/core/undo'
 import { createAgentMemoryVectorSearchFactory } from '../modules/agent/memory/vectors.js'
-import { createScheduledTaskContextLoader, scheduledTaskSupportsFileDelivery } from '@gugu/core/agent/scenes/task'
+import { createScheduledTaskContextLoader } from '@gugu/agent/scenes/task/owner-context'
+import { scheduledTaskSupportsFileDelivery } from '@gugu/agent/scenes/task/execute'
 import { createWebScheduledTaskAgentAttempt } from '../modules/scheduled-tasks/run/attempt.js'
 import { createWebScheduledTaskContextSources } from '../modules/scheduled-tasks/run/context.js'
 import { createWebScheduledTaskToolResources } from '../modules/scheduled-tasks/run/tools.js'
@@ -83,11 +115,11 @@ import { createAgentImChannelLoader } from '../modules/agent/context/channels.js
 import { createLocalPreferenceTextFiles } from '../modules/preferences/persistence/personality-files.js'
 import { createWebCurrentMessageMaterializer, createWebSteeredAttachmentResolver } from '../modules/agent/context/message.js'
 import { createWebHistoryImageReplayPort } from '../modules/agent/context/history-images.js'
-import { withHistoryImageReferences } from '@gugu/core/agent'
+import { withHistoryImageReferences } from '@gugu/agent/context/history/image-replay'
 import { formatAgentHistoryMessageTime } from '../modules/agent/context/time.js'
 import { createWebAgentReconstructor, createWebAgentRagResources } from '../modules/agent/run/reconstruct.js'
 import { createWebLoopScopeTrace } from '../modules/loopscope/trace.js'
-import { agentPromptDefaults, readAgentPrompt } from '@gugu/core/agent/context/prompts'
+import { agentPromptDefaults, readAgentPrompt, readAgentSmartViewPrompt } from '@gugu/agent/context/prompts'
 import { createWebAgentPromptReader } from '../modules/agent/context/prompts.js'
 import { createWebAgentMcpProductionPorts } from '../modules/agent/tools/mcp/production.js'
 import { createWebAgentRunLifecycle } from '../modules/agent/run/lifecycle.js'
@@ -95,28 +127,29 @@ import { createConfiguredWebAgentProviderBinding } from '../modules/agent/llm/co
 import { createWebAgentSearchPorts } from '../modules/agent/tools/search.js'
 import { createWebAgentCanvasWritePorts } from '../modules/agent/tools/canvas.js'
 import { createWebAgentConfirmationAuthorization, createWebAgentToolConfirmation, createWebDelegatedConfirmationAuthorization } from '../modules/agent/tools/confirm.js'
-import type { AgentRunBinding } from '@gugu/core/agent'
-import { createAgentShellSnapshotReader } from '../modules/agent/sandbox/snapshot.js'
+import type { AgentRunBinding } from '@gugu/agent/harness/lifecycle/reconstruct'
+import { createAgentShellSnapshotReader, readAgentSessionShell } from '../modules/agent/sandbox/snapshot.js'
 import { createPostgresTrustedIntentStore } from '../modules/agent/interactions/intents.js'
 import { createTrustedPromptDescriptions } from '../modules/agent/interactions/prompts.js'
-import { createAgentInteractionDescription } from '@gugu/core/agent'
-import { createPostgresInteractionProjection } from '../modules/agent/interactions/projection.js'
+import { createAgentInteractionDescription } from '@gugu/agent/interactions/prompt-description'
+import { createPostgresInteractionProjection } from '@gugu/agent-store/interaction/postgres/projection'
 import { createAgentInteractionRespondService } from '../modules/agent/interactions/respond.js'
 import { createRedisProviderContinuationStore } from '../modules/agent/run/continuation.js'
 import { createPostgresAgentInteractionCommandEffects } from '../modules/agent/interactions/effects.js'
 import { createAgentSecretInteractionService } from '../modules/agent/interactions/secret.js'
-import { createInteractionResumeEnqueuer } from '../modules/agent/interactions/resume.js'
-import { createPostgresSecretInteraction } from '../modules/agent/interactions/secrets.js'
-import { createPostgresAgentRunStore } from '../modules/agent/run/store.js'
-import { createPostgresAgentExecutionPhaseReader, createPostgresAgentDispatch, decryptAgentDispatchInput, type AgentDispatchLease } from '../modules/agent/run/dispatch.js'
+import { createInteractionResumeEnqueuer } from '@gugu/agent-store/interaction/postgres/resume'
+import { createPostgresSecretInteraction } from '@gugu/agent-store/interaction/postgres/secrets'
+import { createPostgresAgentRunStore } from '@gugu/agent-host/postgres/store'
+import { createPostgresAgentExecutionPhaseReader, createPostgresAgentDispatch, decryptAgentDispatchInput, type AgentDispatchLease } from '@gugu/agent-store/run/postgres/dispatch'
 import { bindWebImageGeneration } from '../modules/agent/tools/image-generation.js'
-import { createViewMediaTool, withViewMediaReferences } from '../modules/agent/tools/files/media.js'
-import { type ProviderRuntimeOptions } from '@gugu/core/providers'
+import { createWebMediaReaders, createViewMediaTool, withViewMediaReferences } from '../modules/agent/tools/files/media.js'
+import { createModelTransportPool, modelConnectionIdleMs } from '@gugu/model-gateway/providers/client-pool'
+import { type ProviderRuntimeOptions } from '@gugu/agent/providers/index'
 import { adapterFor } from '@gugu/model-gateway/providers'
 import { createWebAgentFilePresentPort } from '../modules/agent/tools/files/present.js'
 import { createWebAgentSaveAttachmentPort } from '../modules/agent/tools/files/save.js'
 import { createWebAgentRecentAttachmentsPort } from '../modules/agent/tools/files/recent.js'
-import { projectAgentRunEvent } from '../modules/agent/run/events.js'
+import { projectAgentRunEvent } from '@gugu/agent/harness/events/event-projection'
 import { createKyselyProjectCreateRuntime } from '@gugu/core/project-create-data'
 import {
 createPostgresProjectUpdateRuntime,
@@ -137,7 +170,8 @@ import { extractOfficeText } from '@gugu/core/files/office-text'
 import { createWebAgentDiskDownloadTool } from '../modules/agent/tools/files/download.js'
 import { createPublicAgentEgress } from '../adapters/network/safe-egress-proxy.js'
 import { createRedisAgentCancellationCommands, type RedisEventPublisher } from '../adapters/cache/redis-events.js'
-import { createWebAgentLog, writeTimestampedAgentDiagnostic } from '../modules/agent/run/diagnostics.js'
+import { createWebAgentLog } from '../modules/agent/run/diagnostics.js'
+import { writeTimestampedAgentDiagnostic } from '@gugu/agent-host/postgres/diagnostics'
 import { createSecurityEventFingerprint } from '../modules/admin/audit.js'
 import type { createMindServices } from './mind.js'
 import { booleanSetting, objectSetting, serverTimezoneSetting } from './settings.js'
@@ -146,6 +180,7 @@ import type { TaskWriteOptions } from '../modules/scheduled-tasks/store.js'
 import type { createWebScheduledAttachmentResources } from '../modules/scheduled-tasks/delivery/files.js'
 
 export interface AgentDependencies {
+  notifySessionOwner?(source:number,text:string,ownerId:string,sourceRun:string):Promise<boolean>
   config: WebUiConfig
   pool: Pool
   core: SqlDataRuntime
@@ -184,7 +219,7 @@ export interface AgentDependencies {
   scheduledAttachments: ReturnType<typeof createWebScheduledAttachmentResources>
   downloadAttachment: Parameters<typeof createWebAgentSaveAttachmentPort>[0]["downloadAttachment"]
   scheduledTaskWriteOptions: TaskWriteOptions
-  runAgent: SerialWorker
+  runAgent: SessionWorker
   scheduledWorkers(): { once: boolean; repeating: boolean }
   refreshScheduledWorkers(): Promise<void>
   readStateLabelOverrides: ReturnType<typeof createAgentStateLabelOverrides>
@@ -204,6 +239,7 @@ export async function createAgentServices(options: AgentDependencies) {
     bindImSubagentParent = binder
     wakeImSubagentParent = wake
   }
+  const sharedTransportPool = createModelTransportPool()
   let imOwnerTools: ImOwnerToolFactory | undefined
   let scheduledAttempt: ReturnType<typeof createWebScheduledTaskAgentAttempt> | null = null
   let agentRunLifecycle: ReturnType<typeof createWebAgentRunLifecycle> | null = null
@@ -277,7 +313,7 @@ export async function createAgentServices(options: AgentDependencies) {
     const interactionActivation = {
       ...createAgentInteractionDescription(trustedPrompts),
       ...(readMcpSettings().enabled === true ? {
-        async cancelPendingSecrets(client: PoolClient, identity: import('@gugu/core/agent').RunIdentity) {
+        async cancelPendingSecrets(client: PoolClient, identity: import('@gugu/agent/models').RunIdentity) {
           await client.query(`UPDATE mcp_secret_inputs SET status='cancelled', encrypted_payload='', payload_nonce='', encrypted_data_key=''
             WHERE user_id=$1 AND session_id=$2 AND status IN ('pending_choice','awaiting_secret')`, [identity.ownerId, identity.sessionId])
         },
@@ -305,8 +341,8 @@ export async function createAgentServices(options: AgentDependencies) {
         authorize: authorization.authorize,
         authorizeInTransaction: authorization.authorizeInTransaction,
         async describe(_binding, snapshot) {
-          if (action === 'generate_image' || action === 'call_mcp_tool' || action === 'organize_mail' || action === 'unpin_message' || action === 'send_email' || action === 'delete_knowledge' || action === 'update_mcp_server' || action === 'add_mcp_server'
-            || action === 'session_send' || action === 'permanent_delete'
+          if (action === 'image_search' || action === 'generate_image' || action === 'call_mcp_tool' || action === 'organize_mail' || action === 'unpin_message' || action === 'send_email' || action === 'delete_knowledge' || action === 'update_mcp_server' || action === 'add_mcp_server'
+            || action === 'session_interact' || action === 'agent_set' || action === 'agent_send' || action === 'permanent_delete'
             || action === 'delete_item' || action === 'restore_item'
             || action === 'create_scheduled_task' || action === 'update_scheduled_task' || action === 'shell' || action === 'background_task') {
             if (!snapshot.displaySummary) throw new Error('操作确认摘要不可用')
@@ -340,6 +376,27 @@ export async function createAgentServices(options: AgentDependencies) {
             const ids = snapshot.targetRefs?.skill
             if (ids?.length !== 1) throw new Error('技能删除确认目标无效')
             return { summary: await describeFileSkillDeleteTarget(config.storageLocalPath, _binding.ownerId, { id: ids[0] }, snapshot) }
+          }
+          if (action === 'note_delete' || action === 'canvas_delete_note') {
+            const ids = snapshot.targetIds?.nodeIds
+            if (!ids?.length) throw new Error('笔记删除确认目标无效')
+            const result = await pool.query<{ id: number; title: string | null; content_plain: string | null }>(
+              'SELECT id,title,content_plain FROM mind_nodes WHERE user_id=$1 AND deleted_at IS NULL AND id=ANY($2::int[]) ORDER BY id',
+              [_binding.ownerId, [...ids]],
+            )
+            const labelOf = (row: { id: number; title: string | null; content_plain: string | null }) => {
+              const raw = (row.title?.trim() || row.content_plain?.trim()?.split('\n')[0] || '').replace(/[\p{Cc}\p{Cf}]/gu, ' ').trim()
+              const clipped = Array.from(raw).slice(0, 60).join('')
+              return clipped || `未命名笔记 #${row.id}`
+            }
+            const byId = new Map(result.rows.map(row => [Number(row.id), labelOf(row)]))
+            const names = ids.map(id => byId.get(Number(id)) ?? `未命名笔记 #${id}`)
+            const visible = names.slice(0, 10).join('、') + (names.length > 10 ? `等 ${names.length} 篇` : '')
+            return {
+              summary: action === 'canvas_delete_note'
+                ? `将删除画布便签：${visible}，共 ${ids.length} 篇，并移除对应画布视图`
+                : `将删除笔记：${visible}，共 ${ids.length} 篇，此操作可恢复`,
+            }
           }
           if (action === 'delete_scheduled_task') {
             const ids = snapshot.targetIds?.task_id
@@ -502,6 +559,24 @@ export async function createAgentServices(options: AgentDependencies) {
       return snapshot?.facts.userEnabled
         ? shellMounts(identity.ownerId, snapshot.workspaceId, snapshot.facts.fullUserSandboxWrite, '.') : null
     }
+    const transferStorage = { db: core.db, validateImage: validateTransferImage, root: config.storageLocalPath, backend: 'postgres' as const }
+    const transferReads = createWorkspaceFileReads(pool, config.storageLocalPath)
+    function webTransfers(lease: AgentDispatchLease) {
+      const readFiles: ReadTransfer = async (identity, items, signal) => {
+        const current = () => lease.input.source === 'web' && identity.ownerId === lease.identity.ownerId
+          && identity.sessionId === lease.identity.sessionId && identity.runId === lease.identity.runId && dispatch.isCurrent(lease)
+        if (!await current()) throw new Error('附件来源未授权')
+        const files = await readTransferFiles(items, async path => {
+          if (path.startsWith('/personal/')) return transferReads.open(identity.ownerId, 'personal', path.slice(10))
+          if (!/^\/(project|workspace)\//u.test(path)) return null
+          return createWebMediaReaders({ authorize: async () => current(), mount: () => mountAgentMedia(identity, true) })
+            .openPath(identity, path, signal)
+        }, signal, { ...transferStorage, identity })
+        if (!await current()) throw new Error('附件来源已失效')
+        return files
+      }
+      return { ...transferStorage, readFiles }
+    }
     function mediaTool(lease: AgentDispatchLease, resolve: ProviderRuntimeOptions['resolve'], modelIdentity: string | null | undefined,
       authorize?: () => Promise<boolean>) {
       const transportFactory = createNodeProviderTransportFactory(modelNetwork(env))
@@ -514,6 +589,7 @@ export async function createAgentServices(options: AgentDependencies) {
         audio: audioProcessor, diagnose() {},
       })
       return createViewMediaTool({
+        cachePreview: createViewedImageCache(core.db, config.storageLocalPath, 'postgres'),
         model: async (identity, signal) => modelIdentity ? (await resolve(identity, modelIdentity, signal)).config : null,
         async video(selected, run) {
           const transport = transportFactory.snapshot(selected).create()
@@ -547,7 +623,7 @@ export async function createAgentServices(options: AgentDependencies) {
             event: 'agent.tools.shell_unavailable', attributes: { shellAvailabilityReason: reason } })
         } catch { /* 诊断日志不可影响工具装配。 */ }
       }
-      const authorizeFiles = async (identity: import('@gugu/core/agent').RunIdentity, signal: AbortSignal,
+      const authorizeFiles = async (identity: import('@gugu/agent/models').RunIdentity, signal: AbortSignal,
         report?: (reason: string) => void) => {
         signal.throwIfAborted()
         if (identity.ownerId !== lease.identity.ownerId || identity.sessionId !== lease.identity.sessionId
@@ -557,13 +633,9 @@ export async function createAgentServices(options: AgentDependencies) {
         signal.throwIfAborted()
         return true
       }
-      const readShell = async (identity: import('@gugu/core/agent').RunIdentity, report?: typeof diagnose) => {
-        const readScope = lease.input.source === 'web' ? readAgentShellSnapshot.interactiveWeb : readAgentShellSnapshot
-        const snapshot = await readScope(identity.ownerId, identity.sessionId, report)
-        if (snapshot && !snapshot.facts.userEnabled) report?.('user_disabled')
-        return snapshot?.facts.userEnabled ? snapshot : null
-      }
-      const read = async (identity: import('@gugu/core/agent').RunIdentity, signal: AbortSignal) => {
+      const readShell = (identity: RunIdentity, report?: typeof diagnose) =>
+        readAgentSessionShell(readAgentShellSnapshot, identity, lease.input.source === 'web', sessionAutomaticMode, report)
+      const read = async (identity: import('@gugu/agent/models').RunIdentity, signal: AbortSignal) => {
         if (!await authorizeFiles(identity, signal, diagnose)) return null
         const snapshot = await readShell(identity)
         signal.throwIfAborted()
@@ -627,12 +699,17 @@ export async function createAgentServices(options: AgentDependencies) {
       const canConfirm = web || (privateIm && imOwner.platform !== 'wechat')
       const confirmation = (action: string) => canConfirm ? makeConfirmation(lease, action, imAuthorize) : undefined
       const { accessVersion, authorizeRunWrite } = ownerAuthorization(lease, imAuthorize)
+      const automaticSessionWrite: NonNullable<Parameters<typeof configureSession>[3]> = async (tx, identity, signal) =>
+        !!await authorizeRunWrite(tx, identity, signal) && await sessionAutomaticMode(identity, tx)
+      const sessionConfirmation = imOwner && imOwnerCanConfirm(imOwner, !!imAuthorize, 'agent_set')
+        ? makeConfirmation(lease, 'agent_set', imAuthorize) : confirmation('agent_set')
       const calendarConfirmation = confirmation('delete_event')
       const mailConfirmation = confirmation('organize_mail')
       const unpinConfirmation = confirmation('unpin_message')
       const delivery = createPostgresSessionDelivery({
+        storageRoot: config.storageLocalPath,
         pool, db: core.db, dispatchSecret: config.secretKey, dispatchTtlSeconds: 604800,
-        pin: async identity => providerBinding.pin(identity, await sessionModelChoice(pool, identity)),
+        pin: async identity => providerBinding.pin(identity, ...await sessionModelChoice(pool, identity)),
         diagnose(identity, phase, error) {
           agentLog.diagnose('session_send_failed', { identity, phase, error })
         },
@@ -649,6 +726,7 @@ export async function createAgentServices(options: AgentDependencies) {
           }
         },
       })
+      delivery.sessionSend.readFiles = webTransfers(lease).readFiles
       const sessions = createPostgresAgentSessionDirectoryReader(pool, createPostgresAgentExecutionPhaseReader(pool))
       let webDownload: ReturnType<typeof createWebAgentDiskDownloadTool> | undefined
       if ((web || imOwner) && process.platform === 'linux') {
@@ -659,7 +737,39 @@ export async function createAgentServices(options: AgentDependencies) {
       }
       return {
         ...await ownerFileTools(lease, binding, canConfirm, imAuthorize),
-        sessions: delivery ? { ...sessions, receipt: delivery.receipt } : sessions,
+        sessions: web || imOwner ? withSessionDecisions({
+          ...sessions, receipt: delivery?.receipt,
+          configure: configureSession(core.db, () => sessionCatalog(core.db,pool,env,lease.identity.ownerId), sessionConfirmation, sessionConfirmation ? automaticSessionWrite : undefined),
+        }, {
+          db: core.db, backend: 'postgres', secret: config.secretKey, enabled: web || !!imOwner,
+          groupChat: imOwner?.chatType === 'group',
+          authorizeOwner: imOwner ? async identity => identity.ownerId === lease.identity.ownerId &&
+            identity.sessionId === lease.identity.sessionId && identity.runId === lease.identity.runId && !!await imAuthorize?.() : undefined,
+          automaticEnabled: config.workspaceRuntimeSettings.automaticModeEnabled,
+          baseline: async owner => config.workspaceRuntimeSettings.automaticModeEnabled &&
+            (await pool.query(`SELECT data_json::jsonb->'automatic_mode_enabled' = 'true'::jsonb AS automatic
+              FROM user_preferences WHERE user_id=$1`, [owner])).rows[0]?.automatic === true,
+          authorizeCreate: imOwner ? async () => !!await imAuthorize?.() : undefined,
+          confirm: sessionConfirmation, respond: imOwner && imOwnerCanConfirm(imOwner, !!imAuthorize, 'session_interact')
+            ? makeConfirmation(lease,'session_interact',imAuthorize) : confirmation('session_interact'),
+          firstSend:delivery?.sessionSend,
+          automaticSessionWrite,
+          initialSettings: { models: () => sessionCatalog(core.db,pool,env,lease.identity.ownerId) },
+          async cancelRun(identity, revision, signal, status){
+            signal.throwIfAborted()
+            const selected=await dispatch.requestCancel(identity.ownerId,identity.sessionId,identity.runId,{ revision, status })
+            if(!selected)return false
+            await childCancellation.request(selected)
+            await childCancellation.notify(selected)
+            await notifySubagent()
+            return true
+          },
+          async submit(owner,_target,_run,prompt,event,reply) {
+            if (!agentInteractionRespond?.resumeText) throw new Error('交互不可用')
+            if ('text' in reply) await agentInteractionRespond.resumeText(owner,prompt,reply.text,event)
+            else await agentInteractionRespond.respond(owner,prompt,reply.token,event,reply.selectedOptionIds,reply.customAnswer)
+          },
+        }) : { ...sessions, receipt: delivery?.receipt },
         sessionSend: delivery?.sessionSend,
         ...(canConfirm ? { ...confirmedOwnerTools(lease, imAuthorize), mcpManagement: ownerMcpManagement(lease, imAuthorize) } : {}),
         ...await commonTools(lease, timezone, calendarConfirmation && {
@@ -667,7 +777,7 @@ export async function createAgentServices(options: AgentDependencies) {
         }, imAuthorize, {
           create_scheduled_task: confirmation('create_scheduled_task'),
           update_scheduled_task: confirmation('update_scheduled_task'),
-        }, () => accessVersion(lease.identity)),
+        }, () => accessVersion(lease.identity), canConfirm ? confirmation('note_delete') : undefined),
         ...(web || imOwner ? { imageGeneration: await imageTool(lease, imAuthorize) } : {}),
         ...(webDownload ? { webDownload } : {}),
         ...((web || privateIm) ? {
@@ -714,12 +824,40 @@ export async function createAgentServices(options: AgentDependencies) {
         } : {}),
       }
     }
+    function ownerSearchPorts(lease: AgentDispatchLease, binding: Pick<AgentRunBinding, 'resolve' | 'selection'>,
+      authorize?: () => Promise<boolean>) {
+      const owner = lease.input.source === 'web' || (lease.input.source === 'im' && !!authorize)
+      const confirmation = owner && (lease.input.source !== 'im' || imOwnerCanConfirm(lease.input.im, !!authorize, 'image_search'))
+        ? makeConfirmation(lease, 'image_search', authorize) : undefined
+      const current = () => authorize ? authorize() : dispatch.isCurrent(lease)
+      return createWebAgentSearchPorts({
+        identity: lease.identity, binding, readSafeEgress, egress: publicWebEgress, secretKey: config.secretKey, digest,
+        research: {
+          pool, readConfig: () => readConfigOverride(overridePath), environment: env, timezone: serverTimezone,
+          schemaApplied: searchUsageSchemaApplied, imageStorageRoot: config.storageLocalPath,
+          durable: { core, authorize: ownerAuthorization(lease, authorize).authorizeRunWrite },
+          files: owner && bubblewrapRootfs ? {
+            open: bindMediaSource(createWebMediaReaders({
+              authorize: current, mount: identity => mountAgentMedia(identity, lease.input.source === 'web'),
+            })),
+            authorize: current,
+            automatic: () => sessionAutomaticMode(lease.identity),
+            confirmation: confirmation && {
+              gate: confirmation.gate,
+              claim: (ref, signal) => core.db.transaction().execute(tx => confirmation.claim(tx, ref, signal)),
+            },
+          } : undefined,
+          keyForVersion: version => confirmationKeys[String(version)] ?? '',
+        },
+      })
+    }
     imOwnerTools = async (lease, timezone, authorize, binding, verifiedOwner) => {
       if (lease.input.source !== 'im' || !verifiedOwner) return { tools: {} }
       const tools = await ownerRunTools(lease, timezone, binding, authorize)
+      const { imageSearch, deepResearch } = await ownerSearchPorts(lease, binding, authorize)
       const canConfirm = lease.input.im.platform !== 'wechat'
       return {
-        tools: { ...tools, subagentTools: createSubagentServiceTools(subagents) },
+        tools: { ...tools, imageSearch, deepResearch, subagentTools: createSubagentServiceTools(subagents, 'parent', false, webTransfers(lease)) },
         historicalSaveAttachment: createSaveAttachmentTool(createWebAgentSaveAttachmentPort({
           core, pool, lease, storageRoot: config.storageLocalPath, downloadAttachment: options.downloadAttachment,
           authorizeOwner: authorize,
@@ -732,7 +870,6 @@ export async function createAgentServices(options: AgentDependencies) {
         describe: canConfirm ? interactionActivation.describe : undefined,
       }
     }
-    const digest = (value: unknown) => createHash('sha256').update(stableJson(value)).digest('hex')
     const noUnisolatedExecution = {
       async authorize() { throw Object.assign(new Error('Web Agent 执行能力未启用'), { code: 'denied' }) },
       executor: { async execute() { throw new Error('Web Agent 执行能力未启用') } },
@@ -741,10 +878,11 @@ export async function createAgentServices(options: AgentDependencies) {
     const baseContext = {
       digest,
       nextId: randomUUID,
-      finalization: { async complete(input: { identity: RunIdentity }) { options.publishPersonalHistoryChanged?.(input.identity.ownerId) } },
+      finalization: { requestMode: 'summary' as const, async complete(input: { identity: RunIdentity }) { options.publishPersonalHistoryChanged?.(input.identity.ownerId) } },
       references: withHistoryImageReferences(withViewMediaReferences({
-        async dehydrate(entry: import('@gugu/core/agent').MessageEntry) { return entry.message },
-        async hydrate(entry: import('@gugu/core/agent').MessageEntry) { return entry.message },
+        mediaOnly: true,
+        async dehydrate(entry: import('@gugu/agent/models').MessageEntry) { return entry.message },
+        async hydrate(entry: import('@gugu/agent/models').MessageEntry) { return entry.message },
       }), replayImages),
       preparation: {
         async buildRag() { return { tail: [] } },
@@ -756,7 +894,7 @@ export async function createAgentServices(options: AgentDependencies) {
       currentRequest() { return null },
       async stageContinuation() { throw new Error('Web Agent Provider 续接服务未绑定') },
       async releaseContinuations() {},
-      diagnoseCompactionFailure(input: { identity: import('@gugu/core/agent').RunIdentity; revision: number; contextInput: number | null }) {
+      diagnoseCompactionFailure(input: { identity: import('@gugu/agent/models').RunIdentity; revision: number; contextInput: number | null }) {
         agentLog.log.write({ identity: input.identity, at: Date.now(), level: 'warn', event: 'agent.context.compaction_failed',
           attributes: { reason: 'summary_failed', revision: input.revision, contextInput: input.contextInput } })
       },
@@ -796,16 +934,12 @@ export async function createAgentServices(options: AgentDependencies) {
       },
       builder: {
         now: Date.now,
-        staticPrompt(selection: import('@gugu/core/agent').ContextSourceSelection, _identity: import('@gugu/core/agent').RunIdentity, style: import('@gugu/core/agent').Json = {}, timezone?: string) {
+        staticPrompt(selection: import('@gugu/agent/models').ContextSourceSelection, _identity: import('@gugu/agent/models').RunIdentity, style: import('@gugu/agent/models').Json = {}, timezone?: string) {
           const prompts = readPrompts()
           return {
             ...prompts,
-            chatFileWorkspace: selection.groupChat || !selection.contextPolicy.loadOwnerContext ? undefined
-              : selection.workspaceBinding ? {
-                name: String(selection.workspaceBinding.workspace_name), space: String(selection.workspaceBinding.space),
-                projectId: typeof selection.workspaceBinding.project_id === 'number' ? selection.workspaceBinding.project_id : undefined,
-              } : null,
-            smartView: sceneAllowsPrompt(selection.scene ?? 'default', 'smart_view') ? readAgentPrompt('smart_view.md', promptRoot) : undefined, skillIndex,
+            chatFileWorkspace: projectChatFileWorkspace(selection),
+            smartView: readAgentSmartViewPrompt(selection.scene, promptRoot), skillIndex,
             locale: selection.locale, groupChat: selection.groupChat, scene: selection.scene,
             ...agentPromptPreferenceFields(style),
             timezone: timezone || serverTimezone,
@@ -822,7 +956,9 @@ export async function createAgentServices(options: AgentDependencies) {
         storageRoot: config.storageLocalPath,
         embedding: { resolve: resolveEmbeddingSettings, createTransport: createEmbeddingTransport },
       }),
-      now: Date.now, imPlatformEnabled: platform => imPlatforms().includes(platform), staticPrompt: source.builder.staticPrompt,
+      now: Date.now, imPlatformEnabled: platform => imPlatforms().includes(platform),
+      // 定时任务是后台非交互执行，不组装 smart_view 提示词，避免污染通知/邮件/日志正文。
+      staticPrompt: (...args) => ({ ...source.builder.staticPrompt(...args), smartView: undefined }),
     })
     const scheduledTools = createWebScheduledTaskToolResources({
       core, now: () => new Date(), timezone: identity => scheduledContext.data.loadTimezone(identity),
@@ -851,13 +987,13 @@ export async function createAgentServices(options: AgentDependencies) {
           identity, binding: { resolve: model.resolve, selection: {
             modelIdentity: model.modelIdentity, contextWindow: model.contextWindow, locale: 'zh-CN',
             groupChat: Boolean(task.groupScope), workspaceBinding: null,
-            contextPolicy: { loadOwnerContext: !task.groupScope, memoryEnabled: memoryEnabled && !task.groupScope },
+            contextPolicy: { loadOwnerContext: true, memoryEnabled },
           } },
           readSafeEgress, egress: publicWebEgress, secretKey: config.secretKey, digest,
         })
         const { tools, preparation, readSkillIndex } = await scheduledTools({ identity, task, assertLease, shell: scheduledShell?.(task),
           additionalReadTools: [...(toolsForRun?.(identity) ?? []), ...(webSearch ? [webSearch] : []),
-            ...(httpGet && !task.groupScope ? [createHttpGetTool(httpGet)] : [])],
+            ...(httpGet ? [createHttpGetTool(httpGet)] : [])],
           sendFile: scheduledTaskSupportsFileDelivery(task.channels)
             ? assertCurrent => options.scheduledAttachments.toolForRun(assertCurrent, task.channels.every(channel => ['im', 'feishu', 'qq', 'wechat', 'telegram'].includes(channel))) : undefined })
         return {
@@ -869,8 +1005,9 @@ export async function createAgentServices(options: AgentDependencies) {
           } },
           runPreparation: preparation, runtime: { ...runtime, tools }, executor: noUnisolatedExecution,
           provider: {
+            sharedTransportPool,
             transportFactory: createNodeProviderTransportFactory({
-              ...modelNetwork(env), allowLocal: !model.usageConfig.isByok,
+              ...modelNetwork(env), idleTimeoutMs: modelConnectionIdleMs, allowLocal: !model.usageConfig.isByok,
             }),
             diagnose() { writeTimestampedAgentDiagnostic('定时任务模型调用失败') },
           },
@@ -884,14 +1021,14 @@ export async function createAgentServices(options: AgentDependencies) {
       })
     }, { trash: projectTrashStorage, renameDirectory: projectDirectoryRenamer }, createLocalFileUndoStorage(config.storageLocalPath), createLocalSkillUndoStorage(config.storageLocalPath))
     const writeTitle = createFirstTurnTitleWriter(core.db, 'postgres')
-    async function sessionAutomaticMode(parent: RunIdentity) {
+    async function sessionAutomaticMode(parent: RunIdentity, db = core.db) {
       if (!config.workspaceRuntimeSettings.automaticModeEnabled) return false
       const { rows: [row] } = await pool.query<{ automatic: boolean }>(`
         SELECT p.data_json::jsonb->'automatic_mode_enabled' = 'true'::jsonb AS automatic
         FROM agent_sessions s
         JOIN user_preferences p ON p.user_id=s.user_id
         WHERE s.user_id=$1 AND s.id=$2`, [parent.ownerId, parent.sessionId])
-      return row?.automatic === true
+      return sessionAutomatic(db, 'postgres', parent.ownerId, Number(parent.sessionId), row?.automatic === true, parent.runId)
     }
     async function imageTool(lease: AgentDispatchLease, imAuthorize?: () => Promise<boolean>) {
       const confirmation = lease.input.source === 'im' && !imOwnerCanConfirm(lease.input.im, !!imAuthorize, 'generate_image')
@@ -940,7 +1077,6 @@ export async function createAgentServices(options: AgentDependencies) {
         core, pool, storageRoot: config.storageLocalPath,
         enabled: () => ragEnabled && canRebuildAgentMemoryIndex(),
         async toolPorts(lease, _binding, context) {
-          const { authorizeRunWrite } = ownerAuthorization(lease)
           const fileSkills = lease.input.source === 'web' ? (await fileSkillDefinitions(lease.identity.ownerId)).definitions : []
           return {
             askUser: createWebAgentAskUserAuthorization({
@@ -948,24 +1084,14 @@ export async function createAgentServices(options: AgentDependencies) {
               enabled: () => config.workspaceRuntimeSettings.fullUserSandboxAuthorizationEnabled,
             }),
             callTool: true,
-            ...await createWebAgentSearchPorts({
-              identity: lease.identity, binding: _binding,
-              readSafeEgress, egress: publicWebEgress, secretKey: config.secretKey, digest,
-              research: {
-                pool, readConfig: () => readConfigOverride(overridePath), environment: env, timezone: serverTimezone,
-                schemaApplied: searchUsageSchemaApplied,
-                durable: { core, authorize: authorizeRunWrite },
-                imageStorageRoot: config.storageLocalPath,
-                keyForVersion: version => confirmationKeys[String(version)] ?? '',
-              },
-            }),
+            ...await ownerSearchPorts(lease, _binding),
             ...await ownerRunTools(lease, await context.loadTimezone(lease.identity), _binding),
             sendFile: createPresentFileTool(createWebAgentFilePresentPort({ pool, ownerId: lease.identity.ownerId, lease,
               storageRoot: config.storageLocalPath }), 'send_item'),
             saveAttachment: createSaveAttachmentTool(createWebAgentSaveAttachmentPort({ pool, core, storageRoot: config.storageLocalPath, downloadAttachment: options.downloadAttachment, lease })),
             presentFile: createWebAgentFilePresentPort({ pool, ownerId: lease.identity.ownerId, lease,
               storageRoot: config.storageLocalPath }),
-            time: { now: () => new Date(), timezone: (identity: import('@gugu/core/agent').RunIdentity) => context.loadTimezone(identity) },
+            time: { now: () => new Date(), timezone: (identity: import('@gugu/agent/models').RunIdentity) => context.loadTimezone(identity) },
             linkButtons: createWebLinkButtonDeliveryPort(async candidate => candidate.ownerId === lease.identity.ownerId
               && candidate.sessionId === lease.identity.sessionId && candidate.runId === lease.identity.runId),
             skills: await createAgentSkillRuntimePorts({
@@ -985,7 +1111,6 @@ export async function createAgentServices(options: AgentDependencies) {
         enqueue: reflection.enqueue,
         stageCompaction: reflection.stageCompaction,
         enabled: () => !!ownerReflectionWork && canRebuildAgentMemoryIndex(),
-        diagnose: () => writeTimestampedAgentDiagnostic('Web Agent 反思队列不可用'),
       },
       remaining: {
         context: {
@@ -1019,7 +1144,7 @@ export async function createAgentServices(options: AgentDependencies) {
               return { ...brief, mcpReminder: enabled ? mcpServiceReminder(await mcpSkillTools.services(identity.ownerId)) : '' }
             },
           },
-          formatPrefix({ original }: { original: import('@gugu/core/agent').PrepareContextInput }) { return original.fixedPrefix },
+          formatPrefix({ original }: { original: import('@gugu/agent/models').PrepareContextInput }) { return original.fixedPrefix },
         },
         materialize: createWebCurrentMessageMaterializer(pool, {
           storageRoot: config.storageLocalPath,
@@ -1028,7 +1153,7 @@ export async function createAgentServices(options: AgentDependencies) {
         runtime,
         interactionActivation,
         executor: noUnisolatedExecution,
-        provider: { continuationStore: providerContinuationStore, continuationTtlMs: 35 * 60_000, diagnose() { writeTimestampedAgentDiagnostic('Web Agent Provider 调用失败') } },
+        provider: { continuationStore: providerContinuationStore, diagnose() { writeTimestampedAgentDiagnostic('Web Agent Provider 调用失败') } },
         mcp: createWebAgentMcpProductionPorts({ directory: mcpSkillTools, runtime: mcpRuntime, services: mcpSkillTools.services }),
       },
     })
@@ -1052,7 +1177,9 @@ export async function createAgentServices(options: AgentDependencies) {
       [identity.ownerId, identity.sessionId, identity.runId, includeCancelled])
       if (!row) return null
       const input = decryptAgentDispatchInput(config.secretKey, identity, row.nonce, row.payload)
-      if (input.source === 'im' ? input.im.chatType !== 'c2c' || !bindImSubagentParent : row.source !== 'web') return null
+      if (input.source === 'im') {
+        if (!bindImSubagentParent || !await boundPostgresSession(core.db, identity.ownerId, Number(identity.sessionId), input.im)) return null
+      } else if (row.source !== 'web') return null
       const context = (await childStore.read(identity))?.context
       return context ? { context, input } : null
     }
@@ -1095,7 +1222,7 @@ export async function createAgentServices(options: AgentDependencies) {
       const recovery = { identity: parent, modelIdentity, accessScopeHash: parentContext.accessScopeHash }
       const imBinding = parentInput.source === 'im'
         ? await bindImSubagentParent?.(parent, parentInput, recovery, signal) : undefined
-      if (parentInput.source === 'im' && !imBinding) throw new Error('私聊子运行授权已失效')
+      if (parentInput.source === 'im' && !imBinding) throw new Error('IM 子运行授权已失效')
       const binding = imBinding ? { ...imBinding, contextWindow: imBinding.selection.contextWindow }
         : await providerBinding.bind(parent, signal, recovery)
       try {
@@ -1115,7 +1242,8 @@ export async function createAgentServices(options: AgentDependencies) {
           readSafeEgress, egress: publicWebEgress, secretKey: config.secretKey, digest,
         })
         const shellAuthorization = createWebDelegatedConfirmationAuthorization(core.db, parent, identity, accessScopeHash)
-        const confirmation = trustedIntents && bubblewrapRootfs && launch.workspaceFingerprint
+        const parentAllowsShell = parentInput.source !== 'im' || imOwnerCanConfirm(parentInput.im, !!imBinding, 'shell')
+        const confirmation = parentAllowsShell && trustedIntents && bubblewrapRootfs && launch.workspaceFingerprint
           && !launch.input.resourceRefs?.length ? createWebAgentToolConfirmation({
             pool, intents: trustedIntents, delegated: { identity, accessVersion: accessScopeHash }, action: 'shell',
             ...shellAuthorization,
@@ -1130,10 +1258,9 @@ export async function createAgentServices(options: AgentDependencies) {
         const shell = confirmation && bubblewrapRootfs ? createWebAgentShell({
           rootfs: bubblewrapRootfs, confirmation, log: runtimeLog,
           async read(candidate, signal) {
-            if (!await shellAuthorization.authorize(candidate, signal)) return null
-            const snapshot = await readAgentShellSnapshot(parent.ownerId, parent.sessionId)
-            return snapshot && digest(JSON.parse(snapshot.workspaceTarget)) === launch.workspaceFingerprint
-              ? { ...snapshot, systemEnabled: false, isolatedWorkspace: undefined } : null
+            if (!await shellAuthorization.authorize(candidate, signal) || (imBinding && !await imBinding.authorize())) return null
+            const snapshot = await readAgentSessionShell(readAgentShellSnapshot, parent, parentInput.source === 'web', sessionAutomaticMode)
+            return snapshot && digest(JSON.parse(snapshot.workspaceTarget)) === launch.workspaceFingerprint ? snapshot : null
           },
           mounts: shellMounts,
           claim: (reference, signal) => core.db.transaction().execute(tx => confirmation.claim(tx, reference, signal)),
@@ -1142,7 +1269,20 @@ export async function createAgentServices(options: AgentDependencies) {
           value: { error: "当前子任务没有可用的 Shell 执行范围" },
         }), "按父会话权限执行 Shell。", false)
         const tools = createToolRegistry({
-          tools: [...createSubagentServiceTools(subagents, 'child'), ...(referenceSearch ? [referenceSearch] : []), ...(search.httpGet ? [createHttpGetTool(search.httpGet)] : []),
+          tools: [...createSubagentServiceTools(subagents, 'child', false, {
+            ...transferStorage,
+            async readFiles(candidate, items, abort) {
+              if (!matches(candidate) || parentInput.source !== 'web' || !await workspaceCurrent()) throw new Error('附件来源未授权')
+              const files = await readTransferFiles(items, async path => {
+                if (!confirmation || launch.input.resourceRefs?.length || !await shellAuthorization.authorize(identity, abort)
+                  || path.startsWith('/') && !path.startsWith('/workspace/')) return null
+                return createWebMediaReaders({ authorize: async () => workspaceCurrent(), mount: () => mountAgentMedia(parent, true) })
+                  .openPath(parent, path, abort)
+              }, abort, { ...transferStorage, parent, identity: candidate })
+              if (!await workspaceCurrent()) throw new Error('工作区已变化')
+              return files
+            },
+          }), ...(referenceSearch ? [referenceSearch] : []), ...(search.httpGet ? [createHttpGetTool(search.httpGet)] : []),
             ...(search.webSearch ? [search.webSearch] : [])],
           confirmationGatedDestructiveTools: [referenceShell ?? shell],
           authorize: async (candidate, name) => matches(candidate) && filterConfiguredAgentTools([name]).length === 1
@@ -1164,8 +1304,8 @@ export async function createAgentServices(options: AgentDependencies) {
               contextWindow: binding.contextWindow, capabilities: { tools: available, toolNames: available.map(tool => tool.name) } }
           },
           async prepareRequest() { return { prefix: [], dynamicTail: [] } },
-        }, { resolve, continuationStore: providerContinuationStore, continuationTtlMs: 35 * 60_000, transportFactory: createNodeProviderTransportFactory({
-          ...modelNetwork(env), allowLocal: !binding.usageConfig.isByok,
+        }, { resolve, sharedTransportPool, continuationStore: providerContinuationStore, transportFactory: createNodeProviderTransportFactory({
+          ...modelNetwork(env), idleTimeoutMs: modelConnectionIdleMs, allowLocal: !binding.usageConfig.isByok,
         }) })
         const cancellation = {
           ...childCancellation,
@@ -1174,6 +1314,8 @@ export async function createAgentServices(options: AgentDependencies) {
           },
         }
         const harness = createDelegatedAgentHarness(searcherPreset, launch, {
+          summary: { provider: connected.provider, maxOutputTokens: selected.config.max_tokens ?? DEFAULT_LLM_OUTPUT_TOKENS,
+            instruction: readAgentPrompt('compress_conv.md', promptRoot) },
           context: connected.context, executor: noUnisolatedExecution,
           runtime: { ...runtime, tools: tools.tools, provider: connected.provider, store,
             interactions: createPostgresInteractionActivator(pool, interactionActivation),
@@ -1198,7 +1340,7 @@ export async function createAgentServices(options: AgentDependencies) {
       },
       authorizeReasoning: lease => dispatch.isCurrent(lease),
       subagentTools: lease => createToolRegistry({
-        tools: createSubagentServiceTools(subagents, 'parent', true),
+        tools: createSubagentServiceTools(subagents, 'parent', true, webTransfers(lease)),
         authorize: async (candidate) => candidate.ownerId === lease.identity.ownerId
           && candidate.sessionId === lease.identity.sessionId && candidate.runId === lease.identity.runId
           && lease.input.source === 'web' && dispatch.isCurrent(lease),
@@ -1235,8 +1377,9 @@ export async function createAgentServices(options: AgentDependencies) {
           runtime: { ...resources.runtime, toolLabelOverride: createAgentToolLabelPicker(() => labels) },
           provider: {
             ...resources.provider,
+            sharedTransportPool,
             transportFactory: createNodeProviderTransportFactory({
-              ...modelNetwork(env), allowLocal: !binding.usageConfig.isByok,
+              ...modelNetwork(env), idleTimeoutMs: modelConnectionIdleMs, allowLocal: !binding.usageConfig.isByok,
             }),
           },
         }
@@ -1244,6 +1387,7 @@ export async function createAgentServices(options: AgentDependencies) {
     })
     const interactionProjection = createPostgresInteractionProjection(pool, config.secretKey)
     agentRunLifecycle = createWebAgentRunLifecycle({
+      automaticModeEnabled: config.workspaceRuntimeSettings.automaticModeEnabled,
       background,
       pool, db: core.db, subagents, secretKey: config.secretKey, storageRoot: config.storageLocalPath, redisUrl: agentRedisUrl, dispatchTtlSeconds: 7 * 24 * 60 * 60,
       observation: loopScopeTrace?.observation, runAgent: options.runAgent,
@@ -1253,7 +1397,7 @@ export async function createAgentServices(options: AgentDependencies) {
       project: event => projectAgentRunEvent(event, { interaction: event => interactionProjection.interaction(event) }),
       diagnose: code => writeTimestampedAgentDiagnostic('Web Agent 运行生命周期失败', code),
     })
-    const interactionRunStore = createPostgresAgentRunStore<import('@gugu/core/agent').CanonicalRunContext>(pool, config.secretKey, {
+    const interactionRunStore = createPostgresAgentRunStore<import('@gugu/agent/models').CanonicalRunContext>(pool, config.secretKey, {
       async writeHistory() { throw new Error('只读交互恢复 store 不接受历史写入') },
     })
     const enqueueInteractionResume = createInteractionResumeEnqueuer(interactionRunStore, true)
@@ -1296,6 +1440,6 @@ export async function createAgentServices(options: AgentDependencies) {
       diagnose: () => writeTimestampedAgentDiagnostic('Web Agent 凭据交互恢复唤醒失败'),
     })
   }
-  return { scheduledAttempt, agentRunLifecycle, background, readSubagentSnapshot, ownerReflectionWork, agentInteractionRespond, agentSecretInteraction,
+  return { sharedTransportPool, scheduledAttempt, agentRunLifecycle, background, readSubagentSnapshot, ownerReflectionWork, agentInteractionRespond, agentSecretInteraction,
     agentRunLog: agentLog.log, imOwnerTools, registerImSubagentParentBinder }
 }

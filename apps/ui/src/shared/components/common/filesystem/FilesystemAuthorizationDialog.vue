@@ -44,12 +44,12 @@ const { t } = useI18n()
 </script>
 
 <style scoped>
-.filesystem-auth-dialog { --card-actions-inset: 20px; padding: 20px var(--card-actions-inset) 0; }
-.dialog-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
-h2 { margin: 0; color: var(--content-primary); font: 700 18px/1.35 var(--font-sans); }
-.dialog-heading p { margin: 5px 0 0; color: var(--content-secondary); font-size: 12px; }
-.dialog-message { margin: 18px 0 12px; color: var(--content-primary); font-size: 13px; line-height: 1.6; }
-.scope-box { display: flex; flex-direction: column; gap: 5px; padding: 12px; border: 1px solid var(--option-border); border-radius: var(--radius-xs); background: var(--option-bg); color: var(--content-secondary); font-size: 12px; }
+.filesystem-auth-dialog { --card-actions-inset: var(--card-close-inset); padding: var(--card-close-inset) var(--card-actions-inset) 0; }
+.dialog-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-md); }
+h2 { margin: 0; color: var(--content-primary); font: var(--font-weight-semibold) var(--font-size-lg)/1.35 var(--font-sans); }
+.dialog-heading p { margin: 5px 0 0; color: var(--content-secondary); font-size: var(--font-size-sm); }
+.dialog-message { margin: 18px 0 var(--space-md); color: var(--content-primary); font-size: var(--font-size-ui); line-height: 1.6; }
+.scope-box { display: flex; flex-direction: column; gap: var(--space-xs); padding: var(--space-md); border: 1px solid var(--option-border); border-radius: var(--radius-xs); background: var(--option-bg); color: var(--content-secondary); font-size: var(--font-size-sm); }
 .scope-box strong { color: var(--content-primary); }
-.dialog-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
+.dialog-actions { display: flex; justify-content: flex-end; gap: var(--space-sm); margin-top: 20px; }
 </style>

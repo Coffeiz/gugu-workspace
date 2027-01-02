@@ -1,12 +1,12 @@
 import type { Pool, PoolClient } from 'pg'
-import type { AgentObservationPort } from '@gugu/core/agent'
+import type { AgentObservationPort } from '@gugu/agent/observation'
 import type { AgentChatInput } from './routes.js'
 import { resolveAgentChatReferences } from '../context/references.js'
 import { bindAgentChatPendingQueue } from './draft.js'
-import { claimOwnedChatAttachments, projectOwnedChatAttachment, readOwnedChatAttachments } from './attachments.js'
+import { claimOwnedChatAttachments, projectOwnedChatAttachment, readOwnedChatAttachments } from '@gugu/core/sessions/postgres-attachments'
 import { createPostgresAgentChatPreparation, createPostgresWebChatSession } from './prepare.js'
-import { enqueueAgentRunLocked } from '../run/dispatch.js'
-import { registerAgentRunStartupLocked } from '../run/start.js'
+import { enqueueAgentRunLocked } from '@gugu/agent-store/run/postgres/dispatch'
+import { registerAgentRunStartupLocked } from '@gugu/agent-store/run/postgres/start'
 
 /**
  * Web 聊天的真实 PostgreSQL 准备链：会话、启动登记、消息、RAG job、附件认领、
@@ -15,13 +15,14 @@ import { registerAgentRunStartupLocked } from '../run/start.js'
  */
 export function createPostgresWebAgentChatPreparation(
   pool: Pick<Pool, 'connect'>,
-  options: { dispatchSecret: string; dispatchTtlSeconds: number; observation?: AgentObservationPort; storageRoot?: string },
+  options: { automaticModeEnabled?: boolean; dispatchSecret: string; dispatchTtlSeconds: number; observation?: AgentObservationPort; storageRoot?: string },
 ) {
   if (!options.dispatchSecret) throw new TypeError('Agent dispatch 密钥未配置')
   if (!Number.isSafeInteger(options.dispatchTtlSeconds) || options.dispatchTtlSeconds < 1 || options.dispatchTtlSeconds > 604800)
     throw new RangeError('Agent dispatch 保存期限无效')
 
   return createPostgresAgentChatPreparation(pool, {
+    automaticModeEnabled: options.automaticModeEnabled === true,
     observation: options.observation,
     createSession: createPostgresWebChatSession,
     registerStartup: registerAgentRunStartupLocked,

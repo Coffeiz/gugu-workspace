@@ -2,15 +2,23 @@
   "packages/core/tests/scheduled-tasks/owner-context.test.ts": {
     "domain": "scheduled-tasks",
     "layer": "L1",
-    "owner": "packages/core/src/agent/scenes/task/owner-context.ts",
+    "owner": "packages/agent/src/scenes/task/owner-context.ts",
     "productionEntry": "定时任务 owner 上下文准备端口",
     "keyBehavior": "按任务 owner 与运行身份读取业务上下文，沿用共享快照 builder，拒绝身份漂移与取消并按配置省略记忆",
+    "ci": "core-node"
+  },
+  "packages/core/tests/scheduled-tasks/scene-tools.test.ts": {
+    "domain": "scheduled-tasks",
+    "layer": "L1",
+    "owner": "packages/agent-host/src/tools/scheduled.ts",
+    "productionEntry": "packages/agent-host/src/tools/scheduled.ts；packages/agent/src/scenes/task/owner-context.ts",
+    "keyBehavior": "群投递与 owner 定时任务发现同一批工具并可执行写工具与 shell；同名工具以群范围定义为准不因重名失败；群历史与群记忆按当前群授权可见且撤权不影响 owner 能力",
     "ci": "core-node"
   },
   "packages/core/tests/scheduled-tasks/run-now.test.ts": {
     "domain": "scheduled-tasks",
     "layer": "L1",
-    "owner": "packages/core/src/agent/scenes/task/execute.ts",
+    "owner": "packages/agent/src/scenes/task/execute.ts",
     "productionEntry": "apps/web-host/src/main.ts 定时 Agent 工具准备",
     "keyBehavior": "仅可接收结果附件的渠道开放 send_file；Telegram 单独选择时仍可生成并投递附件",
     "ci": "core-node"

@@ -4,28 +4,28 @@ import type { FastifyInstance,preHandlerHookHandler } from 'fastify'
 import { z } from 'zod'
 
 
-import type { createLlmCapabilityOverrideSetter } from '@gugu/core/agent/config/llm-capability-overrides'
+import type { createLlmCapabilityOverrideSetter } from '@gugu/agent/config/llm-capability-overrides'
 
 import { parseQueryBoolean } from '../../http/query-boolean.js'
 
 
-import { createLlmCapabilityProbe,LlmCapabilityProbeError } from '@gugu/core/agent/config'
+import { createLlmCapabilityProbe,LlmCapabilityProbeError } from '@gugu/agent/config/index'
 
 import type { ProviderConfig,ProviderTransport } from '@gugu/model-gateway/providers'
 
 
-import type { LlmStrategyMutator } from '@gugu/core/agent/config/llm-strategy'
+import type { LlmStrategyMutator } from '@gugu/agent/config/llm-strategy'
 
 
-import { createLlmPresetMediaProbe,LlmPresetMediaProbeError } from '@gugu/core/agent/config'
+import { createLlmPresetMediaProbe,LlmPresetMediaProbeError } from '@gugu/agent/config/index'
 
-import type { LlmMediaDimension } from '@gugu/core/agent/config'
+import type { LlmMediaDimension } from '@gugu/agent/config/index'
 
 
 
-import { createLlmPresetTest,LlmPresetTestError } from '@gugu/core/agent/config'
+import { createLlmPresetTest,LlmPresetTestError } from '@gugu/agent/config/index'
 
-import { ensureLlmPresets } from '@gugu/core/agent/config/llm-strategy'
+import { ensureLlmPresets } from '@gugu/agent/config/llm-strategy'
 
 
 

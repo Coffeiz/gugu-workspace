@@ -10,14 +10,14 @@ import { canvasHandlers } from '../src/main/modules/workspaces/canvas.js'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync, realpathSync, lstatSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { basename, join, dirname, resolve } from 'node:path'
+import { basename, join, dirname } from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { createServer, request, type Server } from 'node:http'
 import { createDesktopHostRpcDispatcher } from '@gugu/core/desktop/host-rpc'
-import { LocalRuntime } from '@gugu/core/local'
+import { LocalRuntime } from '@gugu/agent-host/desktop/local'
 import { CORE_SCHEMA_VERSION, DESKTOP_CHANNELS, MAX_FRAME, type DesktopAgentChatEvent, type DesktopAgentEventPage } from '@gugu/core/desktop'
-import { serializeAgentKnowledgeEntry } from '@gugu/core/agent/knowledge/entry'
+import { serializeAgentKnowledgeEntry } from '@gugu/agent/knowledge/entry'
 import { createUserSkillBundle, listUserSkillBundles } from '@gugu/core/skills'
 import { imMemoryScopeFileKey, type ImMemoryScopeFile } from '@gugu/core/im/memory-source'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -30,10 +30,10 @@ import {
 import { startDesktopPreviewAgent } from '../src/main/preview-agent.js'
 import { agentSessionHandlers } from '../src/main/modules/agent/ipc.js'
 import type { createDesktopAgentModelService } from '../src/main/modules/agent/model.js'
-import { desktopAgentAttachmentHandlers } from '../src/main/modules/agent/attachments.js'
+import { desktopAgentAttachmentHandlers, removeDesktopAgentAttachmentFiles } from '../src/main/modules/agent/attachments.js'
 import { DesktopLifecycle } from '../src/main/startup/lifecycle.js'
 import { desktopAgentToolPolicy } from '../src/main/modules/agent/tools/tool-policy.js'
-import { PRIVATE_REFLECTION_IDLE_SECONDS } from '@gugu/core/agent/memory/reflection/window'
+import { PRIVATE_REFLECTION_IDLE_SECONDS } from '@gugu/agent/memory/reflection/window'
 import { closeHttpServer } from './support/http-server.js'
 
 const desktopAgentRuntimeModule = fileURLToPath(new URL('../.tools/agent/runtime.mjs', import.meta.url))
@@ -76,7 +76,7 @@ function requestPreviewAttachment(socketPath: string, secret: string, payload: B
 describe('Electron 与独立 Node Core 的真实边界', () => {
   it('同步本地账号时补齐个人和 IM 记忆，重复执行保留目标已有内容', async () => {
     const root = realpathSync(directory())
-    const entry = fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio'))
+    const entry = fileURLToPath(import.meta.resolve('@gugu/agent-host/desktop/stdio'))
     const filesRoot = join(root, 'files')
     const local = { database: join(root, 'local.db'), uid: randomUUID(), files: join(filesRoot, 'local') }
     const targetId = randomUUID()
@@ -176,13 +176,14 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
     if (!address || typeof address === 'string') throw new Error('合成本机 Provider 未监听')
     const model = { provider: 'local', api_format: 'openai', base_url: `http://127.0.0.1:${address.port}/v1`,
       api_key: '', model: 'synthetic', context_tokens: 64_000, max_tokens: 512 } as const
-    const entry = fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio'))
+    const entry = fileURLToPath(import.meta.resolve('@gugu/agent-host/desktop/stdio'))
     const host = await launchCoreHost(process.execPath, entry, join(root, 'core.db'))
     onTestFinished(() => host.close())
     const readRoot = vi.fn((_directoryId: unknown) => ({ path: workspace, identity: 'synthetic-personal' }))
     host.setHostRequestHandler(async ({ method, params }) => {
       if (method === 'agent.files.workspaceRoot') return readRoot(params.directoryId)
       if (method === 'agent.files.workspaceList') return []
+      if (method === 'agent.external.sessions') return ['gugu']
       if (method === 'agent.tools.policy') return { disabledTools: [] }
       if (method === 'agent.im.snapshot') return { feishu: false, qq: false, wechat: false, telegram: false }
       if (method === 'agent.files.overview') return { total: 0, folders: [], files: [], partial: false }
@@ -230,7 +231,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
     const filesRoot = join(root, 'managed')
     mkdirSync(join(filesRoot, 'personal'), { recursive: true })
     writeFileSync(join(filesRoot, 'personal', '合成.md'), '原个人文件')
-    const entry = fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio'))
+    const entry = fileURLToPath(import.meta.resolve('@gugu/agent-host/desktop/stdio'))
     const host = await launchCoreHost(process.execPath, entry, join(root, 'core.db'), undefined, undefined, filesRoot)
     try {
       expect(host.ownerId).toMatch(/^[0-9a-f-]{36}$/u)
@@ -255,7 +256,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       db.prepare(`INSERT INTO agent_pending_queues(user_id,queue_id,session_id,items,updated_at)
         VALUES(?,'session-1',1,?,'2026-01-01')`).run(owner.replaceAll('-', ''), JSON.stringify([{ key: 1, text: '待发送', references: [{ type: 'skill', id: 'U7', label: '旧技能' }] }]))
     } finally { db.close() }
-    const entry = fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio'))
+    const entry = fileURLToPath(import.meta.resolve('@gugu/agent-host/desktop/stdio'))
     const host = await launchCoreHost(process.execPath, entry, database, undefined, undefined, filesRoot)
     try {
       const skills = await listUserSkillBundles(filesRoot, owner)
@@ -288,7 +289,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
     const original = '---\nname: 已有技能\ndescription: 保留\n---\n已有正文'
     mkdirSync(filesRoot, { recursive: true })
     await createUserSkillBundle(filesRoot, owner, 'u7', original)
-    const entry = fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio'))
+    const entry = fileURLToPath(import.meta.resolve('@gugu/agent-host/desktop/stdio'))
     await expect(launchCoreHost(process.execPath, entry, database, undefined, 10_000, filesRoot)).rejects.toBeDefined()
     expect(readFileSync(join(filesRoot, owner, '.agent', 'skills', 'user', 'u7', 'SKILL.md'), 'utf8')).toBe(original)
     const check = new DatabaseSync(database)
@@ -323,7 +324,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
   })
   it('数据 Worker 异常退出时报告安全分类，并结束正在等待的聊天事件读取', async () => {
     const root = directory()
-    const entry = fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio'))
+    const entry = fileURLToPath(import.meta.resolve('@gugu/agent-host/desktop/stdio'))
     const worker = join(root, 'worker.mjs')
     writeFileSync(worker, `
       import { parentPort, workerData } from 'node:worker_threads'
@@ -351,8 +352,8 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
   })
   it('已提交的对话在回执丢失后自动恢复，收据可查且不重复写入', async () => {
     const root = directory()
-    const entry = fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio'))
-    const source = pathToFileURL(resolve(dirname(entry), '../worker.js')).href
+    const entry = fileURLToPath(import.meta.resolve('@gugu/agent-host/desktop/stdio'))
+    const source = import.meta.resolve('@gugu/agent-host/desktop/worker')
     const worker = join(root, 'lost-reply.mjs')
     writeFileSync(worker, `
       import { parentPort, workerData } from 'node:worker_threads'
@@ -376,7 +377,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       const operationId = randomUUID()
       await expect(host.request('agent.sessions.append', { id, text: '合成问题', reply: '合成回答' }, operationId))
         .rejects.toMatchObject({ code: 'unknown_result', operationId })
-      await expect.poll(() => lines.some(line => JSON.parse(line).event === 'host.core_recovered'), { timeout: 10000 }).toBe(true)
+      await expect.poll(() => lines.some(line => JSON.parse(line).event === 'host.core_recovered'), { timeout: 20000 }).toBe(true)
       expect(lines.map(line => JSON.parse(line))).toContainEqual(expect.objectContaining({
         event: 'host.core_timeout',
         attributes: { code: 'watchdog_timeout', rpcMethod: 'agent.sessions.append', elapsedMs: expect.any(Number) },
@@ -387,10 +388,10 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       const history = await host.request<{ messages: unknown[] }>('agent.sessions.history', { id })
       expect(history.messages).toHaveLength(2)
     } finally { await host.close() }
-  }, 30000)
+  }, 50000)
   it('云生图双向分片保持大图完整，失败时保留安全提示', async () => {
     const root = directory()
-    const entry = fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio'))
+    const entry = fileURLToPath(import.meta.resolve('@gugu/agent-host/desktop/stdio'))
     const worker = join(root, 'cloud-image.mjs')
     writeFileSync(worker, `
       import { parentPort } from 'node:worker_threads'
@@ -440,7 +441,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
 
   it('本机和工作区文件引用作为画布文件卡持久化，拒绝失效引用', async () => {
     const root = directory()
-    const entry = fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio'))
+    const entry = fileURLToPath(import.meta.resolve('@gugu/agent-host/desktop/stdio'))
     const host = await launchCoreHost(process.execPath, entry, join(root, 'core.db'))
     try {
       const files = desktopFiles(join(root, '工作区'))
@@ -474,7 +475,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
 
   it('桌面顶栏搜索合并 SQLite 字面匹配和工作区文件结果', async () => {
     const root = directory()
-    const entry = fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio'))
+    const entry = fileURLToPath(import.meta.resolve('@gugu/agent-host/desktop/stdio'))
     const host = await launchCoreHost(process.execPath, entry, join(root, 'core.db'))
     try {
       const files = desktopFiles(join(root, '工作区'))
@@ -508,7 +509,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
 
   it('桌面 IM 图表经独立 Node Core 渲染并返回有效 PNG', async () => {
     const database = join(directory(), 'core.db')
-    const entry = fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio'))
+    const entry = fileURLToPath(import.meta.resolve('@gugu/agent-host/desktop/stdio'))
     const host = await launchCoreHost(process.execPath, entry, database)
     try {
       const encoded = await host.request<string>('im.chart.render', { type: 'mermaid', source: 'graph TD; A-->B;' })
@@ -522,7 +523,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
 
   it('桌面会话列表使用已绑定的 IM 平台分类，且仍能读取会话历史', async () => {
     const database = join(directory(), 'core.db')
-    const entry = fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio'))
+    const entry = fileURLToPath(import.meta.resolve('@gugu/agent-host/desktop/stdio'))
     const host = await launchCoreHost(process.execPath, entry, database)
     try {
       // 同名普通会话仍归普通区域，平台来自持久化连接映射。
@@ -610,7 +611,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
 
   it.each(['新会话', '旧版序号未同步的会话'])('桌面 Agent 的模型地址错误保留错误码，修正后可发送首条消息（%s）', async (scenario) => {
     const database = join(directory(), 'core.db')
-    const entry = fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio'))
+    const entry = fileURLToPath(import.meta.resolve('@gugu/agent-host/desktop/stdio'))
     let releaseModel!: () => void
     const modelGate = new Promise<void>(resolve => { releaseModel = resolve })
     const provider = createServer(async (_request, response) => {
@@ -633,6 +634,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
         host = await launchCoreHost(process.execPath, entry, database)
       }
       host.setHostRequestHandler(async ({ method }) => {
+        if (method === 'agent.external.sessions') return ['gugu']
         if (method === 'agent.tools.policy') return desktopAgentToolPolicy()
         if (method.endsWith('.available')) return false
         if (method === 'agent.log.append') return null
@@ -665,7 +667,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
 
   it.each([true, false])('新会话经 Worker 查询生图配置，工具发现仍受会话策略约束（允许：%s）', async allowed => {
     const database = join(directory(), 'core.db')
-    const entry = fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio'))
+    const entry = fileURLToPath(import.meta.resolve('@gugu/agent-host/desktop/stdio'))
     const resolveImage = vi.fn(() => ({ managed: true, version: 'synthetic', priceCny: '0.01' }))
     const generate = vi.fn(() => { throw new Error('工具搜索不应实际生图') })
     const toolResults: string[] = []
@@ -693,11 +695,12 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
     const host = await launchCoreHost(process.execPath, entry, database)
     try {
       host.setHostRequestHandler(createDesktopHostRpcDispatcher({
+        'agent.external.sessions': () => ['gugu'],
         'agent.tools.policy': () => ({ disabledTools: allowed ? [] : ['generate_image'] }),
         'agent.media.imageGeneration': resolveImage,
         'agent.media.generateCloudImage': generate,
         'agent.search.deep_research.available': () => false,
-        'agent.search.similar_image_search.available': () => false,
+        'agent.search.image_search.available': () => false,
         'agent.im.snapshot': () => ({ qq: false, feishu: false, wechat: false, telegram: false }),
         'agent.files.overview': () => ({ total: 0, folders: [], files: [], partial: false }),
         'agent.log.append': () => null,
@@ -715,9 +718,12 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       expect(resolveImage).toHaveBeenCalled()
       expect(generate).not.toHaveBeenCalled()
       expect(toolResults).toHaveLength(1)
-      expect(toolResults[0]).toContain('[tool_result]search_tools · success')
-      expect(toolResults[0]).toContain(allowed ? '[name]generate_image' : '[results][]')
-      expect(toolResults[0]).toContain(allowed ? '[rejected][]' : '[rejected]\n  [1]generate_image')
+      const discovery = JSON.parse(toolResults[0]!)
+      if (allowed) {
+        expect(discovery).toMatchObject({ results: [{ name: 'generate_image', parameters: { type: 'object' } }], rejected: [] })
+      } else {
+        expect(discovery).toEqual({ results: [], rejected: ['generate_image'] })
+      }
     } finally { await host.close() }
   })
 
@@ -733,7 +739,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
         .run(owner, 'daily', `## ${today}\n- 最近在练习手冲咖啡\n## 2000-01-01\n- 很久以前的合成记录`)
     } finally { seed.close() }
 
-    const entry = fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio'))
+    const entry = fileURLToPath(import.meta.resolve('@gugu/agent-host/desktop/stdio'))
     const host = await launchCoreHost(process.execPath, entry, database)
     const completeGreeting = vi.fn(async (_prompt: string, _signal: AbortSignal) => '「今天的咖啡喝得开心吗？」')
     try {
@@ -780,7 +786,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       version: 1, parent_id: null, created_at: Date.now() / 1000, updated_at: Date.now() / 1000,
       active: true, history: [],
     }))
-    const entry = fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio'))
+    const entry = fileURLToPath(import.meta.resolve('@gugu/agent-host/desktop/stdio'))
     let host = await launchCoreHost(process.execPath, entry, database)
     let server: Server | undefined
     let preview: Server | undefined
@@ -795,6 +801,8 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
     let localImageRound = 0
     let localImageReference: string | undefined
     let unreferencedImage: string | undefined
+    let filePayload: Record<string, unknown> = {}
+    let fileSearch = false
     let imageRequests = 0
     let imageModelRounds = 0
     let searchStarted!: () => void
@@ -842,19 +850,22 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
         if (method === 'agent.files.acquireSkillLock') return skillFiles.acquireAgentSkillLock(params.operationId, signal)
         if (method === 'agent.files.releaseSkillLock') return skillFiles.releaseAgentSkillLock(params.operationId)
         if (method === 'agent.files.recordSkillHistory') return skillFiles.agentRecordSkillHistory(params)
+        if (method === 'agent.external.sessions') return ['gugu']
         if (method === 'agent.tools.policy') return desktopAgentToolPolicy()
         if (method === 'agent.files.resolveWorkspaceReference') return null
         if (method === 'agent.files.resolveDroppedReference') return dropped.resolve(params.id)
-        if (method === 'agent.search.similar_image_search.available') return searchScenario === 'image'
+        if (method === 'agent.search.image_search.available') return searchScenario === 'image'
         if (method === 'agent.search.deep_research.available') {
           expect(params).toEqual({})
           return searchScenario === 'research'
         }
-        if (method === 'agent.search.similar_image_search') {
+        if (method === 'agent.search.image_search') {
           imageRequests++
-          expect(params).toMatchObject({ attach_id: uploadedImageId, max_results: 3 })
+          if (fileSearch) {
+            filePayload = params
+          } else expect(params).toMatchObject({ attach_id: uploadedImageId, max_results: 3 })
           return { kind: 'completed', successful: true, mutated: false, value: {
-            results: [{ url: 'https://images.example.test/match.png' }],
+            count: 1, results: [{ image_url: 'https://images.example.test/match.png', score: 'synthetic-private-score' }],
           } }
         }
         if (method === 'agent.search.deep_research') {
@@ -965,7 +976,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
             const firstRound = imageModelRounds++ === 0
             const delta = firstRound
               ? { tool_calls: [{ index: 0, id: 'desktop-image', type: 'function', function: {
-                name: 'similar_image_search', arguments: JSON.stringify({ attach_id: uploadedImageId, max_results: 3 }),
+                name: 'image_search', arguments: JSON.stringify(fileSearch ? { path: '/personal/synthetic.png', max_results: 3 } : { attach_id: uploadedImageId, max_results: 3 }),
               } }] }
               : { content: '已找到相似图片' }
             response.end(`data: ${JSON.stringify({ choices: [{ delta, finish_reason: firstRound ? 'tool_calls' : 'stop' }] })}\n\ndata: [DONE]\n\n`)
@@ -1061,7 +1072,8 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       let page = await host.request<{ status: string; events: Array<{ type: string }> }>('agent.sessions.events', {
         id: session.id, runId: run.run_id, after: 0,
       })
-      const deadline = Date.now() + 10_000
+      // Windows 跑道启动 Electron 与 sidecar 更慢，等待窗口放宽，断言仍要求 completed。
+      const deadline = Date.now() + 30_000
       while (page.status !== 'completed' && page.status !== 'failed' && Date.now() < deadline) {
         await new Promise(resolve => setTimeout(resolve, 20))
         page = await host.request('agent.sessions.events', { id: session.id, runId: run.run_id, after: 0 })
@@ -1085,7 +1097,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       expect(firstRequest.tools?.some(tool => tool.function?.name === 'read_knowledge')).toBe(true)
       expect(firstRequest.tools?.some(tool => tool.function?.name === 'read_file')).toBe(false)
       expect(firstRequest.tools?.map(tool => tool.function?.name)).not.toContain('deep_research')
-      expect(firstRequest.tools?.map(tool => tool.function?.name)).not.toContain('similar_image_search')
+      expect(firstRequest.tools?.map(tool => tool.function?.name)).not.toContain('image_search')
       expect(page.events).toEqual(expect.arrayContaining([
         expect.objectContaining({ type: 'tool_done', name: 'list_skills', status: 'success' }),
         expect.objectContaining({ type: 'tool_done', name: 'use_skill', status: 'success' }),
@@ -1272,7 +1284,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
         expect.objectContaining({ type: 'tool_done', name: 'search_tools', status: 'success' }),
       ]))
       expect(hostRequests).toEqual(expect.arrayContaining([
-        'agent.search.deep_research.available', 'agent.search.similar_image_search.available',
+        'agent.search.deep_research.available', 'agent.search.image_search.available',
       ]))
       await expect(host.request('agent.sessions.cancelRun', { id: searchSession.id, runId: searchRun.run_id }))
         .resolves.toMatchObject({ outcome: 'requested' })
@@ -1298,11 +1310,12 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
         })
         expect(page.status).toBe('completed')
         expect(page.events).toEqual(expect.arrayContaining([
-          expect.objectContaining({ type: 'tool_done', name: 'similar_image_search', status: 'success' }),
+          expect.objectContaining({ type: 'tool_done', name: 'image_search', status: 'success' }),
         ]))
       }, { timeout: 5_000 })
       expect(imageRequests).toBe(1)
       expect(providerBodies.some(body => body.includes('https://images.example.test/match.png'))).toBe(true)
+      expect(providerBodies.some(body => body.includes('synthetic-private-score'))).toBe(false)
 
       searchScenario = 'question'
       const questionSession = await host.request<{ id: number }>('agent.sessions.create', { title: '澄清问题续接' })
@@ -1393,8 +1406,12 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       expect(names).not.toContain('get_current_time')
       expect(names).not.toContain('read_knowledge')
       expect(providerBodies[briefRequestIndex]).toContain('当前可用工具简介')
-      expect(providerBodies[briefRequestIndex + 1]).toContain('[canonical tool-schema]')
-      expect(providerBodies[briefRequestIndex + 1]).toContain('工具名：get_current_time')
+      const continuation = JSON.parse(providerBodies[briefRequestIndex + 1]!)
+      const discoveryReply = continuation.messages.find((m: { tool_call_id?: string }) => m.tool_call_id === 'brief-clock-0')
+      const raw = discoveryReply.content
+      expect(JSON.parse(typeof raw === 'string' ? raw : raw[0].text)).toMatchObject({
+        results: [{ name: 'get_current_time', parameters: { type: 'object' } }],
+      })
       expect(providerBodies[briefRequestIndex]).toContain(externalText)
       expect(providerBodies[briefRequestIndex]).toContain(pathInProviderBody(realpathSync(externalPath)))
       expect(providerBodies[briefRequestIndex]).toContain(officeText)
@@ -1412,6 +1429,31 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       expect(providerBodies[briefRequestIndex + 2]).toContain(Intl.DateTimeFormat().resolvedOptions().timeZone)
       expect(providerBodies[briefRequestIndex + 2]).not.toContain('Pacific/Kiritimati')
       await host.request('preferences.desktop.update', { patch: { toolInjectionMode: 'full' } })
+
+      fileSearch = true
+      searchScenario = 'image'
+      const largeImage = Buffer.concat([png, Buffer.alloc(300 * 1024)])
+      for (const choice of ['cancel', 'changed', 'confirm'] as const) {
+        writeFileSync(join(personalRoot, 'synthetic.png'), largeImage)
+        imageModelRounds = 0
+        const target = await host.request<{ id: number }>('agent.sessions.create', { title: '图片外发确认' })
+        questionEvents.length = 0
+        await questions({ action: 'send', id: target.id, text: '按路径搜图', stream: true, operationId: randomUUID() }, receiveQuestionEvent)
+        const pending = questionEvents.find(event => event.type === 'projected' && event.event.type === 'interaction_required')
+        const fields = pending?.type === 'projected' ? pending.event : undefined
+        expect(fields).toMatchObject({ kind: 'confirm', body: expect.stringContaining('百度千帆') })
+        expect(imageRequests).toBe(1)
+        if (choice === 'changed') writeFileSync(join(personalRoot, 'synthetic.png'), png)
+        const token = (fields?.options as Array<{ id: string; token: string }>).find(x => x.id === (choice === 'cancel' ? 'cancel' : 'confirm'))?.token
+        const identity = { id: target.id, runId: questionEvents.find(event => event.type === 'session_id')?.run_id }
+        await questions({ action: 'respond', ...identity, promptId: fields?.prompt_id, token, operationId: randomUUID() })
+        await questions({ action: 'resume', ...identity, operationId: randomUUID() }, receiveQuestionEvent)
+        expect(imageRequests).toBe(choice === 'confirm' ? 2 : 1)
+      }
+      expect(Object.keys(filePayload).sort()).toEqual(['expected_provider', 'image_base64', 'max_results', 'operation_id'])
+      expect(filePayload.expected_provider).toBe('qianfan')
+      expect(filePayload.image_base64).toBe(largeImage.toString('base64'))
+      fileSearch = false
 
       const deleteTargets = [
         { scenario: 'skill-delete', tool: 'delete_skill', id: savedSkill.id, name: '合成阅读技能',
@@ -1507,7 +1549,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
     const database = join(directory(), 'core.db')
     const { initializeSqlite, openSqliteRuntime } = await import('@gugu/core/data')
     const { createDesktopAgentSession } = await import('@gugu/core/host/sessions')
-    const { createSqliteAgentAdmission } = await import('@gugu/core/host/run')
+    const { createSqliteAgentAdmission } = await import('@gugu/agent-host/sqlite/admission')
     const providerRequests: string[] = []
     const chatRequests: string[] = []
     const server = createServer((request, response) => {
@@ -1560,11 +1602,12 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       for (const item of contracts) statement.run(owner, item.sessionId, item.runId, item.userMessageId, modelIdentity,
         '合成助手回复', item.attempts, Date.now() - (PRIVATE_REFLECTION_IDLE_SECONDS + 1) * 1000, Date.now())
     } finally { seed.close() }
-    const host = await launchCoreHost(process.execPath, fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio')), database)
+    const host = await launchCoreHost(process.execPath, fileURLToPath(import.meta.resolve('@gugu/agent-host/desktop/stdio')), database)
     try {
       host.setHostRequestHandler(async ({ method }) => {
         if (method === 'agent.memory.resolveReflectionModel') return config
         if (method === 'agent.schedules.im.privateTarget') return privateTarget
+        if (method === 'agent.external.sessions') return ['gugu']
         if (method === 'agent.tools.policy') return desktopAgentToolPolicy()
         if (method.endsWith('.available')) return false
         if (method === 'agent.log.append') return null
@@ -1600,6 +1643,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       expect(chatRequests[1]).not.toContain(query)
     } finally { await host.close() }
     const saved = new DatabaseSync(database, { readOnly: true })
+    saved.exec('PRAGMA busy_timeout = 5000')
     try {
       expect(saved.prepare('SELECT status,attempts FROM desktop_agent_reflection_jobs WHERE session_id IN (?,?) ORDER BY attempts').all(...contracts.map(item => item.sessionId))).toEqual([
         { status: 'completed', attempts: 2 }, { status: 'failed', attempts: 3 },
@@ -1609,7 +1653,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
 
   it('桌面整理会话时可重连进度，保留近期消息并允许读取其他会话', async () => {
     const database = join(directory(), 'core.db')
-    const entry = fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio'))
+    const entry = fileURLToPath(import.meta.resolve('@gugu/agent-host/desktop/stdio'))
     const host = await launchCoreHost(process.execPath, entry, database)
     let release!: () => void
     let gate = new Promise<void>(resolve => { release = resolve })
@@ -1702,6 +1746,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       release()
       await host.close()
       const db = new DatabaseSync(database, { readOnly: true })
+      db.exec('PRAGMA busy_timeout = 5000')
       try {
         const summary = db.prepare("SELECT content, covers_until_seq FROM agent_messages WHERE session_id=? AND role='summary'").get(id)
         expect(summary?.content).toContain('合成历史摘要')
@@ -1721,7 +1766,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
     const runtime = await LocalRuntime.initialize(database, { agentRuntimeModule: desktopAgentRuntimeModule })
     await runtime.close()
     const host = await launchCoreHost(process.execPath,
-      fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio')), database)
+      fileURLToPath(import.meta.resolve('@gugu/agent-host/desktop/stdio')), database)
     const attachId = randomUUID().replaceAll('-', '')
     const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jvt0AAAAASUVORK5CYII=', 'base64')
     let round = 0, writes = 0
@@ -1754,6 +1799,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       const model = { provider: 'local', api_format: 'openai', base_url: `http://127.0.0.1:${address.port}/v1`,
         api_key: '', model: 'synthetic', context_tokens: 256_000, max_tokens: 512, image: true } as const
       host.setHostRequestHandler(async ({ method, params }) => {
+        if (method === 'agent.external.sessions') return ['gugu']
         if (method === 'agent.tools.policy') return desktopAgentToolPolicy()
         if (method.endsWith('.available')) return false
         if (method === 'agent.im.snapshot') return { feishu: false, qq: false, wechat: false, telegram: false }
@@ -1796,7 +1842,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
 
   it('独立 Core 重启后可读取超过单帧大小的笔记列表', async () => {
     const database = join(directory(), 'core.db')
-    const entry = fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio'))
+    const entry = fileURLToPath(import.meta.resolve('@gugu/agent-host/desktop/stdio'))
     let host = await launchCoreHost(process.execPath, entry, database)
     const body = '合成笔记内容'.repeat(8000)
     try {
@@ -1819,7 +1865,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
     const database = join(directory(), 'core.db')
     const runtime = await LocalRuntime.initialize(database, { agentRuntimeModule: desktopAgentRuntimeModule })
     await runtime.close()
-    const entry = fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio'))
+    const entry = fileURLToPath(import.meta.resolve('@gugu/agent-host/desktop/stdio'))
     const host = await launchCoreHost(process.execPath, entry, database)
     try {
       const { id } = await host.request<{ id: number }>('agent.sessions.create', { title: '合成对话' }, randomUUID())
@@ -1857,7 +1903,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
     const database = join(directory(), 'core.db')
     const runtime = await LocalRuntime.initialize(database, { agentRuntimeModule: desktopAgentRuntimeModule })
     await runtime.close()
-    const entry = fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio'))
+    const entry = fileURLToPath(import.meta.resolve('@gugu/agent-host/desktop/stdio'))
     let host = await launchCoreHost(process.execPath, entry, database)
     try {
       const kept = await host.request<{ id: number }>('agent.sessions.create', { title: '旧标题' }, randomUUID())
@@ -1865,21 +1911,42 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       await host.request('agent.sessions.append', { id: removed.id, text: '合成问题', reply: '合成回答' }, randomUUID())
       const { messages } = await host.request<import('@gugu/core/desktop').DesktopAgentHistoryPage>('agent.sessions.history', { id: removed.id })
       const messageId = messages[0]!.id
-      const handler = agentSessionHandlers(host, {} as ReturnType<typeof createDesktopAgentModelService>)[DESKTOP_CHANNELS.agentSessions]!
+      const id = randomUUID().replaceAll('-', '')
+      const root = dirname(database)
+      const key = '.chat_attachments/' + id
+      mkdirSync(join(root, '.chat_attachments'), { recursive: true })
+      writeFileSync(join(root, key), 'preview')
+      await host.close()
+      const seed = new DatabaseSync(database)
+      try {
+        seed.prepare(`INSERT INTO chat_attachments
+          (attach_id,user_id,message_id,storage_key,name,ext,mime,kind,size,state,extra,created_at,attached_at)
+          SELECT ?,user_id,?,?,'图片.jpg','jpg','image/jpeg','image',7,'attached',?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP
+          FROM agent_sessions WHERE id=?`).run(id, messageId, key, JSON.stringify({ viewMedia: 'a'.repeat(64) }), removed.id)
+      } finally { seed.close() }
+      host = await launchCoreHost(process.execPath, entry, database)
+      const handler = agentSessionHandlers(host, {} as ReturnType<typeof createDesktopAgentModelService>,
+        undefined, undefined, ids => removeDesktopAgentAttachmentFiles(root, ids))[DESKTOP_CHANNELS.agentSessions]!
       await expect(handler({ action: 'messageLocation', messageId })).resolves.toEqual({ id: messageId, sessionId: removed.id })
       await expect(host.request('agent.sessions.rename', { id: kept.id, title: '   ' }, randomUUID())).rejects.toMatchObject({ code: 'invalid_request' })
       await expect(host.request('agent.sessions.rename', { id: kept.id, title: ' 新标题 ' }, randomUUID()))
         .resolves.toMatchObject({ id: kept.id, title: '新标题' })
       const operationId = randomUUID()
-      await expect(host.request('agent.sessions.delete', { id: removed.id }, operationId)).resolves.toBeNull()
+      expect(readFileSync(join(root, key), 'utf8')).toBe('preview')
+      await expect(handler({ action: 'delete', id: removed.id, operationId })).resolves.toBeNull()
+      expect(() => readFileSync(join(root, key))).toThrowError(expect.objectContaining({ code: 'ENOENT' }))
       await expect(host.request('agent.sessions.delete', { id: removed.id }, operationId)).resolves.toBeNull()
       await host.close()
+      const check = new DatabaseSync(database)
+      try { expect(check.prepare('SELECT 1 FROM chat_attachments WHERE attach_id=?').get(id)).toBeUndefined() }
+      finally { check.close() }
       host = await launchCoreHost(process.execPath, entry, database)
       await expect(host.request('agent.sessions.list', {})).resolves.toEqual([expect.objectContaining({ id: kept.id, title: '新标题' })])
       await expect(host.request('agent.sessions.history', { id: removed.id })).rejects.toMatchObject({ code: 'not_found' })
       await expect(host.request('agent.sessions.messageLocation', { messageId })).rejects.toMatchObject({ code: 'not_found' })
       await host.close()
       const db = new DatabaseSync(database, { readOnly: true })
+      db.exec('PRAGMA busy_timeout = 5000')
       try {
         expect(db.prepare('SELECT title_locked FROM agent_sessions WHERE id=?').get(kept.id)).toMatchObject({ title_locked: 1 })
         expect(db.prepare('SELECT count(*) AS count FROM agent_messages WHERE session_id=?').get(removed.id)).toMatchObject({ count: 0 })
@@ -1891,7 +1958,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
     const database = join(directory(), 'core.db')
     const runtime = await LocalRuntime.initialize(database, { agentRuntimeModule: desktopAgentRuntimeModule })
     await runtime.close()
-    const entry = fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio'))
+    const entry = fileURLToPath(import.meta.resolve('@gugu/agent-host/desktop/stdio'))
     const host = await launchCoreHost(process.execPath, entry, database)
     const folder = { id: `desktop:${randomUUID()}`, name: '合成工作区', available: true }
     try {
@@ -1916,7 +1983,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
     const root = directory(), database = join(root, 'core.db')
     const runtime = await LocalRuntime.initialize(database, { agentRuntimeModule: desktopAgentRuntimeModule })
     await runtime.close()
-    const entry = fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio'))
+    const entry = fileURLToPath(import.meta.resolve('@gugu/agent-host/desktop/stdio'))
     let host = await launchCoreHost(process.execPath, entry, database)
     try {
       const handlers = workspaceHandlers(host, async () => null)
@@ -1932,7 +1999,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
   })
   it('联系人经具名 IPC 删除后不再出现在 SQLite 列表中，且重启后仍已删除', async () => {
     const root = directory(), database = join(root, 'core.db')
-    const entry = fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio'))
+    const entry = fileURLToPath(import.meta.resolve('@gugu/agent-host/desktop/stdio'))
     let host = await launchCoreHost(process.execPath, entry, database)
     let client: { id: number }
     try {
@@ -1950,7 +2017,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
     const root = directory(), database = join(root, 'core.db')
     const runtime = await LocalRuntime.initialize(database, { agentRuntimeModule: desktopAgentRuntimeModule })
     await runtime.close()
-    const entry = fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio'))
+    const entry = fileURLToPath(import.meta.resolve('@gugu/agent-host/desktop/stdio'))
     let host = await launchCoreHost(process.execPath, entry, database)
     try {
       const handlers = workspaceHandlers(host, async () => null)
@@ -1967,7 +2034,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
     const database = join(directory(), 'core.db')
     const runtime = await LocalRuntime.initialize(database, { agentRuntimeModule: desktopAgentRuntimeModule })
     await runtime.close()
-    const entry = fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio'))
+    const entry = fileURLToPath(import.meta.resolve('@gugu/agent-host/desktop/stdio'))
     let host = await launchCoreHost(process.execPath, entry, database)
     let projectId = 0
     try {
@@ -2021,7 +2088,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
   })
   it('日历经具名 IPC 编辑、软删除、Undo/Redo 并通过正式 SQLite 持久化', async () => {
     const root = directory(), database = join(root, 'core.db')
-    const entry = fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio'))
+    const entry = fileURLToPath(import.meta.resolve('@gugu/agent-host/desktop/stdio'))
     const start = async () => {
       const lifecycle = new DesktopLifecycle(() => launchCoreHost(process.execPath, entry, database))
       await lifecycle.start()
@@ -2066,7 +2133,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
   })
   it('便签经具名 IPC 创建、版本更新和软删除，均写入正式 SQLite 并在重启后保留', async () => {
     const root = directory(), database = join(root, 'core.db')
-    const entry = fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio'))
+    const entry = fileURLToPath(import.meta.resolve('@gugu/agent-host/desktop/stdio'))
     let host = await launchCoreHost(process.execPath, entry, database)
     let note: { id: number; contentMd: string; version: number }
     try {
@@ -2095,7 +2162,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
   })
   it('画布经具名 IPC 创建、改名、软删除及 Undo/Redo 持久化到正式 SQLite', async () => {
     const root = directory(), database = join(root, 'core.db')
-    const entry = fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio'))
+    const entry = fileURLToPath(import.meta.resolve('@gugu/agent-host/desktop/stdio'))
     let host = await launchCoreHost(process.execPath, entry, database)
     let canvas: { id: number; title: string }
     try {
@@ -2126,7 +2193,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
   })
   it('桌面代理、网关保活与外观偏好独立保存并在重启后恢复', async () => {
     const root = directory(), database = join(root, 'core.db')
-    const entry = fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio'))
+    const entry = fileURLToPath(import.meta.resolve('@gugu/agent-host/desktop/stdio'))
     const workbench = { locale: 'ja-JP', defaultView: 'calendar', calendarWeekStart: 'sunday', calendarDoneMode: 'deadline', projectSort: 'name' }
     let host = await launchCoreHost(process.execPath, entry, database)
     try {
@@ -2189,7 +2256,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
   })
   it('本地新库引导完成后重启不重复创建，开发清理后重开引导也不补种', async () => {
     const database = join(directory(), 'core.db')
-    const entry = fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio'))
+    const entry = fileURLToPath(import.meta.resolve('@gugu/agent-host/desktop/stdio'))
     const owner = randomUUID()
     const launch = (dev: boolean) => CoreHost.launch(process.execPath, entry, database, undefined,
       undefined, undefined, undefined, undefined, undefined, undefined, owner, true, dev)
@@ -2214,7 +2281,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
   })
   it('引导状态经具名 IPC 从正式 SQLite 读取，并按 owner 当前状态计算展示条件', async () => {
     const root = directory(), database = join(root, 'core.db')
-    const entry = fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio'))
+    const entry = fileURLToPath(import.meta.resolve('@gugu/agent-host/desktop/stdio'))
     let host = await launchCoreHost(process.execPath, entry, database)
     try {
       const onboarding = workspaceHandlers(host, async () => null)['gugu:onboarding:state:get']!
@@ -2240,7 +2307,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
   })
   it('画布便签经具名 IPC 创建、编辑、定位、移除并通过 SQLite 与 Undo/Redo 持久化', async () => {
     const root = directory(), database = join(root, 'core.db')
-    const entry = fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio'))
+    const entry = fileURLToPath(import.meta.resolve('@gugu/agent-host/desktop/stdio'))
     let host = await launchCoreHost(process.execPath, entry, database)
     let canvas: { id: number }
     let item: { id: number; nodeId: number; x: number; y: number; node: { id: number; kind: string; contentMd: string; version: number } }
@@ -2280,7 +2347,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
   it('第二个 Host 拒绝打开同一数据库，原 Host 仍可写入且释放后可重新接管', async () => {
     const root = directory(),
       database = join(root, 'core.db'),
-      entry = fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio'))
+      entry = fileURLToPath(import.meta.resolve('@gugu/agent-host/desktop/stdio'))
     const first = await launchCoreHost(process.execPath, entry, database)
     let unexpected: CoreHost | undefined
     try {
@@ -2311,7 +2378,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
   })
   it('Core 重启后回答原交互，并把 Anthropic 签名和工具回执交还原模型', async () => {
     const database = join(directory(), 'core.db')
-    const entry = fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio'))
+    const entry = fileURLToPath(import.meta.resolve('@gugu/agent-host/desktop/stdio'))
     const thinking = { type: 'thinking', thinking: '合成私有推理', signature: 'synthetic-anthropic-signature' }
     const question = { type: 'tool_use', id: 'toolu_restart_question', name: 'ask_user',
       input: { kind: 'question', title: '确认称呼', body: '请提供称呼' } }
@@ -2355,6 +2422,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
     async function launch() {
       const host = await launchCoreHost(process.execPath, entry, database)
       host.setHostRequestHandler(async ({ method }) => {
+        if (method === 'agent.external.sessions') return ['gugu']
         if (method === 'agent.tools.policy') return desktopAgentToolPolicy()
         if (method.endsWith('.available')) return false
         if (method === 'agent.im.snapshot') return { feishu: false, qq: false, wechat: false, telegram: false }
@@ -2420,12 +2488,13 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
     const database = join(directory(), 'core.db')
     const { initializeSqlite, openSqliteRuntime } = await import('@gugu/core/data')
     const { createDesktopAgentSession } = await import('@gugu/core/host/sessions')
-    const { createSqliteAgentAdmission } = await import('@gugu/core/host/run')
-    const { createSqliteAgentRunLeasePort, createSqliteAgentRunStore } = await import('@gugu/core/agent')
-    const { loadSqliteAgentRunSecret } = await import('@gugu/core/agent')
-    const { MessageArea, stableJson } = await import('@gugu/core/agent')
-    const { checkpointToolResult, savePreparedContext } = await import('@gugu/core/agent')
-    const { initialReplyState, emptyRunUsage } = await import('@gugu/core/host/run')
+    const { createSqliteAgentAdmission } = await import('@gugu/agent-host/sqlite/admission')
+    const { createSqliteAgentRunLeasePort } = await import('@gugu/agent-store/run/sqlite/store')
+    const { createSqliteAgentRunStore } = await import('@gugu/agent-host/sqlite/store')
+    const { loadSqliteAgentRunSecret } = await import('@gugu/agent-host/sqlite/secret')
+    const { MessageArea, stableJson } = await import('@gugu/agent/context/history/canonical-history')
+    const { checkpointToolResult, savePreparedContext } = await import('@gugu/agent/context/history/attachment-refs')
+    const { initialReplyState, emptyRunUsage } = await import('@gugu/agent/harness/lifecycle/transition')
     const digest = (value: unknown) => createHash('sha256').update(stableJson(value)).digest('hex')
     const text = '合成 Provider 已提交的回复'
     const call = { id: 'recovered-research', name: 'deep_research', input: { query: '合成搜索' } }
@@ -2499,7 +2568,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       } finally { await runtime.close() }
     })()
     const host = await launchCoreHost(process.execPath,
-      fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio')), database)
+      fileURLToPath(import.meta.resolve('@gugu/agent-host/desktop/stdio')), database)
     const resolveModel = vi.fn(async () => config)
     const paidCalls: unknown[] = []
     host.setHostRequestHandler(async ({ method, params }) => {
@@ -2508,6 +2577,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
         return resolveModel()
       }
       if (method === 'agent.memory.resolveEmbedding') return null
+      if (method === 'agent.external.sessions') return ['gugu']
       if (method === 'agent.tools.policy') return desktopAgentToolPolicy()
       if (method === 'agent.media.imageGeneration') return null
       if (method === 'agent.search.deep_research.available') return phase === 'inflight'
@@ -2553,17 +2623,18 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
     const { initializeSqlite, openSqliteRuntime } = await import('@gugu/core/data')
     const { createDesktopAgentSession } = await import('@gugu/core/host/sessions')
     const { createDesktopChatAttachmentStore } = await import('@gugu/core/host/tools')
-    const { createSqliteAgentAdmission } = await import('@gugu/core/host/run')
-    const { createSqliteAgentRunLeasePort, createSqliteAgentRunStore } = await import('@gugu/core/agent')
-    const { loadSqliteAgentRunSecret } = await import('@gugu/core/agent')
-    const { MessageArea, stableJson } = await import('@gugu/core/agent')
+    const { createSqliteAgentAdmission } = await import('@gugu/agent-host/sqlite/admission')
+    const { createSqliteAgentRunLeasePort } = await import('@gugu/agent-store/run/sqlite/store')
+    const { createSqliteAgentRunStore } = await import('@gugu/agent-host/sqlite/store')
+    const { loadSqliteAgentRunSecret } = await import('@gugu/agent-host/sqlite/secret')
+    const { MessageArea, stableJson } = await import('@gugu/agent/context/history/canonical-history')
     await initializeSqlite(database)
     const { runtime, ownerId } = await openSqliteRuntime(database)
     const attachId = randomUUID().replaceAll('-', '')
     const bytes = Buffer.from('89504e470d0a1a0a', 'hex')
     mkdirSync(join(root, '.chat_attachments'))
     writeFileSync(join(root, '.chat_attachments', attachId), bytes)
-    const call = { id: 'synthetic-image', name: 'similar_image_search', input: { attach_id: attachId } }
+    const call = { id: 'synthetic-image', name: 'image_search', input: { attach_id: attachId } }
     const session = await (async () => {
       try {
         const session = await runtime.db.transaction().execute(tx => createDesktopAgentSession(tx, ownerId, '合成重启会话'))
@@ -2597,9 +2668,9 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       } finally { await runtime.close() }
     })()
     const host = await launchCoreHost(process.execPath,
-      fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio')), database)
+      fileURLToPath(import.meta.resolve('@gugu/agent-host/desktop/stdio')), database)
     const lookup = vi.fn(async ({ method, params }: { method: string; params: Record<string, unknown> }) => {
-      expect(method).toBe('agent.search.similar_image_search')
+      expect(method).toBe('agent.search.image_search')
       const hash = createHash('sha256').update(JSON.stringify([ownerId, String(session.id), session.runId, session.roundId, call.id])).digest('hex')
       expect(params).toEqual({
         operation_id: `${hash.slice(0, 8)}-${hash.slice(8, 12)}-5${hash.slice(13, 16)}-8${hash.slice(17, 20)}-${hash.slice(20, 32)}`,
@@ -2638,7 +2709,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       database = join(root, 'core.db'),
       entry = join(root, 'commit-drop.mjs'),
       local = pathToFileURL(
-        fileURLToPath(import.meta.resolve('@gugu/core/local')),
+        fileURLToPath(import.meta.resolve('@gugu/agent-host/desktop/local')),
       ).href
     writeFileSync(
       entry,
@@ -2677,7 +2748,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
     }
     const reopened = await launchCoreHost(
       process.execPath,
-      fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio')),
+      fileURLToPath(import.meta.resolve('@gugu/agent-host/desktop/stdio')),
       database,
     )
     try {
@@ -2710,7 +2781,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
   it('真实数据进程支持并发调用排队、关闭拒绝新增、重启收据和稳定身份', async () => {
     const root = directory(),
       database = join(root, 'core.db'),
-      entry = fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio'))
+      entry = fileURLToPath(import.meta.resolve('@gugu/agent-host/desktop/stdio'))
     const host = await launchCoreHost(process.execPath, entry, database)
     const [project, contact] = await Promise.all([
       host.request<{ id: number; name: string }>('projects.create', {
@@ -2799,8 +2870,8 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
     const files: Record<string, string> = {}
     for (const name of [
       executable,
-      'host/dist/runtime/transport/stdio.js',
-      'host/dist/runtime/worker.js',
+      'host/dist/desktop/stdio.js',
+      'host/dist/desktop/worker.js',
       'host/agent/runtime.mjs',
     ]) {
       mkdirSync(dirname(join(root, name)), { recursive: true })
@@ -2818,15 +2889,15 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       protocol: 2,
       schema: CORE_SCHEMA_VERSION,
       executable,
-      entry: 'host/dist/runtime/transport/stdio.js',
-      workerEntry: 'host/dist/runtime/worker.js',
+      entry: 'host/dist/desktop/stdio.js',
+      workerEntry: 'host/dist/desktop/worker.js',
       agentRuntimeModule: 'host/agent/runtime.mjs',
       files,
     }
     writeFileSync(join(root, 'manifest.json'), JSON.stringify(manifest))
     const artifact = await verifyArtifact(root)
     expect(artifact.manifest.protocol).toBe(2)
-    expect(artifact.workerEntry).toBe(realpathSync(join(root, 'host/dist/runtime/worker.js')))
+    expect(artifact.workerEntry).toBe(realpathSync(join(root, 'host/dist/desktop/worker.js')))
     expect(artifact.agentRuntimeModule).toBe(realpathSync(join(root, 'host/agent/runtime.mjs')))
     writeFileSync(join(root, 'manifest.json'), JSON.stringify({ ...manifest, schema: 5 }))
     await expect(verifyArtifact(root)).rejects.toMatchObject({ code: 'artifact_invalid' })
@@ -2865,7 +2936,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       const snapshot = { kind: 'note', title: '本地', content_md: '', content_plain: '', color: null, captured_at: stamp, deleted_at: null }
       db.prepare("INSERT INTO undo_operations (id,user_id,undo_context_id,group_id,resource,action,target_refs,before_state,after_state,base_versions,artifact_refs,actor_type,status,created_at) VALUES ('undo-one',?,'tab','group','mind','create','[1]','{}',?,'{}','{}','web','active',?)").run(owner, JSON.stringify({ items: { 'note:1': snapshot } }), stamp)
     } finally { db.close() }
-    const entry = fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio'))
+    const entry = fileURLToPath(import.meta.resolve('@gugu/agent-host/desktop/stdio'))
     const host = await launchCoreHost(process.execPath, entry, database)
     try {
       const handlers = workspaceHandlers(host, async () => null)
@@ -2958,4 +3029,20 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
     expect(request).toHaveBeenCalledOnce()
     expect(onResult).toHaveBeenCalledWith(event, DESKTOP_CHANNELS.projects, ['合成结果'])
   })
+})
+
+it('外部创建失败日志带时间戳，只保留允许的阶段、原因、错误码和耗时', () => {
+  const lines: string[] = []
+  const report = createRuntimeLog({ regular: line => lines.push(line), diagnostic: line => lines.push(line) })
+  const failure = { driver:'workbuddy', stage:'client_connect', code:'client_unavailable', reason:'timeout',
+    catalogMs:12, connectMs:31, elapsedMs:45, message:'模拟内部敏感异常' }
+  report('external.creation_failed', { externalCreation:failure })
+  const event = JSON.parse(lines[0]!)
+  expect(Date.parse(event.time)).toBeGreaterThan(0)
+  expect(event.attributes).toEqual({ driver:'workbuddy', stage:'client_connect', code:'client_unavailable',
+    reason:'timeout', catalogMs:12, connectMs:31, elapsedMs:45 })
+  report('external.creation_failed', { externalCreation:{ ...failure, stage:failure.message, reason:failure.message,
+    driver:failure.message, code:failure.message, catalogMs:-1, nativeCreateMs:NaN } })
+  expect(JSON.parse(lines[1]!).attributes).toEqual({ connectMs:31, elapsedMs:45 })
+  expect(lines.join('')).not.toContain(failure.message)
 })

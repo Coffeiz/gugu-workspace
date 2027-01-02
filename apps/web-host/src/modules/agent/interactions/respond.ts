@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto'
 import type { FastifyInstance, FastifyRequest, preHandlerHookHandler } from 'fastify'
 import type { Pool, PoolClient } from 'pg'
-import { consumeInteractionAction, InteractionConsumeError } from '@gugu/core/agent/interactions/consume-action'
-import { consumeInteractionText, InteractionTextError } from '@gugu/core/agent'
-import type { InteractionActionRecord, InteractionConsumeResult, InteractionPromptRecord } from '@gugu/core/agent/interactions/consume-action'
+import { consumeInteractionAction, InteractionConsumeError } from '@gugu/agent/interactions/consume-action'
+import { consumeInteractionText, InteractionTextError } from '@gugu/agent/interactions/consume-text'
+import type { InteractionActionRecord, InteractionConsumeResult, InteractionPromptRecord } from '@gugu/agent/interactions/consume-action'
 import { z } from 'zod'
 import { parseRequestInteger } from '../../../http/request.js'
-import { createPostgresInteractionConsumeStore, createPostgresInteractionTextStore, type InteractionSideEffects } from './consume.js'
+import { createPostgresInteractionConsumeStore, createPostgresInteractionTextStore, type InteractionSideEffects } from '@gugu/agent-store/interaction/postgres/consume'
 
 export interface AgentInteractionRespondService {
   respond(ownerId: string, promptId: number, token: string, eventId?: string, selectedOptionIds?: string[], customAnswer?: string): Promise<InteractionConsumeResult & { run_id?: string }>

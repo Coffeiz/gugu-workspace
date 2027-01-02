@@ -9,7 +9,36 @@ export interface DesignToken {
   description: string
 }
 
+export const textLevels = [
+  {
+    name: '强调', opacity: '--text-opacity-100', example: '即时通讯',
+    roles: [
+      { name: '标题', variable: '--content-heading', description: '页面、弹窗和内容分区标题。' },
+      { name: '主要信息', variable: '--content-primary', description: '字段名称、列表项标题、关键数值。' },
+    ],
+  },
+  {
+    name: '正文', opacity: '--text-opacity-80', example: '咕咕正在整理项目进度。',
+    roles: [
+      { name: '正文', variable: '--content-body', description: '普通段落、默认导航项。' },
+    ],
+  },
+  {
+    name: '辅助', opacity: '--text-opacity-60', example: '更新于 09:30 · 3 条记录',
+    roles: [
+      { name: '辅助说明', variable: '--content-secondary', description: '功能说明、字段提示、摘要。' },
+      { name: '元数据', variable: '--content-tertiary', description: '时间、计数、占位符、导航分组标签。' },
+      { name: '禁用文字', variable: '--content-disabled', description: '不可操作的控件，配合禁用状态使用。' },
+    ],
+  },
+]
+
+export const textRoles = textLevels.flatMap(level => level.roles)
+
 export const tokenCatalog: DesignToken[] = [
+  { name: '行内链接文字', variable: '--content-link', category: 'semantic', type: 'color', description: '聊天正文中的文件和网页链接图标及文字。' },
+  { name: '设置分割线间距', variable: '--settings-divider-gap', category: 'component', type: 'size', description: '个人设置中横向分割线到上、下内容的单侧距离。' },
+  { name: '侧栏导航最小高度', variable: '--sidebar-tab-height', category: 'component', type: 'size', description: '个人设置、邮箱、联系人与智能体共用，双行内容自动增高。' },
   { name: '复选框尺寸', variable: '--control-checkbox-size', category: 'component', type: 'size', description: '原生、公共组件和自定义复选框共享的边长。' },
   { name: '复选框圆角', variable: '--control-checkbox-radius', category: 'component', type: 'size', description: '全局复选框统一圆角。' },
   { name: '复选框边框宽度', variable: '--control-checkbox-border-width', category: 'component', type: 'size', description: '全局复选框统一边框粗细。' },
@@ -29,10 +58,12 @@ export const tokenCatalog: DesignToken[] = [
   { name: '玻璃悬停边界', variable: '--border-hover', category: 'semantic', type: 'color', description: '所有玻璃组件统一的悬停边界高光。' },
   { name: '细边界', variable: '--border-hairline', category: 'semantic', type: 'color', description: '低干扰分隔线和列表边界。' },
   { name: '默认边界', variable: '--border-default', category: 'semantic', type: 'color', description: '卡片和控件的默认边界。' },
-  { name: '主要文字', variable: '--content-primary', category: 'semantic', type: 'color', description: '正文与主要标题。' },
-  { name: '次要文字', variable: '--content-secondary', category: 'semantic', type: 'color', description: '辅助信息与弱化标签。' },
-  { name: '第三级文字', variable: '--content-tertiary', category: 'semantic', type: 'color', description: '时间、计数等低优先级信息。' },
-  { name: '禁用文字', variable: '--content-disabled', category: 'semantic', type: 'color', description: '不可用控件与弱化状态。' },
+  ...textRoles.map(({ name, variable, description }): DesignToken => ({
+    name, variable, description, category: 'semantic', type: 'color',
+  })),
+  ...textLevels.map(({ opacity, name }): DesignToken => ({
+    name: name + '不透明度', variable: opacity, description: '仅供语义文字令牌使用。', category: 'primitive', type: 'other',
+  })),
   { name: '主色', variable: '--action-primary', category: 'semantic', type: 'color', description: '主要操作与强调色。' },
   { name: '柔和操作表面', variable: '--action-soft', category: 'semantic', type: 'color', description: '次级操作与选中状态的柔和底色。' },
   { name: '成功状态', variable: '--status-success', category: 'semantic', type: 'color', description: '成功、完成状态。' },
@@ -44,14 +75,32 @@ export const tokenCatalog: DesignToken[] = [
   { name: '删除按钮悬停背景', variable: '--danger-button-bg-hover', category: 'component', type: 'color', description: '破坏性按钮悬停时的强调背景。' },
   { name: '删除按钮边界', variable: '--danger-button-border', category: 'component', type: 'color', description: '破坏性按钮默认边界。' },
   { name: '删除按钮悬停边界', variable: '--danger-button-border-hover', category: 'component', type: 'color', description: '破坏性按钮悬停边界。' },
-  { name: '间距 1', variable: '--space-1', category: 'primitive', type: 'size', description: '最小间距档位。' },
-  { name: '间距 2', variable: '--space-2', category: 'primitive', type: 'size', description: '紧凑控件间距。' },
-  { name: '间距 3', variable: '--space-3', category: 'primitive', type: 'size', description: '普通组件间距。' },
-  { name: '间距 4', variable: '--space-4', category: 'primitive', type: 'size', description: '页面与大面板间距。' },
-  { name: '字号 XS', variable: '--font-size-xs', category: 'primitive', type: 'font', description: '徽标与极小辅助信息。' },
-  { name: '字号 SM', variable: '--font-size-sm', category: 'primitive', type: 'font', description: '辅助信息。' },
-  { name: '字号 MD', variable: '--font-size-md', category: 'primitive', type: 'font', description: '正文默认字号。' },
-  { name: '字号 LG', variable: '--font-size-lg', category: 'primitive', type: 'font', description: '标题与卡片名称。' },
+  { name: '控件 XS', variable: '--control-height-xs', category: 'primitive', type: 'size', description: '紧凑辅助操作。' },
+  { name: '控件 SM', variable: '--control-height-sm', category: 'primitive', type: 'size', description: '设置区单行输入、下拉、同行操作、胶囊、分段内项和单行菜单。' },
+  { name: '控件 MD', variable: '--control-height-md', category: 'primitive', type: 'size', description: '普通表单、独立登录输入框、下拉触发器和侧栏。' },
+  { name: '控件 LG', variable: '--control-height-lg', category: 'primitive', type: 'size', description: '登录、引导等突出操作。' },
+  { name: '间距 XS', variable: '--space-xs', category: 'primitive', type: 'size', description: '标题与说明、紧凑图文、同组按钮。' },
+  { name: '间距 SM', variable: '--space-sm', category: 'primitive', type: 'size', description: '同组字段、图标与标签。' },
+  { name: '间距 MD', variable: '--space-md', category: 'primitive', type: 'size', description: '面板内边距、分割线单侧间距。' },
+  { name: '间距 LG', variable: '--space-lg', category: 'primitive', type: 'size', description: '独立分组、弹窗标题区。' },
+  { name: '间距 XL', variable: '--space-xl', category: 'primitive', type: 'size', description: '大章节、宽屏弹窗侧边留白。' },
+  { name: '字号 XS', variable: '--font-size-xs', category: 'primitive', type: 'font', description: '时间、元信息、徽标。' },
+  { name: '字号 SM', variable: '--font-size-sm', category: 'primitive', type: 'font', description: '辅助说明、紧凑控件。' },
+  { name: '字号 UI', variable: '--font-size-ui', category: 'primitive', type: 'font', description: '导航、表单、列表和按钮。' },
+  { name: '字号 MD', variable: '--font-size-md', category: 'primitive', type: 'font', description: '正文、面板小标题。' },
+  { name: '字号 LG', variable: '--font-size-lg', category: 'primitive', type: 'font', description: '弹窗标题、工作区栏标题。' },
+  { name: '字号 XL', variable: '--font-size-xl', category: 'primitive', type: 'font', description: '一级页面标题。' },
+  { name: '字重 REGULAR', variable: '--font-weight-regular', category: 'primitive', type: 'font', description: '正文、普通列表。' },
+  { name: '字重 MEDIUM', variable: '--font-weight-medium', category: 'primitive', type: 'font', description: '选中项、字段名称、按钮。' },
+  { name: '字重 SEMIBOLD', variable: '--font-weight-semibold', category: 'primitive', type: 'font', description: '标题与正文强调。' },
+  { name: '字重 BOLD', variable: '--font-weight-bold', category: 'primitive', type: 'font', description: '仅用于特殊展示。' },
+  { name: '行高 TIGHT', variable: '--line-height-tight', category: 'primitive', type: 'size', description: '短标题。' },
+  { name: '行高 UI', variable: '--line-height-ui', category: 'primitive', type: 'size', description: '交互控件。' },
+  { name: '行高 BODY', variable: '--line-height-body', category: 'primitive', type: 'size', description: '多行说明与正文。' },
+  { name: '选项间距', variable: '--option-gap', category: 'component', type: 'size', description: '同一菜单内连续可选行。' },
+  { name: '页面面板间距', variable: '--page-panel-gap', category: 'component', type: 'size', description: '桌面工作区用 SM，Web 与 Admin 用 MD。' },
+  { name: '面板内边距', variable: '--page-content-inset', category: 'component', type: 'size', description: '普通内容区四周的留白。' },
+  { name: '工具栏内边距', variable: '--toolbar-inset', category: 'component', type: 'size', description: '工具栏四周留白。' },
   { name: '正文字体族', variable: '--font-family-body', category: 'primitive', type: 'font', description: '正文与内容卡片使用的简体中文字体族。' },
   { name: '界面字体族', variable: '--font-family-ui', category: 'primitive', type: 'font', description: '导航、按钮、输入框和弹窗控件。' },
   { name: '标题字体族', variable: '--font-family-heading', category: 'primitive', type: 'font', description: '页面标题和内容标题。' },

@@ -1,14 +1,23 @@
+import type { ImModelIssue } from '@gugu/gateway'
+import { MissingLlmCredential } from '../../../byok/store.js'
+import { ModelPresetUnavailable } from '../../../agent/llm/selection.js'
+import { configuredLlm } from '../../../agent/llm/platform.js'
 import { modelChoiceOf } from '../../../byok/model-catalog.js'
 import { createHash } from 'node:crypto'
 import type { Pool } from 'pg'
-import { stableJson, type ContextSourceSelection, type RunIdentity } from '@gugu/core/agent'
+import { stableJson } from '@gugu/agent/context/history/canonical-history'
+import { type ContextSourceSelection, type RunIdentity } from '@gugu/agent/models'
 import { type ImActor, type ImBotAccess } from '@gugu/core/im/access'
-import { imContextPolicy } from '@gugu/core/agent/scenes/im'
+import { imContextPolicy } from '@gugu/agent/scenes/im/index'
 import { normalizeUserBotTools } from '@gugu/core/im/user-bots'
 import { agentContextAccessScope } from '../../../agent/llm/access.js'
 import { readConfiguredAgentProviderSettings } from '../../../agent/llm/settings.js'
 import { createWebAgentProviderBinding } from '../../../agent/llm/web.js'
 import { readConfigOverride } from '../../../../adapters/config/config-override-file.js'
+
+export class MissingImModel extends Error {
+  constructor(readonly issue: ImModelIssue) { super('IM 模型未配置或选择已失效') }
+}
 
 type Recovery = { identity: RunIdentity; modelIdentity: string; accessScopeHash: string }
 const digest = (value: unknown) => createHash('sha256').update(stableJson(value)).digest('hex')
@@ -67,15 +76,28 @@ export async function createConfiguredImAgentProviderBinding(options: {
         'SELECT model_id FROM agent_sessions WHERE id=$1 AND user_id=$2', [identity.sessionId, identity.ownerId],
       )
       const id = rows[0]?.model_id
-      return modelChoiceOf(id)
+      try { return modelChoiceOf(id) }
+      catch { throw new MissingImModel('selection') }
     } finally { client.release() }
   }
   return {
     async accessVersion(identity: RunIdentity, actor: ImActor, bot: ImBotAccess, memoryEnabled: boolean) {
       identity = Object.freeze({ ...identity })
       return scoped(identity, actor, bot, memoryEnabled, async () => {
-        const bound = await binding.bind(identity, new AbortController().signal, undefined, await sessionModel(identity))
-        try { return bound.contextScopeKey } finally { bound.release() }
+        const choice = await sessionModel(identity)
+        const issue = choice === undefined ? 'default' : 'selection'
+        const signal = new AbortController().signal
+        const bound = await binding.bind(identity, signal, undefined, choice).catch(error => {
+          if (error instanceof MissingLlmCredential || error instanceof ModelPresetUnavailable) throw new MissingImModel(issue)
+          throw error
+        })
+        try {
+          if (!bound.usageConfig.isByok) {
+            const { config } = await bound.resolve(identity, bound.modelIdentity, signal)
+            if (!configuredLlm(config)) throw new MissingImModel(issue)
+          }
+          return bound.contextScopeKey
+        } finally { bound.release() }
       })
     },
     async bindRun(identity: RunIdentity, actor: ImActor, bot: ImBotAccess, memoryEnabled: boolean,

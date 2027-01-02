@@ -2,6 +2,7 @@ import { desktopByokInferenceRoot, desktopByokRefHeader, desktopByokModelIdPatte
 import { ProviderError } from '@gugu/model-gateway/providers/errors'
 import type { ProviderConfig, ProviderTransportFactory } from '@gugu/model-gateway/providers/contracts'
 import { createNodeProviderTransportFactory, desktopModelTransportOptions, desktopTransportOptions, type NodeProviderTransportOptions } from '@gugu/model-gateway/providers/transport/node'
+import { modelConnectionIdleMs } from '@gugu/model-gateway/providers/client-pool'
 
 export const desktopCloudInferencePath = '/api/v1/desktop/inference/v1'
 
@@ -51,7 +52,12 @@ export function createDesktopRunModelTransport(
   // 直连网关前由宿主校验当前账号和完整请求地址。
   const directRelay = isDesktopHttpModelGateway(modelId, endpoint)
   const base = createNodeProviderTransportFactory(directRelay
-    ? desktopTransportOptions(true) : { ...desktopModelTransportOptions(config, resolveProxy), ...(accountRef ? { allowLocal: true } : {}) })
+    ? desktopTransportOptions(true)
+    : {
+        ...desktopModelTransportOptions(config, resolveProxy),
+        ...(accountRef ? { allowLocal: true } : {}),
+        ...(!cloudModel && !accountRef ? { idleTimeoutMs: modelConnectionIdleMs } : {}),
+      })
   if (!modelId || (!cloudModel && !accountRef)) return base
   return {
     snapshot(selected) {

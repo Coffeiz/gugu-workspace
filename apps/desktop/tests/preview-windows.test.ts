@@ -48,11 +48,13 @@ vi.mock('electron', () => ({
   screen: {
     getCursorScreenPoint: () => ({ x: -500, y: 250 }),
     getDisplayNearestPoint: () => ({ workArea: { x: -900, y: 40, width: 900, height: 760 } }),
+    getDisplayMatching: () => ({ id: 1, workArea: { x: -900, y: 40, width: 900, height: 760 } }),
   },
 }))
 
 vi.mock('../src/main/platform/windows.js', () => ({
   desktopWindowMaterial: () => ({}), secureWindow: vi.fn(),
+  resolveMainWindowBoundsToSave: (input: { bounds: { x: number; y: number; width: number; height: number } }) => input.bounds,
   presentDesktopSecondaryWindow: async (window: { loadURL(url: string): Promise<void>; show(): void }, url: string) => {
     await window.loadURL(url)
     window.show()
@@ -318,6 +320,14 @@ it('原生预览尺寸跨文件格式复用并限制在当前屏幕内', () => {
     expect(desktopPreviewBounds({ ext }, area, lastSize)).toMatchObject({ x: 100, y: 95, width: 800, height: 510 })
 })
 
+it('原生预览保留已保存的跨屏位置并夹在所在屏幕可用范围内', () => {
+  const secondary = { x: 1440, y: 25, width: 1200, height: 800 }
+  expect(desktopPreviewBounds({ ext: 'pdf' }, secondary, { x: 1620, y: 110, width: 700, height: 600 }))
+    .toMatchObject({ x: 1620, y: 110, width: 700, height: 600 })
+  expect(desktopPreviewBounds({ ext: 'pdf' }, secondary, { x: 2500, y: 900, width: 700, height: 600 }))
+    .toMatchObject({ x: 1940, y: 225, width: 700, height: 600 })
+})
+
 it('独立预览窗只切换同目录的图片，定位操作跟随当前图片', async () => {
   const reference = vi.fn(async () => {})
   const reveal = vi.fn(async () => {})
@@ -403,4 +413,20 @@ it('独立 README 窗口通过桌面文件服务解析并读取多层目录中�
     expect(response.headers.get('Content-Type')).toBe('image/svg+xml')
     expect(await response.text()).toBe(svg)
   } finally { await rm(root, { recursive: true, force: true }) }
+})
+
+it('重复定位同一文件时复用窗口并传递最新行号，拒绝无效范围', async () => {
+  const preview = registerPreviewWindows({ mainWindow: () => undefined, uiUrl: 'gugu-desktop://app/desktop.html',
+    preload: '/synthetic/preload.cjs', trustsProject: async () => false, reference: async () => null, reveal: async () => {} })
+  const file = { workspaceFile: { directoryId: 'personal' as const, relativePath: 'src/style.css' }, displayName: 'style', ext: 'css' }
+  await preview.open({ ...file, sourceLines: { start: 1, end: 2 } })
+  const sender = state.windows[0]!.sender as { send: ReturnType<typeof vi.fn> }
+  const read = state.handlers.get(previewWindowChannels.read)!
+  await expect(read({ sender })).resolves.toMatchObject({ ok: true, result: { sourceLines: { start: 1, end: 2 } } })
+  const sourceLines = { start: 6, end: 9 }
+  await preview.open({ ...file, sourceLines })
+  expect(state.windows).toHaveLength(1)
+  expect(sender.send).toHaveBeenCalledWith(previewWindowChannels.stateChanged, expect.objectContaining({ sourceLines }))
+  await expect(preview.open({ ...file, sourceLines: { start: 9, end: 3 } })).rejects.toMatchObject({ code: 'invalid_request' })
+  await expect(read({ sender })).resolves.toMatchObject({ ok: true, result: { sourceLines } })
 })

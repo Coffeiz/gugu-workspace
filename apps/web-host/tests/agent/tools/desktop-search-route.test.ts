@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { MAX_DESKTOP_SEARCH_IMAGE_BYTES } from '@gugu/core/agent/search-contracts'
+import { MAX_DESKTOP_SEARCH_IMAGE_BYTES } from '@gugu/agent/search-contracts'
 import { createApp } from '../../../src/app.js'
 import { signedUserToken } from '../../helpers/auth.js'
 
@@ -55,7 +55,7 @@ test('桌面深度研究路由只使用认证 owner，并拒绝请求体里的 o
 })
 
 test('桌面相似图片路由接受 URL 或有界图片数据并使用认证 owner', async () => {
-  const secret = 'synthetic-desktop-similar-image-secret'
+  const secret = 'synthetic-desktop-image-search-secret'
   const owner = 'df133e5e-602c-4d60-8971-ac9f5f3f0747'
   const calls: unknown[] = []
   const app = createApp({
@@ -64,7 +64,10 @@ test('桌面相似图片路由接受 URL 或有界图片数据并使用认证 ow
       id, username: 'moon_example', displayName: null, email: 'moon@example.test', avatarUrl: null,
       createdAt: null, timezone: null, emailSubscribed: false, imChannels: [], isActive: true,
     } } },
-    desktopAgentSimilarImageSearch: { async run(ownerId, input) {
+    desktopAgentImageSearch: { async discover(id) {
+      assert.equal(id, owner)
+      return { available: true, text: true }
+    }, async run(ownerId, input) {
       calls.push({ ownerId, input })
       return { kind: 'completed', successful: true, mutated: false, value: [{ url: 'https://images.example.test/result.png' }] }
     } },
@@ -72,28 +75,28 @@ test('桌面相似图片路由接受 URL 或有界图片数据并使用认证 ow
   const operationId = 'afc437fc-dc27-4e97-9042-61d5e507c3cb'
   try {
     const anonymous = await app.inject({
-      method: 'POST', url: '/api/v1/agent/desktop-search/similar-image',
+      method: 'POST', url: '/api/v1/agent/desktop-search/image-search',
       payload: { operation_id: operationId, image_url: 'https://images.example.test/input.png' },
     })
     const invalid = await app.inject({
-      method: 'POST', url: '/api/v1/agent/desktop-search/similar-image',
+      method: 'POST', url: '/api/v1/agent/desktop-search/image-search',
       headers: { authorization: `Bearer ${signedUserToken(secret, owner)}` },
       payload: { operation_id: operationId, image_url: 'https://images.example.test/input.png', owner_id: owner },
     })
     const valid = await app.inject({
-      method: 'POST', url: '/api/v1/agent/desktop-search/similar-image',
+      method: 'POST', url: '/api/v1/agent/desktop-search/image-search',
       headers: { authorization: `Bearer ${signedUserToken(secret, owner)}` },
       payload: { operation_id: operationId, image_url: 'https://images.example.test/input.png', max_results: 3 },
     })
     const imageInput = { operation_id: operationId, image_base64: 'AQID' }
     const uploaded = await app.inject({
-      method: 'POST', url: '/api/v1/agent/desktop-search/similar-image',
+      method: 'POST', url: '/api/v1/agent/desktop-search/image-search',
       headers: { authorization: `Bearer ${signedUserToken(secret, owner)}` },
       payload: imageInput,
     })
     assert.equal(uploaded.statusCode, 200)
     const tooLarge = await app.inject({
-      method: 'POST', url: '/api/v1/agent/desktop-search/similar-image',
+      method: 'POST', url: '/api/v1/agent/desktop-search/image-search',
       headers: { authorization: `Bearer ${signedUserToken(secret, owner)}` },
       payload: { ...imageInput, image_base64: Buffer.alloc(MAX_DESKTOP_SEARCH_IMAGE_BYTES + 1).toString('base64') },
     })
@@ -105,6 +108,17 @@ test('桌面相似图片路由接受 URL 或有界图片数据并使用认证 ow
     assert.deepEqual(calls, [{ ownerId: owner, input: {
       operation_id: operationId, image_url: 'https://images.example.test/input.png', max_results: 3,
     } }, { ownerId: owner, input: imageInput }])
+    const headers = { authorization: `Bearer ${signedUserToken(secret, owner)}` }
+    const url = '/api/v1/agent/desktop-search/image-search'
+    assert.deepEqual((await app.inject({ url, headers })).json(), { available: true, text: true })
+    const text = { operation_id: operationId, query: '海报' }
+    assert.equal((await app.inject({ method: 'POST', url, headers, payload: text })).statusCode, 200)
+    assert.deepEqual(calls.at(-1), { ownerId: owner, input: text })
+    const mixed = { ...imageInput, query: '构图', region: { x_min: 0, y_min: 0, x_max: 0.5, y_max: 1 } }
+    assert.equal((await app.inject({ method: 'POST', url, headers, payload: mixed })).statusCode, 200)
+    assert.deepEqual(calls.at(-1), { ownerId: owner, input: mixed })
+    assert.equal((await app.inject({ method: 'POST', url: '/api/v1/agent/desktop-search/similar-image', headers, payload: imageInput })).statusCode, 200)
+    assert.deepEqual(calls.at(-1), { ownerId: owner, input: imageInput })
   } finally { await app.close() }
 })
 

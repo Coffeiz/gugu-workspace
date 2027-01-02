@@ -204,8 +204,8 @@ async function confirmAuthorization() {
 <style scoped>
 .sched-page { height: 100%; display: flex; flex-direction: column; font-family: var(--font-sans); }
 .task-group + .task-group { margin-top:var(--space-xl); padding-top:var(--space-lg); border-top:1px solid var(--content-divider); }
-.task-group-title { margin:0 0 var(--space-md); color:var(--text-primary); font-size:14px; font-weight:600; }
-.task-group-empty { margin:0; padding:var(--space-lg); border:1px dashed var(--content-outline); border-radius:var(--radius-sm); color:var(--text-secondary); font-size:12px; text-align:center; }
+.task-group-title { margin:0 0 var(--space-md); color:var(--text-primary); font-size:var(--font-size-md); font-weight:var(--font-weight-semibold); }
+.task-group-empty { margin:0; padding:var(--space-lg); border:1px dashed var(--content-outline); border-radius:var(--radius-sm); color:var(--text-secondary); font-size:var(--font-size-sm); text-align:center; }
 .task-grid {
   align-content: start;
   align-items: stretch;

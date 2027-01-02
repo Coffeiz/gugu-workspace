@@ -1,4 +1,7 @@
 import { checkpointContextSql } from '../../../helpers/checkpoint-schema.js'
+import { compileLogicalMigrations } from '../../../../../../packages/database/src/migrations/plan.js'
+import { agentActivity } from '../../../../../../packages/database/src/migrations/0100_agent_activity.js'
+import { agentRunRounds } from '../../../../../../packages/database/src/migrations/0103_agent_run_rounds.js'
 import { imReflectionSql } from '@gugu/database/postgres/migrations/0014_im_reflection'
 import assert from 'node:assert/strict'
 import { createHash,randomUUID } from 'node:crypto'
@@ -7,13 +10,15 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import type { Pool,PoolClient } from 'pg'
-import { stableJson,type CanonicalContextPorts,type RunIdentity } from '@gugu/core/agent'
-import { ProviderRuntime, type ProviderRuntimeOptions } from '@gugu/core/providers'
+import { stableJson } from '@gugu/agent/context/history/canonical-history'
+import { type CanonicalContextPorts } from '@gugu/agent/ports'
+import { type RunIdentity } from '@gugu/agent/models'
+import { ProviderRuntime, type ProviderRuntimeOptions } from '@gugu/agent/providers/index'
 import { ProviderStreamSanitizer, stripThinking } from '@gugu/model-gateway/providers'
 import { removeLocalTree } from '@gugu/fs/node'
-import { createPersistentAgentRuntimeWithContextFactory } from '../../../../src/modules/agent/run/runtime.js'
-import { createCanonicalHistoryWriter } from '../../../../src/modules/agent/chat/write.js'
-import { enqueueAgentRunLocked } from '../../../../src/modules/agent/run/dispatch.js'
+import { createPersistentAgentRuntimeWithContextFactory } from '@gugu/agent-host/postgres/runtime'
+import { createCanonicalHistoryWriter } from '@gugu/agent-host/postgres/history'
+import { enqueueAgentRunLocked } from '@gugu/agent-store/run/postgres/dispatch'
 import { createRedisAgentCancellationCommands } from '../../../../src/adapters/cache/redis-events.js'
 import { createRedisLiveSubscription } from '../../../../src/adapters/cache/redis-live-subscription.js'
 import { createImReflectionService } from '../../../../src/modules/im/gateway/memory/jobs.js'
@@ -53,6 +58,7 @@ test('真实PG/Redis/Linux FS：Canonical成功事务登记→独立Provider反�
       CREATE TABLE agent_run_leases(user_id uuid,session_id integer,run_id text,token text,fence bigint,expires_at timestamptz,created_at timestamptz,updated_at timestamptz,PRIMARY KEY(user_id,session_id));
       CREATE TABLE agent_run_checkpoints(user_id uuid,session_id integer,run_id text,version bigint,sequence bigint,status text,phase text,nonce bytea,payload bytea,created_at timestamptz,updated_at timestamptz,PRIMARY KEY(user_id,session_id,run_id));
       ${checkpointContextSql};
+      ${compileLogicalMigrations('postgres', [agentActivity, agentRunRounds]).flatMap(m => m.statements).map(s => s.sql).join(';\n')};
       CREATE TABLE agent_run_events(user_id uuid,session_id integer,run_id text,event_id text,sequence bigint,nonce bytea,payload bytea,created_at timestamptz,acknowledged_at timestamptz,PRIMARY KEY(user_id,session_id,run_id,event_id),UNIQUE(user_id,session_id,run_id,sequence));
       CREATE TABLE agent_run_interaction_receipts(user_id uuid,session_id integer,run_id text,receipt text,created_at timestamptz,PRIMARY KEY(user_id,session_id,run_id,receipt));
       CREATE TABLE memory_reflection_cursors(id serial PRIMARY KEY,owner_user_id uuid,platform text,bot_id varchar(128),scope_type text,scope_id text,scope_version integer,

@@ -1,5 +1,5 @@
 import type { Pool } from 'pg'
-import type { RunIdentity } from '@gugu/core/agent'
+import type { RunIdentity } from '@gugu/agent/models'
 import type { ImActor } from '@gugu/core/im/access'
 import { normalizeFileOwnerId } from '../../../files/store.js'
 import type { ImAttachmentScope } from '../inbound/attachments.js'

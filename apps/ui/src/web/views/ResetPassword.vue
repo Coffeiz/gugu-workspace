@@ -29,12 +29,12 @@
       <template v-else>
         <form @submit.prevent="handleSubmit" novalidate>
           <div class="field">
-            <label>{{ t('authReset.newPassword') }}</label>
+            <label class="form-field-title">{{ t('authReset.newPassword') }}</label>
             <input v-model="pw" type="password" :placeholder="t('authReset.passwordRule')"
               autocomplete="new-password" :disabled="loading" />
           </div>
           <div class="field">
-            <label>{{ t('authReset.confirmPassword') }}</label>
+            <label class="form-field-title">{{ t('authReset.confirmPassword') }}</label>
             <input v-model="pw2" type="password" :placeholder="t('authReset.enterAgain')"
               autocomplete="new-password" :disabled="loading" />
           </div>
@@ -127,14 +127,10 @@ function goLogin() { router.push('/login') }
 }
 
 .field { margin-bottom: 14px; }
-.field label {
-  display: block; font-size: 11px; font-weight: 600; color: #8a8fa8;
-  text-transform: uppercase; letter-spacing: 0.07em; margin-bottom: 7px;
-}
 .field input {
-  width: 100%; padding: 10px 14px;
+  width: 100%; padding: 0 var(--space-md);
   background: rgba(255,255,255,0.7); border: 1px solid rgba(255,255,255,0.76);
-  border-radius: 10px; font-size: 14px; color: #1e2028;
+  border-radius: 10px; font-size: var(--font-size-ui); color: #1e2028;
   font-family: var(--font-sans); outline: none;
   /* 基础态带一层零尺寸透明外阴影占位：与聚焦态的 ring+inset 两层结构逐层对齐，
      否则 inset/非 inset 混排会让 box-shadow 整体退化为离散插值，泛光瞬间出现。 */
@@ -148,34 +144,34 @@ function goLogin() { router.push('/login') }
 .field input:disabled { opacity: 0.5; }
 
 .error-msg {
-  font-size: 12px; color: #c05050; margin-bottom: 12px;
-  padding: 8px 12px; border-radius: 9px;
+  font-size: var(--font-size-sm); color: #c05050; margin-bottom: var(--space-md);
+  padding: var(--space-sm) var(--space-md); border-radius: 9px;
   background: rgba(200,80,80,0.08); border: 1px solid rgba(200,80,80,0.15);
 }
 
 .btn-primary {
   width: 100%; padding: 11px; margin-top: 4px;
-  background: linear-gradient(135deg, var(--action-primary), var(--action-primary-hover));
+  background: linear-gradient(135deg, var(--action-primary-fill), var(--action-primary-fill-hover));
   border: none; border-radius: 11px;
-  font-size: 14px; font-weight: 600; color: white;
+  font-size: var(--font-size-md); font-weight: var(--font-weight-medium); color: white;
   cursor: pointer; transition: opacity 0.15s, transform 0.15s;
   box-shadow: 0 4px 16px color-mix(in srgb, var(--action-primary) 32%, transparent);
 }
 .btn-primary:hover:not(:disabled) { opacity: 0.88; transform: translateY(-1px); }
 .btn-primary:disabled { opacity: 0.45; cursor: not-allowed; }
 
-.done-box { text-align: center; padding: 8px 0 18px; }
+.done-box { text-align: center; padding: var(--space-sm) 0 18px; }
 .done-icon {
   width: 52px; height: 52px; margin: 0 auto 14px; border-radius: 15px;
   background: color-mix(in srgb, var(--action-primary) 10%, transparent);
   display: flex; align-items: center; justify-content: center;
 }
-.done-text { font-size: 14px; color: #1e2028; line-height: 1.6; margin: 0; }
+.done-text { font-size: var(--font-size-md); color: #1e2028; line-height: 1.6; margin: 0; }
 
 .card-footer {
   margin-top: 22px; text-align: center;
-  font-size: 13px; color: #8a8fa8;
+  font-size: var(--font-size-ui); color: #8a8fa8;
 }
-.card-footer a { color: var(--action-primary); font-weight: 600; text-decoration: none; }
+.card-footer a { color: var(--action-primary); font-weight: var(--font-weight-medium); text-decoration: none; }
 .card-footer a:hover { text-decoration: underline; }
 </style>

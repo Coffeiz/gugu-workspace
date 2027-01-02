@@ -1,5 +1,5 @@
 import { createCachedMailService } from '../src/cached-service.js'
-import { createMailReadCache } from '../src/read-cache.js'
+import { createMailReadCache, type MailCacheEntry } from '../src/read-cache.js'
 import { describe, expect, it, vi } from 'vitest'
 import { createMailService, type MailStore } from '../src/service.js'
 import { summarizeMailAccount, type MailAccount } from '../src/contracts.js'
@@ -142,4 +142,60 @@ it('整理邮件必须复核账户、邮件版本与取消状态，不能跨用�
   const result = await service.listForAgent('甲', { account: id, uid: 8, validity: '9' })
   expect(result.items[0]).toMatchObject({ text: '仅限纯文本' })
   expect(result.items[0]).not.toHaveProperty('html')
+})
+
+it('旧收件 HTML 不再作为阅读正文返回，重新缓存后沿用新排版并保留列表摘要', async () => {
+  const message = { uid: 1, subject: '合成收据', from: 'billing@example.com', replyTo: '', to: [],
+    date: null, seen: true, text: '合成摘要', html: '<p>旧正文</p>', attachments: [] }
+  let stored: MailCacheEntry[] = [
+    { accountId: 'account', key: 'receipt', expiresAt: Date.now() + 60_000, message },
+  ]
+  const cache = createMailReadCache({
+    read: async () => stored,
+    write: async (_owner, entries) => { stored = entries },
+  })
+  await expect(cache.snippets('甲')).resolves.toEqual(new Map([['receipt', '合成摘要']]))
+  await expect(cache.get('甲', 'receipt')).resolves.toBeUndefined()
+  const updated = { ...message, html: '<p>新排版</p>' }
+  await cache.put('甲', 'account', 'receipt', updated)
+  await expect(cache.get('甲', 'receipt')).resolves.toEqual(updated)
+})
+
+it('重建邮件服务后仍显示手动加载过的图片，打开正文不会重新请求图片', async () => {
+  const { store, connect, transport } = setup()
+  const { id } = await connect()
+  let persisted = '[]'
+  const cachedStore = {
+    async read(): Promise<MailCacheEntry[]> { return JSON.parse(persisted) },
+    async write(_owner: string, entries: MailCacheEntry[]) { persisted = JSON.stringify(entries) },
+  }
+  const message = { uid: 1, subject: '合成收据', from: 'billing@example.com', replyTo: '', to: [],
+    date: null, seen: true, text: '合成摘要', attachments: [],
+    html: '<img data-mail-image="https://example.com/receipt.png">' }
+  const displayed = { ...message, html: '<img src="data:image/png;base64,YWJj">', unavailableImages: 0 }
+  transport.execute.mockResolvedValueOnce(message)
+  const loadImages = vi.fn(async () => displayed)
+  const createService = () => createCachedMailService(store, { ...transport, loadImages }, createMailReadCache(cachedStore))
+  const read = { action: 'read', accountId: id, uid: 1, validity: '1', mailbox: 'INBOX' }
+
+  const service = createService()
+  await expect(service.execute('甲', read)).resolves.toEqual(message)
+  expect(loadImages).not.toHaveBeenCalled()
+  await expect(service.execute('甲', { ...read, remoteImages: true })).resolves.toEqual(displayed)
+  await expect(createService().execute('甲', read)).resolves.toEqual(displayed)
+  expect(transport.execute).toHaveBeenCalledTimes(1)
+  expect(loadImages).toHaveBeenCalledTimes(1)
+})
+
+it('旧纯文本回退重新读取，当前版本的富文本与已加载图片可以复用', async () => {
+  const message = { uid: 1, subject: '合成目录', from: 'news@example.com', replyTo: '', to: [],
+    date: null, seen: true, text: '目录', attachments: [] }
+  const hydrated = { ...message, html: '<img src="data:image/png;base64,YWJj">', unavailableImages: 0 }
+  const entry = { accountId: 'account', renderVersion: 1, expiresAt: Date.now() + 60_000 }
+  const cache = createMailReadCache({
+    async read() { return [{ ...entry, key: 'text', message }, { ...entry, renderVersion: 2, key: 'html', message: hydrated }] },
+    async write() {},
+  })
+  await expect(cache.get('甲', 'text')).resolves.toBeUndefined()
+  await expect(cache.get('甲', 'html')).resolves.toEqual(hydrated)
 })

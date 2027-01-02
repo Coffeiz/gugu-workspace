@@ -1,4 +1,12 @@
 {
+  "apps/ui/tests/terminals/shellCommand.test.ts": {
+    "domain": "terminals",
+    "layer": "L1",
+    "owner": "apps/ui/src/shared/views/Terminals/shellCommand.ts",
+    "productionEntry": "聊天命令块与终端编辑入口",
+    "keyBehavior": "仅识别闭合的单行平台命令，保留引号并拒绝控制字符和示例伪命令",
+    "ci": "ui"
+  },
   "apps/web-host/tests/host/main/terminals.integration.test.ts": {
     "domain": "terminals",
     "layer": "L2",

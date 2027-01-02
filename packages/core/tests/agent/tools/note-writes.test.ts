@@ -1,4 +1,4 @@
-import { formatToolResult } from '../../../src/agent/providers/tool-result-format.js'
+import { formatToolResult } from '@gugu/agent/providers/tool-result-format'
 import { applyMindLineEdits, replaceUniqueMindText } from '../../../src/mind/note-content.js'
 import { createAgentMindReader } from '../../../src/mind/note-read.js'
 import { randomUUID } from 'node:crypto'
@@ -8,8 +8,8 @@ import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { dataContext } from '../../../src/contracts/index.js'
 import { initializeSqlite, openSqliteRuntime } from '../../../src/data/sqlite.js'
-import { createNoteWritePort, createNoteWriteTools } from '../../../src/agent/tools/note/index.js'
-import { createToolRegistry } from '../../../src/agent/tools/registry.js'
+import { createNoteWritePort, createNoteWriteTools } from '../../../src/mind/agent-note-tools.js'
+import { createToolRegistry } from '@gugu/agent/tools/registry'
 
 it('笔记 Markdown 引用必须归属当前 owner，创建和行编辑一次提交并按调用收据重放', async () => {
   const folder = await mkdtemp(join(tmpdir(), 'gugu-note-writes-'))
@@ -134,9 +134,11 @@ it.each(['\r\n', '\n', '\r', '\u2028'])('按原始行号修改时保留缩进、
   expect(() => applyMindLineEdits(text, [{ ...edits[0]!, expected: 'L3:  原文\nL4:下一行' }])).toThrow(/expected/)
 })
 
-it('从唯一的行号视图提取原文，跨换行替换和按行修改都保留正文自带的行号', () => {
+it.each(['note_get', 'note_search'])('%s 的行号视图可直接用于跨换行替换和按行修改', name => {
   const content_md = '# 标题\r\n\r\n  L3:原文\r\n第二行\u2028末行'
-  const wire = formatToolResult('note_get', JSON.stringify({ node: { content_md, version: 4 } }), false)
+  const detail = { node_id: 1, content_md, version: 4 }
+  const value = name === 'note_get' ? { node: detail } : { matches: [detail] }
+  const wire = formatToolResult(name, JSON.stringify(value), false)
   const find = wire.split('\n').filter(line => /^L[34]:/u.test(line)).map(line => line.replace(/^L\d+:/u, '')).join('\n')
   expect(find).toBe('  L3:原文\n第二行')
   const result = '# 标题\r\n\r\n改写\u2028末行'

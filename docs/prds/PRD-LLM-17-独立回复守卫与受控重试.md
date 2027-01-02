@@ -11,7 +11,7 @@
 
 ## 0. 核心结论
 
-[回复状态机](../../packages/core/src/agent/run/lifecycle.ts)由规则决定交付或重试，[执行循环](../../packages/core/src/agent/runner/loop.ts)处理待判定的可见正文。新增模型应独立验证工具回执、等待确认和失败时的交付行为。[LLM-33](PRD-LLM-33-决策模型最终筛选与能力预注入.md) 只处理主模型调用前的候选筛选，不能替代回复验收。
+[回复状态机](../../packages/agent/src/run/lifecycle.ts)由规则决定交付或重试，[执行循环](../../packages/agent/src/runner/loop.ts)处理待判定的可见正文。新增模型应独立验证工具回执、等待确认和失败时的交付行为。[LLM-33](PRD-LLM-33-决策模型最终筛选与能力预注入.md) 只处理主模型调用前的候选筛选，不能替代回复验收。
 
 本 PRD 将新增一个独立的 `ResponseGuard` 模型调用：
 

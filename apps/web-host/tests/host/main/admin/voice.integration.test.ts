@@ -1,4 +1,4 @@
-import {activeVoiceTestSettings} from '@gugu/core/agent/config/voice-test'
+import {activeVoiceTestSettings} from '@gugu/agent/config/voice-test'
 import type {LightMyRequestResponse} from 'fastify'
 import assert from 'node:assert/strict'
 import { mkdtemp, rm, writeFile, readFile } from 'node:fs/promises'

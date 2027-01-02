@@ -17,7 +17,9 @@ import { usePathFileAccess } from '@/services/pathFileAccess'
 import { errorMessage, showAppError, showAppSuccess } from '@/composables/core/useAppToast'
 import { confirmDialog } from '@/composables/core/useConfirmDialog'
 import MailMessageEditor from './MailMessageEditor.vue'
-import { renderMarkdown, sanitizeHtml } from '@/utils/markdown'
+import { renderMarkdown } from '@/utils/markdown'
+import { useTheme } from '@/composables/core/useTheme'
+import { mailReadingDocument } from './mailReadingDocument'
 import { accountBoundaryEpoch } from '@/utils/accountBoundary'
 import { clearMailViewCache, getMailFolders, getMailList, getReadMail, rememberMailFolders, rememberMailList, rememberMailSeen, rememberReadMail } from './mailViewCache'
 import { splitName } from '@/utils/fileParse'
@@ -43,30 +45,8 @@ const loadingImages = ref(false)
 const pendingSeen = reactive(new Set<string>())
 const updatingSeen = computed(() => Boolean(activeMessage.value && pendingSeen.has(rowKey(activeMessage.value))))
 const hasRemoteImages = computed(() => /\sdata-mail-(?:image|background)="/i.test(selected.value?.html ?? ''))
-const readingHtml = computed(() => {
-  const html = selected.value?.html
-  if (!html) return ''
-  const body = document.createElement('template')
-  body.innerHTML = sanitizeHtml(html)
-  for (const image of body.content.querySelectorAll('img')) {
-    if (!/^data:image\/(?:png|jpeg|gif|webp|avif);base64,[a-z0-9+/=]+$/i.test(image.getAttribute('src') ?? '')) image.remove()
-  }
-  for (const link of body.content.querySelectorAll('[href]')) {
-    const href = link.getAttribute('href') ?? ''
-    const url = /^https?:\/\//i.test(href) && !/[\p{Cc}\p{Cf}]/u.test(href) ? URL.parse(href) : null
-    link.removeAttribute('ping')
-    if (link.tagName !== 'A' || !url || url.username || url.password) {
-      link.removeAttribute('href')
-      continue
-    }
-    link.setAttribute('href', url.href)
-    link.setAttribute('target', '_blank')
-    link.setAttribute('rel', 'noopener noreferrer')
-    link.removeAttribute('download')
-  }
-  // 正文保持无脚本隔离。只有用户点击的 HTTP(S) 链接在新标签打开。
-  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><meta name="referrer" content="no-referrer"><meta name="color-scheme" content="light"><style>html{color-scheme:light;color:#1c1e21;background:white}body{box-sizing:border-box;margin:0;padding:var(--space-md) var(--space-lg);font:14px/1.6 system-ui;overflow-wrap:anywhere}table{max-width:100%!important;margin-inline:auto!important}td,th,div,img{box-sizing:border-box;min-width:0!important;max-width:100%!important}img{height:auto}pre{white-space:pre-wrap}</style></head><body>${body.innerHTML}</body></html>`
-})
+const { resolved: readingTheme } = useTheme()
+const readingHtml = computed(() => selected.value?.html ? mailReadingDocument(selected.value.html, readingTheme.value) : '')
 const accountById = computed(() => new Map(accounts.value.map(item => [item.id, item])))
 const accountLabels = computed(() => new Map(accounts.value.map(item => [item.id, item.displayName || item.email])))
 const senders = computed(() => accounts.value.filter(item => !item.receiveOnly))
@@ -633,31 +613,33 @@ onMounted(async () => { await loadAccounts('', true); accountsLoaded.value = tru
       <nav class="glass-card mail-folders" data-overlay-scrollbar-owner :aria-label="$t('pageUi.accountsAndFolders')">
         <header class="mail-pane-toolbar">
           <h2>{{ $t('pageUi.mail') }}</h2>
-          <RefreshButton v-if="accounts.length" :title="$t('pageUi.refreshMail')" :loading="loading" :disabled="busy" @click="refreshMailbox" />
-          <ActionButton v-if="senders.length" fit class="toolbar-icon-action" type="button" :aria-label="$t('pageUi.compose')" :title="$t('pageUi.compose')"
+          <RefreshButton size="sm" v-if="accounts.length" :title="$t('pageUi.refreshMail')" :loading="loading" :disabled="busy" @click="refreshMailbox" />
+          <ActionButton v-if="senders.length" icon-only size="sm" type="button" :aria-label="$t('pageUi.compose')" :title="$t('pageUi.compose')"
             :disabled="busy" @click="startCompose()"><PhPencilSimpleLine :size="16" /></ActionButton>
         </header>
         <div class="mail-pane-scroll scroll-surface">
           <button type="button" class="mail-nav-row" :aria-pressed="isAggregate && !unreadOnly" :disabled="busy || !accounts.length" @click="chooseAccount('')">
-            <RiInboxLine class="mail-nav-icon" size="16px" aria-hidden="true" />{{ $t('pageUi.allInbox') }}
+            <RiInboxLine class="mail-nav-icon" size="16px" aria-hidden="true" /><span class="mail-nav-label">{{ $t('pageUi.allInbox') }}</span>
           </button>
           <button type="button" class="mail-nav-row" :aria-pressed="unreadOnly" :disabled="busy || !accounts.length" @click="chooseAccount('', true)">
-            <RiMailUnreadLine class="mail-nav-icon" size="16px" aria-hidden="true" />{{ $t('pageUi.unreadMail') }}
+            <RiMailUnreadLine class="mail-nav-icon" size="16px" aria-hidden="true" /><span class="mail-nav-label">{{ $t('pageUi.unreadMail') }}</span>
             <span v-if="unreadTotal" class="mail-nav-count">{{ unreadTotal }}</span>
           </button>
           <section class="mail-nav-group" :aria-label="$t('pageUi.emailAccounts')">
             <h3>{{ $t('pageUi.emailAccounts') }}</h3>
-            <div v-for="entry in accounts" :key="entry.id" class="mail-account-row">
+            <div v-for="entry in accounts" :key="entry.id" class="mail-account-row app-hover-actions">
               <button type="button" class="mail-nav-row" :title="entry.email"
                 :aria-pressed="entry.id === accountId" :disabled="busy" @click="chooseAccount(entry.id)">
                 <MailProviderIcon :src="mailProviderForAccount(entry).icon" />
-                <span class="mail-account-label"><strong>{{ entry.displayName || entry.email }}</strong>
-                  <small v-if="entry.displayName">{{ entry.email }}</small>
-                  <small v-if="entry.receiveOnly">{{ $t('pageUi.receiveOnly') }}</small>
+                <span class="mail-account-copy app-hover-action-content">
+                  <span class="mail-account-label app-hover-action-content"><strong>{{ entry.displayName || entry.email }}</strong>
+                    <small v-if="entry.displayName">{{ entry.email }}</small>
+                    <small v-if="entry.receiveOnly">{{ $t('pageUi.receiveOnly') }}</small>
+                  </span>
+                  <span v-if="unreadCounts[entry.id]" class="mail-nav-count">{{ unreadCounts[entry.id] }}</span>
                 </span>
-                <span v-if="unreadCounts[entry.id]" class="mail-nav-count">{{ unreadCounts[entry.id] }}</span>
               </button>
-              <div class="mail-account-actions">
+              <div class="mail-account-actions app-hover-action">
                 <button type="button" :title="$t('pageUi.reconnectAccount', { email: entry.email })" :aria-label="$t('pageUi.reconnectAccount', { email: entry.email })"
                   :disabled="busy" @click="accountForm = entry"><PhArrowClockwise :size="15" aria-hidden="true" /></button>
                 <button type="button" :title="$t('pageUi.disconnectAccount', { email: entry.email })" :aria-label="$t('pageUi.disconnectAccount', { email: entry.email })"
@@ -745,7 +727,7 @@ onMounted(async () => { await loadAccounts('', true); accountsLoaded.value = tru
       </section>
       <section class="glass-card mail-content" data-overlay-scrollbar-owner :aria-busy="reading">
         <header class="mail-pane-toolbar mail-reading-toolbar">
-          <ActionButton class="mail-back" fit variant="secondary" :disabled="busy" :aria-label="$t('pageUi.backToMail')" :title="$t('pageUi.backToMail')"
+          <ActionButton class="mail-back" icon-only size="sm" variant="secondary" :disabled="busy" :aria-label="$t('pageUi.backToMail')" :title="$t('pageUi.backToMail')"
             @click="compactPane = 'list'"><PhCaretLeft :size="16" /></ActionButton>
           <template v-if="(selected || reading) && !compose">
             <ActionButton v-if="currentFolder?.specialUse === '\\Drafts'" fit variant="secondary" :disabled="busy || reading" @click="startCompose('draft')"><PhPencilSimpleLine :size="14" />{{ $t('pageUi.editDraft') }}</ActionButton>
@@ -828,20 +810,35 @@ onMounted(async () => { await loadAccounts('', true); accountsLoaded.value = tru
 
 <style scoped>
 .mail-pane-toolbar { display: flex; align-items: center; gap: var(--space-xs); }
-.mail-pane-toolbar :is(h2, h3) { margin: 0; margin-inline-end: auto; font-size: var(--font-size-title); font-weight: 650; line-height: 1.4; }
+.mail-pane-toolbar :is(h2, h3) { margin: 0; margin-inline-end: auto; font-size: var(--font-size-lg); font-weight: var(--font-weight-semibold); line-height: 1.4; }
 .mail-pane-toolbar.mail-reading-toolbar { height: auto; flex-wrap: wrap; }
 .mail-reading-scroll { padding: var(--page-content-inset); }
-.mail-nav-group { display: grid; gap: var(--space-xs); border-top: 1px solid var(--content-divider); margin-top: var(--space-sm); padding-top: var(--space-sm); }
-.mail-nav-group h3, .mail-list-title { padding: var(--space-sm); color: var(--content-secondary); font-size: var(--font-size-sm); }
+.mail-nav-group { display: grid; gap: var(--option-gap); border-top: 1px solid var(--content-divider); margin-top: var(--space-sm); padding-top: var(--space-sm); }
+.mail-nav-group h3, .mail-list-title { padding: var(--space-sm); color: var(--content-heading); font-size: var(--font-size-sm); }
 .mail-account-label { display: grid; min-width: 0; }
 .mail-account-label, .mail-row { line-height: var(--line-height-ui); }
 .mail-account-label strong, .mail-account-label small, .mail-nav-row > span, .mail-row strong, .mail-row span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mail-account-label small, .mail-row span, time { color: var(--content-secondary); font-size: var(--font-size-sm); }
-.mail-account-row { position: relative; min-width: 0; }
-.mail-account-row .mail-nav-row { padding-inline-end: 54px; }
+.mail-account-row {
+  --mail-account-action-size: 22px;
+  --mail-account-actions-width: calc(2 * var(--mail-account-action-size) + var(--space-xs));
+  --hover-action-clear-ratio: 0.75;
+  --hover-action-active-fade: calc(var(--mail-account-actions-width) / var(--hover-action-clear-ratio));
+  position: relative;
+  min-width: 0;
+}
+.mail-account-copy { flex: 1; display: flex; align-items: center; gap: var(--space-xs); }
+/* 静止时只淡出文字，未读数保持完整。外层遮罩仅在操作按钮浮现时生效。 */
+.mail-account-label {
+  flex: 1;
+  --hover-action-rest-fade: 1em;
+  --hover-action-active-fade: var(--hover-action-rest-fade);
+  --hover-action-clear-ratio: 0;
+}
+.mail-account-label :is(strong, small) { text-overflow: clip; }
 .mail-account-actions {
   position: absolute; inset-inline-end: var(--space-sm); top: 50%; transform: translateY(-50%);
-  display: flex; gap: var(--space-xs); transition: opacity var(--motion-hover-control);
+  display: flex; gap: var(--space-xs);
 }
 .mail-account-actions button, .mail-attachment-download {
   display: grid; place-items: center; width: 22px; height: 22px; padding: 0;
@@ -856,12 +853,13 @@ onMounted(async () => { await loadAccounts('', true); accountsLoaded.value = tru
 .mail-account-actions button:last-child:hover:not(:disabled) { background: var(--status-danger-bg); color: var(--status-danger); }
 .mail-account-actions button:focus-visible, .mail-attachment-download:focus-visible { outline: 2px solid var(--border-focus); outline-offset: -2px; }
 .mail-account-actions button:disabled, .mail-attachment-download:disabled { color: var(--content-disabled); cursor: default; }
-@media (hover: hover) and (pointer: fine) {
-  .mail-account-row:not(:hover):not(:focus-within) .mail-nav-row { padding-inline-end: var(--space-sm); }
-  .mail-account-row:not(:hover):not(:focus-within) .mail-account-actions { opacity: 0; pointer-events: none; }
+.mail-account-actions button { inline-size: var(--mail-account-action-size); block-size: var(--mail-account-action-size); }
+@media (hover: none) {
+  .mail-account-row .mail-nav-row { padding-inline-end: calc(var(--mail-account-actions-width) + var(--space-sm)); }
+  .mail-account-row .mail-account-copy { --hover-action-active-fade: 0px; }
 }
 .mail-row { display: grid; width: 100%; gap: var(--space-xs); margin-bottom: var(--space-xs); padding: var(--space-md); }
-.mail-row:not(.unread) strong { font-weight: 500; }
+.mail-row:not(.unread) strong { font-weight: var(--font-weight-medium); }
 .mail-row.unread .mail-row-meta > span::before { content: ''; display: inline-block; width: 6px; height: 6px; margin-inline-end: var(--space-xs); border-radius: 50%; background: var(--action-primary); vertical-align: middle; }
 .mail-row-meta { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-sm); }
 .mail-row-meta time { flex-shrink: 0; }
@@ -884,7 +882,7 @@ onMounted(async () => { await loadAccounts('', true); accountsLoaded.value = tru
   margin: 0;
   color: var(--content-primary);
   font-size: var(--font-size-sm);
-  font-weight: 600;
+  font-weight: var(--font-weight-medium);
 }
 .mail-compose-body { display: flex; flex: 1 0 auto; flex-direction: column; }
 .mail-content, .mail-body { overflow-wrap: anywhere; }
@@ -904,11 +902,11 @@ onMounted(async () => { await loadAccounts('', true); accountsLoaded.value = tru
 .mail-attachment-name { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-size-sm); line-height: var(--line-height-body); }
 .mail-load-images { margin-inline-start: auto; }
 .mail-image-status { color: var(--content-secondary); font-size: var(--font-size-sm); }
-.mail-compose-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; margin-inline-start: auto; gap: var(--space-sm); }
+.mail-compose-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; margin-inline-start: auto; gap: inherit; }
 .mail-row .mail-snippet { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .mail-pane-scroll .mail-loading-state { flex: 1 1 auto; min-height: 0; height: auto; }
 .mail-list-heading { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-sm); padding-inline-end: var(--space-sm); }
-.mail-update-status { margin: 0; flex-shrink: 0; white-space: nowrap; color: var(--content-tertiary); font-size: var(--font-size-xs); font-weight: 400; }
+.mail-update-status { margin: 0; flex-shrink: 0; white-space: nowrap; color: var(--content-tertiary); font-size: var(--font-size-xs); font-weight: var(--font-weight-regular); }
 .mail-load-more.app-action-button, .mail-pagination-status { width: 100%; }
 .mail-pagination-status {
   display: grid; place-items: center; min-height: 34px;
@@ -933,7 +931,7 @@ onMounted(async () => { await loadAccounts('', true); accountsLoaded.value = tru
 .mail-error-empty :deep(.first-use-empty-icon) { color: var(--status-danger); background: color-mix(in srgb, var(--status-danger) 10%, var(--surface-panel)); }
 .mail-error-empty .mail-error-icon { margin-top: 0; }
 h2, h3 { margin: 0; }
-.mail-pane-toolbar h2, .mail-reading-scroll h2 { font-size: var(--font-size-title); overflow-wrap: anywhere; }
+.mail-pane-toolbar h2, .mail-reading-scroll h2 { font-size: var(--font-size-lg); overflow-wrap: anywhere; }
 .mail-back { display: none; }
 @container (max-width: 740px) {
   .show-reading .mail-back { display: inline-flex; }

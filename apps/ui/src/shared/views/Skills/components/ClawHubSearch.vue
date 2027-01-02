@@ -311,13 +311,12 @@ async function install(skill: ClawHubSkill) {
 .clawhub-page-state { flex: 1; min-height: 280px; }
 .clawhub-popular { flex: 1; display: flex; flex-direction: column; }
 .clawhub-search { display: flex; gap: var(--space-xs); }
-.clawhub-search .app-action-button { height: var(--input-control-height); min-height: var(--control-height-md); }
 .clawhub-search input { flex: 1; min-width: 0; }
 .clawhub-results { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: var(--space-xs); }
 .clawhub-card { display: flex; flex-direction: column; min-width: 0; --card-actions-inset: var(--space-md); padding: var(--card-actions-inset) var(--card-actions-inset) 0; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--file-card-bg); box-shadow: var(--card-shadow); }
 .clawhub-card-head { display: flex; justify-content: space-between; gap: var(--space-sm); align-items: baseline; }
 .clawhub-title { display:flex; align-items:center; gap:var(--space-sm); min-width:0; }
-.clawhub-rank { display:grid; place-items:center; flex:0 0 24px; width:24px; height:24px; border-radius:var(--radius-full); color:var(--accent-fg); background:var(--accent-subtle); font-size:var(--font-size-xs); font-weight:700; }
+.clawhub-rank { display:grid; place-items:center; flex:0 0 24px; width:24px; height:24px; border-radius:var(--radius-full); color:var(--accent-fg); background:var(--accent-subtle); font-size:var(--font-size-xs); font-weight:var(--font-weight-medium); }
 .clawhub-card h3 { margin: 0; font-size: var(--font-size-body); overflow-wrap: anywhere; }
 .clawhub-card-head span, .clawhub-card p, .clawhub-status { color: var(--content-secondary); font-size: var(--font-size-sm); line-height: var(--line-height-body); }
 .clawhub-card-head span { overflow-wrap: anywhere; }
@@ -328,7 +327,7 @@ async function install(skill: ClawHubSkill) {
 }
 .clawhub-actions > .app-action-button { flex-shrink: 0; }
 .clawhub-section-heading { display:flex; align-items:baseline; gap:var(--space-md); margin-bottom:var(--space-md); }
-.clawhub-section-heading h2 { margin:0; color:var(--text-primary); font-size:var(--font-size-heading-sm); }
+.clawhub-section-heading h2 { margin:0; color:var(--text-primary); font-size:var(--font-size-md); }
 .clawhub-section-heading span, .clawhub-downloads { color:var(--content-secondary); font-size:var(--font-size-xs); }
 .clawhub-downloads {
   flex: 1 1 auto; min-width: 0; overflow: hidden;
@@ -347,7 +346,7 @@ async function install(skill: ClawHubSkill) {
   display: grid; place-items: center; flex: 0 0 48px; height: 48px;
   border-radius: var(--radius-sm); background: var(--accent-subtle); color: var(--accent-fg);
 }
-.clawhub-detail-header h2 { margin: 0; font-size: 22px; line-height: 1.25; overflow-wrap: anywhere; }
+.clawhub-detail-header h2 { margin: 0; font-size: var(--font-size-xl); line-height: 1.25; overflow-wrap: anywhere; }
 .clawhub-detail-header p { margin: var(--space-xs) 0 0; color: var(--content-secondary); overflow-wrap: anywhere; }
 .clawhub-detail-layout { display: grid; grid-template-columns: minmax(0, 1fr) 192px; min-height: 0; }
 .clawhub-detail-body { min-height: 0; overflow: auto; padding: var(--space-lg); }
@@ -365,14 +364,14 @@ async function install(skill: ClawHubSkill) {
 .clawhub-detail-meta { display: grid; gap: var(--space-xs); color: var(--content-secondary); font-size: var(--font-size-sm); overflow-wrap: anywhere; }
 .clawhub-detail-meta { margin: 0; }
 .clawhub-detail-meta dt { font-size: var(--font-size-xs); }
-.clawhub-detail-meta dd { margin: 0; color: var(--content-primary); font-weight: 600; }
+.clawhub-detail-meta dd { margin: 0; color: var(--content-primary); font-weight: var(--font-weight-medium); }
 .clawhub-detail-actions { display: flex; flex-direction: column; gap: var(--space-sm); }
 .clawhub-preview-error { display: flex; flex-wrap: wrap; gap: var(--space-sm); align-items: center; }
-.clawhub-markdown { color: var(--content-primary); font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
-.clawhub-markdown :deep(:is(h1, h2, h3, h4, h5, h6)) { margin: 1.35em 0 .45em; line-height: 1.3; font-weight: 650; }
-.clawhub-markdown :deep(h1) { font-size: 1.6em; }
-.clawhub-markdown :deep(h2) { font-size: 1.33em; }
-.clawhub-markdown :deep(:is(h3, h4, h5, h6)) { font-size: 1.1em; }
+/* 容器同时挂 .md-view：字号 / 行高 / 标题 / 加粗 / 行内代码 / 表格边框 / 语法高亮
+   全部由 components/markdown.css 契约层提供，这里只留间距与代码块几何。
+   注意 :deep() 是必需的——内容走 v-html，不带本组件的 data-v 属性。 */
+.clawhub-markdown { color: var(--content-primary); overflow-wrap: anywhere; }
+.clawhub-markdown :deep(:is(h1, h2, h3, h4, h5, h6)) { margin: 1.35em 0 .45em; }
 .clawhub-markdown > :deep(:first-child) { margin-top: 0; }
 .clawhub-markdown :deep(:is(p, ul, ol, pre, blockquote, table)) { margin: .75em 0; }
 .clawhub-markdown > :deep(:last-child) { margin-bottom: 0; }
@@ -388,9 +387,8 @@ async function install(skill: ClawHubSkill) {
   padding: .85em 1em; border: 1px solid var(--border-strong); border-radius: var(--radius-xs);
   background: var(--panel-bg); font-family: var(--font-mono, var(--font-family-mono)); white-space: pre;
 }
-.clawhub-markdown :deep(table) { display: block; border-collapse: collapse; }
-.clawhub-markdown :deep(:is(th, td)) { padding: .35em .6em; border: 1px solid var(--border-document-table); }
-.clawhub-markdown :deep(a) { text-decoration: underline; }
+.clawhub-markdown :deep(table) { display: block; }
+.clawhub-markdown :deep(:is(th, td)) { padding: .35em .6em; }
 @container (max-width: 620px) {
   .clawhub-detail-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
   .clawhub-detail-side { border-inline-start: 0; border-top: 1px solid var(--content-divider); gap: var(--space-sm); padding-block: var(--space-sm); }

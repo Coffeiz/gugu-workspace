@@ -23,18 +23,18 @@
           <span class="pm-field-hint">{{ t(platform.hintKey) }}</span>
         </div>
         <div class="pm-platform-actions">
-          <button v-if="platform.key === 'telegram'" type="button" class="pm-bind-btn"
+          <ActionButton fit size="sm" variant="primary" v-if="platform.key === 'telegram'" type="button" class="pm-bind-btn"
             :aria-expanded="telegramFormBotId !== null"
             :disabled="Boolean(connecting) || (desktop && !connectTelegram)"
             @click="openTelegramForm(botsOf(platform.key)[0]?.id ?? 0)">
             {{ t((desktop ? desktopTelegramConfigured : botsOf(platform.key).length) ? 'profileImUi.replaceTelegramToken' : 'profileImUi.scanToConnect') }}
-          </button>
-          <button v-else-if="platform.api && (desktop || !botsOf(platform.key).length)" type="button" class="pm-bind-btn"
+          </ActionButton>
+          <ActionButton fit size="sm" variant="primary" v-else-if="platform.api && (desktop || !botsOf(platform.key).length)" type="button" class="pm-bind-btn"
             :aria-expanded="connect?.platform === platform.key"
             :disabled="Boolean(connecting) || (desktop && desktopPairingBusy[platform.key])"
             @click="connect?.platform === platform.key ? cancelConnect() : startConnect(platform.key)">
             {{ t(connect?.platform === platform.key ? 'profileImUi.cancel' : connecting === platform.key ? 'profileImUi.generating' : desktop && desktopPairingStatus[platform.key]?.configured ? 'profileImUi.rebindWechat' : 'profileImUi.scanToConnect') }}
-          </button>
+          </ActionButton>
           <span v-else class="pm-field-hint pm-bound-tag">{{ t(desktop ? 'desktopTelegram.platformUnavailable' : 'profileImUi.connectedRebind') }}</span>
         </div>
       </div>
@@ -50,8 +50,8 @@
           :bound="desktopPairingStatus.qq?.bound" :binding="bindingCodes[desktopQqBindingId]"
           :busy="bindingBotId === desktopQqBindingId"
           @generate="createDesktopQqBindingCode" @copy-failed="showBindingCopyError">
-          <button v-if="desktopPairingStatus.qq?.bound" type="button" class="pm-style-chip pm-unbind-chip"
-            @click="unbindQqIdentity()">{{ t('profileImUi.unbindQq') }}</button>
+          <ActionButton fit size="sm" variant="secondary" v-if="desktopPairingStatus.qq?.bound" type="button" class="pm-unbind-chip"
+            @click="unbindQqIdentity()">{{ t('profileImUi.unbindQq') }}</ActionButton>
         </ImBindingRow>
         <GroupChatSettings v-if="platform.key === 'qq' || platform.key === 'feishu'"
           :show-group-toggle="desktopPairingStatus[platform.key]?.bound === true"
@@ -84,13 +84,13 @@
         :name="displayBotName(bot)" :detail="bot.app_id" :sandbox="bot.sandbox"
         :enabled="bot.enabled === true" @toggle="toggleBot(bot)">
         <template #actions>
-          <button type="button" class="pm-bot-del" @click="removeBot(bot)">{{ t('profileImUi.deleteBot') }}</button>
+          <ActionButton fit size="sm" variant="danger" type="button" class="pm-bot-del" @click="removeBot(bot)">{{ t('profileImUi.deleteBot') }}</ActionButton>
         </template>
         <ImBindingRow v-if="platform.key === 'qq' || platform.key === 'telegram'"
           :telegram="platform.key === 'telegram'" :bound="bot.owner_bound" :binding="bindingCodes[bot.id]"
           :busy="bindingBotId === bot.id" @generate="createBindingCode(bot)" @copy-failed="showBindingCopyError">
-          <button v-if="platform.key === 'qq' && bot.owner_bound" type="button" class="pm-style-chip pm-unbind-chip"
-            @click="unbindQqIdentity(bot)">{{ t('profileImUi.unbindQq') }}</button>
+          <ActionButton fit size="sm" variant="secondary" v-if="platform.key === 'qq' && bot.owner_bound" type="button" class="pm-unbind-chip"
+            @click="unbindQqIdentity(bot)">{{ t('profileImUi.unbindQq') }}</ActionButton>
         </ImBindingRow>
         <GroupChatSettings v-if="platform.key === 'qq'" :show-group-toggle="true" group-chat-hint="profileImUi.groupChatHint"
           :group-chat-enabled="groupChatEnabled(bot)" :group-settings-visible="groupChatEnabled(bot)"
@@ -138,6 +138,7 @@
 </template>
 
 <script setup lang="ts">
+import ActionButton from '@/components/common/controls/ActionButton.vue'
 import type { DesktopImGroupSettingsPatch, DesktopImPairingStatus, DesktopImSettingsAdapter } from './desktopAdapter'
 import { useDesktopProfile } from '@/components/common/profile/desktopProfile'
 import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue'
@@ -590,8 +591,8 @@ onBeforeUnmount(() => { cancelConnect(); if (bindingCountdown) clearInterval(bin
   padding: 0 var(--space-xs);
   margin: 0;
   cursor: pointer;
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
   color: var(--action-primary);
   text-align: center;
   text-decoration: none;
@@ -610,7 +611,7 @@ onBeforeUnmount(() => { cancelConnect(); if (bindingCountdown) clearInterval(bin
 .pm-help-toggle:active { transform: none; opacity: 1; }
 :global(.popup-menu-host.pm-help-popup-host) { padding: 0; }
 .pm-help-pop { width: max-content; max-width: 300px; padding: var(--popup-content-inset); color: var(--popup-item-fg); }
-.pm-help-pop-title { font-size: 12px; font-weight: 700; color: var(--content-primary); margin-bottom: var(--space-xs); }
-.pm-help-pop-step { font-size: 12px; color: var(--content-secondary); line-height: 1.7; }
-.pm-help-pop-note { margin-top: var(--space-xs); font-size: 11px; color: var(--popup-item-fg-muted); border-top: 1px solid var(--popup-divider); padding-top: var(--space-xs); line-height: 1.6; }
+.pm-help-pop-title { font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); color: var(--content-primary); margin-bottom: var(--space-xs); }
+.pm-help-pop-step { font-size: var(--font-size-sm); color: var(--content-secondary); line-height: 1.7; }
+.pm-help-pop-note { margin-top: var(--space-xs); font-size: var(--font-size-xs); color: var(--popup-item-fg-muted); border-top: 1px solid var(--popup-divider); padding-top: var(--space-xs); line-height: 1.6; }
 </style>

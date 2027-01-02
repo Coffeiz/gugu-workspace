@@ -1,6 +1,6 @@
-import type { RunIdentity } from '@gugu/core/agent'
+import type { RunIdentity } from '@gugu/agent/models'
 import type { ImActor } from '@gugu/core/im/access'
-import { resolveGroupSpeaker, type GroupContextSearchPort, type GroupContextSearchRequest, type GroupMember, type GroupSpeakerRow } from '@gugu/core/tools'
+import { resolveGroupSpeaker, type GroupContextSearchPort, type GroupContextSearchRequest, type GroupMember, type GroupSpeakerRow } from '@gugu/agent/tools/im/group-context'
 import { createLocalImMemoryMaintenanceStorage, imMemoryMaintenanceScopeFileKey } from '../../../admin/memory-apply.js'
 
 type Row = Record<string, unknown>

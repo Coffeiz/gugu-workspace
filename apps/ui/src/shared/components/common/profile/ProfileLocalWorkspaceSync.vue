@@ -4,7 +4,7 @@
     <section class="pm-section">
       <h3 class="pm-section-label">{{ t('profileDataUi.syncLocalWorkspace') }}</h3>
       <p class="pm-field-hint">{{ t('profileDataUi.localWorkspaceHint') }}</p>
-      <ActionButton fit variant="secondary" :disabled="archiveBusy || syncingLocal" @click="syncLocalWorkspace">
+      <ActionButton size="sm" fit variant="secondary" :disabled="archiveBusy || syncingLocal" @click="syncLocalWorkspace">
         {{ t(syncingLocal ? 'profileDataUi.syncingLocalWorkspace' : 'profileDataUi.syncLocalWorkspace') }}
       </ActionButton>
       <p v-if="localSyncResult" class="pm-field-hint" role="status">{{ t('profileDataUi.localWorkspaceResult', localSyncResult) }}</p>

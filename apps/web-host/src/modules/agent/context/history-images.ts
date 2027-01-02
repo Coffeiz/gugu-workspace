@@ -1,5 +1,6 @@
 import type { Pool, QueryResultRow } from 'pg'
-import { createFittedImageCache, type HistoryImageReplayPort } from '@gugu/core/agent'
+import { createFittedImageCache } from '@gugu/agent/attachments/fitted-image-reader'
+import { type HistoryImageReplayPort } from '@gugu/agent/ports'
 import { openLocalFile } from '@gugu/fs/node'
 import { createImImageProcessor, IM_IMAGE_MAX_INPUT_BYTES } from '@gugu/gateway/media/image'
 import { isOwnedFilePath } from '../../files/store.js'

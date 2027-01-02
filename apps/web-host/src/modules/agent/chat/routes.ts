@@ -1,12 +1,13 @@
-import { taskViewQuery, type BackgroundShell } from '@gugu/core/agent'
+import { taskViewQuery } from '@gugu/core/host/sessions'
+import { type BackgroundShell } from '@gugu/agent-host/sessions/shell'
 import { modelChoice } from '../../byok/model-catalog.js'
 import { agentChatClientMessageIdSchema, agentChatLocaleSchema, agentChatRunIdSchema } from '@gugu/core/contracts'
-import { selectionSnapshotSchema } from '@gugu/core/agent'
+import { selectionSnapshotSchema } from '@gugu/agent/sessions/selection-reference'
 import { Readable } from 'node:stream'
-import { encodeAgentChatSse } from '@gugu/core/agent/chat-sse'
-import { parseAgentCommand } from '@gugu/core/agent/commands/menu'
+import { encodeAgentChatSse } from '@gugu/agent/chat-sse'
+import { parseAgentCommand } from '@gugu/agent/commands/menu'
 import type { FastifyInstance, FastifyRequest, preHandlerHookHandler } from 'fastify'
-import type { AgentChatEvent, AgentChatService as CoreAgentChatService } from '@gugu/core/agent'
+import type { AgentChatEvent, AgentChatService as CoreAgentChatService } from '@gugu/agent/chat-service'
 import { z } from 'zod'
 import { parseRequestInteger } from '../../../http/request.js'
 
@@ -25,13 +26,14 @@ const chatBody = z.object({
     || ((ref.type === 'file' || ref.type === 'canvas_note') && selectionSnapshotSchema.safeParse(ref.selection).success),
   '选区引用无效')).max(50).nullish(),
   greeting: z.string().nullish(),
+  approval_mode: z.enum(['confirm', 'auto']).optional(),
   interaction_prompt_id: z.number().int().safe().nullish(),
   interaction_token: z.string().nullish(),
   interaction_event_id: z.string().nullish(),
 })
 
 export type AgentChatInput = z.infer<typeof chatBody>
-export type { AgentChatEvent } from '@gugu/core/agent'
+export type { AgentChatEvent } from '@gugu/agent/chat-service'
 
 /** Core 定义生命周期契约；HTTP route 仅提供认证后的输入适配。 */
 export type AgentChatService = CoreAgentChatService<AgentChatInput> & {

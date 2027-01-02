@@ -75,7 +75,6 @@ html[data-theme='dark'][data-family] {
   --mind-canvas-bg: var(--palette-page-mid);
   --mind-canvas-dot: color-mix(in srgb, var(--content-secondary) 26%, transparent);
   --mind-notes-list-card-bg: var(--palette-surface-strong);
-  --mind-notes-meta-opacity: 1;
   /* 暗色下的日期触发器：静止/悬停走共享次要按钮，这里只保留 .open 展开态。 */
   --mind-calendar-trigger-bg-open: var(--input-bg-focus);
   --mind-calendar-trigger-border-open: var(--input-border-focus);

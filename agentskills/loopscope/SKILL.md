@@ -2,6 +2,8 @@
 
 LoopScope 是 Gugu 的开发、回归和运行排障工具，不是普通业务日志，也不是生产审计系统。它的首要目标是让开发者看到 Agent 实际收到的上下文、工具参数、工具结果、模型输出和每轮缓存边界。
 
+定位运行耗时与缓存命中问题时按[性能技能](../performance/SKILL.md)选择 Harness 排查路径。采集与脱敏遵循下文。
+
 ## 数据记录策略
 
 - LoopScope trace 允许保留完整的开发正文，包括用户输入、模型输出、Prompt、Memory、RAG、文件名、工具参数、工具结果和工具 Schema。
@@ -16,6 +18,10 @@ LoopScope 是 Gugu 的开发、回归和运行排障工具，不是普通业务�
 - LoopScope 前端通过 Gugu `/dev` 的 `postMessage` bootstrap 获取 API 地址，不接收或保存登录 Token；请求 Gugu API 时使用同站 HttpOnly Cookie。
 - Gugu bridge 上报 trace 到 Collector 不需要把 Gugu 登录 Token 写入每条 Run。
 - Collector 默认绑定 `127.0.0.1`。如果部署到非本机网络，必须在部署层增加独立认证、来源限制和网络访问控制。
+
+## Harness 收尾观测
+
+用最后一个成功的 provider timing、`run.committed`、`run.published` 和 `notification.decided` 区分模型、事务、发布和展示资格。请求播放、客户端收到和真实音频输出要分别取证。队列记录只看类型、次数、年龄、退避与结果。不得记录消息、目标地址和原始异常。详见[测量边界](../../docs/agent/11-LOOPSCOPE.md)。
 
 ## 实现边界
 

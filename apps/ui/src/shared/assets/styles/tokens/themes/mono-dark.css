@@ -6,7 +6,7 @@
   --theme-auth-page: var(--palette-page-mid);
   --theme-sidebar: var(--palette-page-mid); --theme-base: var(--palette-surface); --theme-glass: var(--palette-surface); --theme-glass-hover: var(--palette-surface-raised); --theme-card-solid: var(--palette-surface-strong);
   --theme-soft: color-mix(in srgb,var(--theme-action-primary) 6%,transparent); --theme-soft-hover: color-mix(in srgb,var(--theme-action-primary) 10%,transparent); --theme-raised: var(--palette-surface-raised); --theme-floating: var(--palette-surface-strong); --theme-scrim: rgba(0,0,0,.50); --theme-column: rgba(255,255,255,.018);
-  --theme-content-primary: var(--palette-text-primary); --theme-content-secondary: var(--palette-text-secondary); --theme-content-tertiary: var(--palette-text-tertiary); --theme-content-disabled: #5e5962; --theme-content-inverse: #17151b;
+  --theme-content-inverse: #17151b;
   --theme-border-hairline: rgba(255,255,255,.045); --theme-border-subtle: rgba(255,255,255,.075); --theme-border-default: rgba(255,255,255,.105); --theme-border-strong: rgba(255,255,255,.145); --theme-border-hover: rgba(255,255,255,.20);
   --theme-highlight-rest: rgba(255,255,255,.045); --theme-highlight-side: rgba(255,255,255,.025); --theme-highlight-hover: rgba(255,255,255,.07); --theme-highlight-hover-side: rgba(255,255,255,.04);
   --theme-sidebar-active-border: var(--action-outline); --theme-sidebar-active-highlight: transparent;

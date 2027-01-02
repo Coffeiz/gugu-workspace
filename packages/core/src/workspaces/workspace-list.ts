@@ -86,7 +86,7 @@ export interface AgentWorkspacePayload {
   workspace_id: number | string; name: string; kind: string; is_default?: boolean; bound_session_count?: number
   project_id: number | null; project_name?: string | null
   directory_id?: number | string; directory_name?: string | null
-  available?: boolean; location?: import('../agent/sessions/reference-context.js').ResolvedObjectPath
+  available?: boolean; location?: import('@gugu/agent/sessions/reference-context').ResolvedObjectPath
 }
 export interface WorkspaceAgentReadPort {
   read(ownerId: string, workspaceId: number | string | undefined, signal?: AbortSignal): Promise<AgentWorkspacePayload[]>

@@ -12,8 +12,8 @@
 
 | 能力 | 状态 | 说明 |
 | --- | --- | --- |
-| 识别拦截 | 🟡 部分完成 | [错误分类](../../../packages/model-gateway/src/providers/errors.ts)和[诊断字段](../../../packages/core/src/agent/runner/provider-diagnostics.ts)已识别 `content_filter`，还需区分端点、输入和输出。 |
-| 追踪运行 | 🟡 部分完成 | [会话服务](../../../packages/core/src/agent/chat-service.ts)已有运行身份。需核对双宿主在失败、恢复和重试下的消息关联，避免重复建立 Run 身份。 |
+| 识别拦截 | 🟡 部分完成 | [错误分类](../../../packages/model-gateway/src/providers/errors.ts)和[诊断字段](../../../packages/agent/src/runner/provider-diagnostics.ts)已识别 `content_filter`，还需区分端点、输入和输出。 |
+| 追踪运行 | 🟡 部分完成 | [会话服务](../../../packages/agent/src/chat-service.ts)已有运行身份。需核对双宿主在失败、恢复和重试下的消息关联，避免重复建立 Run 身份。 |
 | 恢复会话 | 🔲 待实施 | 排除受影响轮次需同步核对历史、压缩摘要、附件与工具收据，并由用户确认恢复。诊断记录不能触发自动撤回。 |
 
 ### 0.1 核心判定边界

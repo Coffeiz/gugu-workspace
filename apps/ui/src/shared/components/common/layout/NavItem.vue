@@ -35,10 +35,10 @@ function go() {
 .nav-item {
   display: flex;
   align-items: center;
-  gap: var(--space-sm);
+  gap: var(--space-md);
   padding: var(--space-sm) var(--space-md);
   border-radius: var(--radius-xs);
-  font-size: var(--font-size-md);
+  font-size: var(--font-size-ui);
   font-weight: var(--font-weight-regular);
   line-height: var(--line-height-ui);
   color: var(--sidebar-item-fg);
@@ -48,7 +48,7 @@ function go() {
   border: 1px solid transparent;
 }
 .nav-item:hover {
-  background: var(--sidebar-item-hover);
+  background: var(--surface-soft);
   color: var(--content-primary);
 }
 .nav-item:focus-visible {
@@ -61,7 +61,7 @@ function go() {
   background: color-mix(in srgb,var(--action-primary) 42%,transparent);
   color: var(--content-on-accent);
   font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-bold);
+  font-weight: var(--font-weight-medium);
   padding: 1px var(--space-xs);
   border-radius: var(--radius-pill);
   min-width: 18px;

@@ -51,14 +51,14 @@ function setView(key: string) {
 .cal-toolbar .toolbar-left { display: flex; align-items: center; gap: var(--space-xs); }
 .cal-toolbar .nav-btn { width: var(--toolbar-compact-control-height); border-radius: 8px; border: none; background: none; cursor: pointer; display: flex; align-items: center; justify-content: center; color: var(--text-secondary); transition: background 0.15s; }
 .cal-toolbar .nav-btn:hover { background: rgba(0,0,0,0.06); }
-.cal-toolbar .period-btn { display: flex; align-items: center; gap: var(--space-xs); font-size: 15px; font-weight: 700; color: var(--text-primary); min-width: 130px; justify-content: center; padding: var(--space-xs) var(--space-sm); border-radius: 9px; border: none; background: none; cursor: pointer; font-family: var(--font-sans); transition: background 0.15s; }
+.cal-toolbar .period-btn { display: flex; align-items: center; gap: var(--space-xs); font-size: var(--font-size-lg); font-weight: var(--font-weight-medium); color: var(--text-primary); min-width: 130px; justify-content: center; padding: var(--space-xs) var(--space-sm); border-radius: 9px; border: none; background: none; cursor: pointer; font-family: var(--font-sans); transition: background 0.15s; }
 .cal-toolbar .period-btn:hover { background: rgba(0,0,0,0.06); }
 /* 「今天」的几何与字号在这里；外观（填充 / 描边 / 圆角 / 内高光 / 投影 / 悬停 / 过渡）
    统一由 assets/styles/theme-adoption.css 提供，与共享次要按钮 ActionButton variant="secondary" 同一套，
    组件层不再重复声明，避免两处漂移。 */
 .cal-toolbar .today-btn {
   padding: var(--space-xs) var(--space-md);
-  font-size: 12px; font-weight: 600; cursor: pointer;
+  font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); cursor: pointer;
   font-family: var(--font-sans);
 }
 .cal-toolbar .toolbar-right { display: flex; align-items: center; gap: var(--space-xs); }

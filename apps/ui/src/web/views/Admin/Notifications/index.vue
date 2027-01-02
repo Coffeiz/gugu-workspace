@@ -13,17 +13,17 @@
         <div class="compose-title">{{ t('adminNotifications.compose') }}</div>
 
         <div class="field">
-          <label>{{ t('adminNotifications.titleLabel') }} <span class="opt">{{ t('adminNotifications.optional') }}</span></label>
+          <label class="form-field-title">{{ t('adminNotifications.titleLabel') }} <span class="opt">{{ t('adminNotifications.optional') }}</span></label>
           <input v-model="form.title" :placeholder="t('adminNotifications.titlePlaceholder')" maxlength="100" class="text-input" />
         </div>
 
         <div class="field">
-          <label>{{ t('adminNotifications.contentLabel') }} <span class="opt">{{ t('adminNotifications.markdownOptional') }}</span></label>
+          <label class="form-field-title">{{ t('adminNotifications.contentLabel') }} <span class="opt">{{ t('adminNotifications.markdownOptional') }}</span></label>
           <textarea v-model="form.content" rows="4" :placeholder="t('adminNotifications.contentPlaceholder')" class="text-input textarea" />
         </div>
 
         <div class="field">
-          <label>{{ t('adminNotifications.channel') }}</label>
+          <label class="form-field-title">{{ t('adminNotifications.channel') }}</label>
           <div class="channel-row">
             <button v-for="c in CHANNELS" :key="c.value"
                     class="channel-chip" :class="{ active: form.channel === c.value }"
@@ -35,7 +35,7 @@
         </div>
 
         <div class="field" v-if="form.channel !== 'center'">
-          <label>{{ t('adminNotifications.ttl') }}</label>
+          <label class="form-field-title">{{ t('adminNotifications.ttl') }}</label>
           <div class="channel-row">
             <button v-for="t in BUBBLE_TTLS" :key="String(t.value)"
                     class="channel-chip" :class="{ active: form.bubbleTtl === t.value }"
@@ -103,7 +103,7 @@
 import { ref, reactive, onMounted, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAdminStore } from '@/stores/admin'
-import { showAppNotice } from '@/composables/core/useAppToast'
+import { showAppError, showAppNotice } from '@/composables/core/useAppToast'
 import MarkdownView from '@/components/common/content/MarkdownView.vue'
 import { fmtLocalDateTime } from '@/utils/dateAttribution'
 import RefreshButton from '@/components/common/controls/RefreshButton.vue'
@@ -171,9 +171,16 @@ async function loadHistory() {
 
 async function deleteRecord(id: number) {
   try {
-    await admin.authFetch(`/api/v1/admin/notifications/history/${id}`, { method: 'DELETE' })
+    const res = await admin.authFetch(`/api/v1/admin/notifications/history/${id}`, { method: 'DELETE' })
+    if (!res.ok) {
+      const body = await res.json().catch(() => null)
+      showAppError(body?.detail || body?.error?.message || t('errors.requestFailed'))
+      return
+    }
     history.value = history.value.filter(n => n.id !== id)
-  } catch {}
+  } catch {
+    showAppError(t('errors.requestFailed'))
+  }
 }
 
 function fmtTime(iso: string) {
@@ -197,26 +204,22 @@ onMounted(loadHistory)
   border-radius: 14px; padding: 22px 22px 18px; min-width: 0;
 }
 .compose-title {
-  font-size: 13px; font-weight: 700; color: rgba(255,255,255,0.7);
+  font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); color: var(--content-heading);
   margin-bottom: 18px;
 }
 
 .field { margin-bottom: var(--space-lg); }
-.field label {
-  display: block; font-size: 11px; font-weight: 600;
-  color: rgba(255,255,255,0.35); text-transform: uppercase; letter-spacing: 0.06em;
-  margin-bottom: 7px;
-}
-.opt { font-weight: 400; text-transform: none; letter-spacing: 0; color: rgba(255,255,255,0.2); }
+.opt { font-weight: var(--font-weight-regular); text-transform: none; letter-spacing: 0; color: var(--content-tertiary); }
 .text-input {
   width: 100%; box-sizing: border-box;
   background: var(--input-bg); border: 1px solid var(--input-border);
   border-radius: 10px; padding: 9px var(--space-md);
-  font-size: 13px; color: var(--input-fg); font-family: inherit;
+  font-size: var(--font-size-ui); color: var(--input-fg); font-family: inherit;
   outline: none; caret-color: var(--input-caret-color);
   box-shadow: var(--input-hover-shadow), 0 0 0 0 transparent;
   transition: background-color var(--motion-hover-control) var(--motion-ease-standard), border-color var(--motion-hover-control) var(--motion-ease-standard), box-shadow var(--motion-hover-control) var(--motion-ease-standard), color var(--motion-hover-control) var(--motion-ease-standard);
 }
+input.text-input { padding-block: 0; }
 .text-input:hover:not(:disabled) { background: var(--input-bg-hover); border-color: var(--input-border-hover); }
 .text-input:focus:not(:disabled) { background: var(--input-bg-focus); border-color: var(--input-border-focus); box-shadow: var(--input-hover-shadow); }
 
@@ -225,19 +228,19 @@ onMounted(loadHistory)
 /* 发布渠道选择 */
 .channel-row { display: flex; gap: var(--space-sm); flex-wrap: wrap; }
 .channel-chip {
-  padding: 6px var(--space-md); border-radius: 8px; cursor: pointer; font-size: 12px; font-family: inherit;
+  padding: 6px var(--space-md); border-radius: 8px; cursor: pointer; font-size: var(--font-size-sm); font-family: inherit;
   background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.12);
-  color: rgba(255,255,255,0.6); transition: all 0.12s; outline: none;
+  color: var(--content-body); transition: all 0.12s; outline: none;
 }
-.channel-chip:hover { border-color: color-mix(in srgb, var(--action-primary) 50%, transparent); color: rgba(255,255,255,0.85); }
+.channel-chip:hover { border-color: color-mix(in srgb, var(--action-primary) 50%, transparent); color: var(--content-primary); }
 .channel-chip.active {
-  background: color-mix(in srgb, var(--action-primary) 25%, transparent); border-color: color-mix(in srgb, var(--action-primary) 70%, transparent); color: #fff; font-weight: 600;
+  background: color-mix(in srgb, var(--action-primary) 25%, transparent); border-color: color-mix(in srgb, var(--action-primary) 70%, transparent); color: #fff; font-weight: var(--font-weight-medium);
 }
-.channel-hint { display: block; margin-top: 7px; font-size: 11px; color: rgba(255,255,255,0.35); }
+.channel-hint { display: block; margin-top: 7px; font-size: var(--font-size-xs); color: var(--content-secondary); }
 
 .preview-label {
-  font-size: 11px; font-weight: 600; color: rgba(255,255,255,0.25);
-  text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 10px;
+  font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); color: var(--content-secondary);
+  margin-bottom: var(--space-sm);
 }
 /* 与用户端 NotificationBubble 1:1 一致的玻璃气泡：纵向布局、✕ 右上角、内容占满整宽 */
 .preview-bubble {
@@ -260,43 +263,43 @@ onMounted(loadHistory)
 .pv-head { display: flex; align-items: center; gap: var(--space-sm); padding-right: 28px; }
 .pv-dot {
   width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0;
-  background: linear-gradient(135deg, var(--action-primary), var(--action-primary-hover));
+  background: linear-gradient(135deg, var(--action-primary-fill), var(--action-primary-fill-hover));
 }
-.pv-title { flex: 1; min-width: 0; font-size: 12.5px; font-weight: 700; color: #2b2d3c; line-height: 1.3; }
-.pv-content { font-size: 12px; color: rgba(40,44,62,0.62); line-height: 1.5; word-break: break-word; overflow-wrap: break-word; }
+.pv-title { flex: 1; min-width: 0; font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); color: #2b2d3c; line-height: 1.3; }
+.pv-content { font-size: var(--font-size-sm); color: rgba(40,44,62,0.62); line-height: 1.5; word-break: break-word; overflow-wrap: break-word; }
 .pv-bare .pv-content::before { content: ''; float: right; width: 30px; height: 22px; }
 
 /* 预览气泡内的 markdown 排版（与用户端 NotificationBubble 一致，深色文字配浅色玻璃） */
-.pv-content.md-nb { font-size: 12px; line-height: 1.5; color: rgba(40,44,62,0.62); word-break: break-word; }
+.pv-content.md-nb { font-size: var(--font-size-sm); line-height: 1.5; color: rgba(40,44,62,0.62); word-break: break-word; }
 .md-nb :deep(> :first-child) { margin-top: 0; }
 .md-nb :deep(> :last-child)  { margin-bottom: 0; }
 .md-nb :deep(p) { margin: 0 0 6px; }
 .md-nb :deep(h1), .md-nb :deep(h2), .md-nb :deep(h3),
-.md-nb :deep(h4), .md-nb :deep(h5), .md-nb :deep(h6) { margin: var(--space-sm) 0 var(--space-xs); font-weight: 700; line-height: 1.3; color: #2b2d3c; }
-.md-nb :deep(h1) { font-size: 14px; } .md-nb :deep(h2) { font-size: 13.5px; } .md-nb :deep(h3) { font-size: 13px; }
-.md-nb :deep(h4), .md-nb :deep(h5), .md-nb :deep(h6) { font-size: 12px; }
-.md-nb :deep(strong) { font-weight: 700; color: #2b2d3c; }
+.md-nb :deep(h4), .md-nb :deep(h5), .md-nb :deep(h6) { margin: var(--space-sm) 0 var(--space-xs); font-weight: var(--font-weight-semibold); line-height: 1.3; color: #2b2d3c; }
+.md-nb :deep(h1) { font-size: var(--font-size-md); } .md-nb :deep(h2) { font-size: var(--font-size-md); } .md-nb :deep(h3) { font-size: var(--font-size-ui); }
+.md-nb :deep(h4), .md-nb :deep(h5), .md-nb :deep(h6) { font-size: var(--font-size-sm); }
+.md-nb :deep(strong) { font-weight: var(--font-weight-semibold); color: #2b2d3c; }
 .md-nb :deep(em) { font-style: italic; }
 .md-nb :deep(a) { color: #6266c4; text-decoration: underline; text-underline-offset: 2px; }
 .md-nb :deep(ul), .md-nb :deep(ol) { margin: var(--space-xs) 0 6px; padding-left: 18px; }
 .md-nb :deep(li) { margin: 2px 0; }
 .md-nb :deep(li > p) { margin: 0; }
 .md-nb :deep(pre) { margin: 6px 0; padding: 9px 11px; border-radius: 9px; background: rgba(20,22,40,0.07); overflow-x: auto; }
-.md-nb :deep(pre code) { font-family: var(--font-family-mono); background: none; color: #2b2d3c; padding: 0; font-size: 11px; line-height: 1.5; }
+.md-nb :deep(pre code) { font-family: var(--font-family-mono); background: none; color: #2b2d3c; padding: 0; font-size: var(--font-size-xs); line-height: 1.5; }
 .md-nb :deep(blockquote) { margin: 6px 0; padding: 2px 0 2px 10px; border-left: 2.5px solid color-mix(in srgb, var(--action-primary) 45%, transparent); color: rgba(40,44,62,0.5); }
 .md-nb :deep(hr) { border: none; border-top: 1px solid var(--content-divider); margin: var(--space-sm) 0; }
-.md-nb :deep(table) { border-collapse: collapse; margin: 6px 0; font-size: 11px; width: 100%; }
+.md-nb :deep(table) { border-collapse: collapse; margin: 6px 0; font-size: var(--font-size-xs); width: 100%; }
 .md-nb :deep(th), .md-nb :deep(td) { border: 1px solid rgba(0,0,0,0.14); padding: var(--space-xs) 7px; text-align: left; }
-.md-nb :deep(th) { background: color-mix(in srgb, var(--action-primary) 12%, transparent); font-weight: 600; }
+.md-nb :deep(th) { background: color-mix(in srgb, var(--action-primary) 12%, transparent); font-weight: var(--font-weight-medium); }
 .md-nb :deep(img) { max-width: 100%; border-radius: 8px; margin: var(--space-xs) 0; }
 
-.err-msg { color: #e07070; font-size: 12px; margin-bottom: var(--space-md); }
+.err-msg { color: #e07070; font-size: var(--font-size-sm); margin-bottom: var(--space-md); }
 
 .send-btn {
   width: 100%; display: flex; align-items: center; justify-content: center; gap: var(--space-sm);
   padding: 10px 0; border: none; border-radius: 10px;
   background: var(--action-primary-bg); color: var(--content-on-accent);
-  font-size: 13px; font-weight: 600; cursor: pointer; font-family: inherit;
+  font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); cursor: pointer; font-family: inherit;
   box-shadow: none; transition: filter var(--motion-hover-control) var(--motion-ease-standard);
 }
 .send-btn:hover:not(:disabled) { filter: brightness(1.1); }
@@ -307,22 +310,22 @@ onMounted(loadHistory)
 /* 刷新按钮 .icon-btn 用 Admin 全局样式（AdminApp.vue） */
 
 
-.history-list { display: flex; flex-direction: column; gap: 10px; }
+.history-list { display: flex; flex-direction: column; gap: var(--space-sm); }
 .history-row {
-  display: flex; align-items: flex-start; gap: 10px;
+  display: flex; align-items: flex-start; gap: var(--space-sm);
   padding: var(--space-md) 14px; border-radius: 10px;
   background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.06);
   transition: background 0.12s;
 }
 .history-row:hover { background: rgba(255,255,255,0.06); }
-.hr-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; margin-top: var(--space-xs); background: linear-gradient(135deg, var(--action-primary), var(--action-primary-hover)); }
+.hr-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; margin-top: var(--space-xs); background: linear-gradient(135deg, var(--action-primary-fill), var(--action-primary-fill-hover)); }
 .hr-body { flex: 1; min-width: 0; }
-.hr-title { font-size: 13px; font-weight: 600; color: rgba(255,255,255,0.75); }
-.hr-content { font-size: 12px; color: rgba(255,255,255,0.35); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.hr-meta { font-size: 11px; color: rgba(255,255,255,0.22); margin-top: 5px; }
+.hr-title { font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); color: var(--content-heading); }
+.hr-content { font-size: var(--font-size-sm); color: var(--content-secondary); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hr-meta { font-size: var(--font-size-xs); color: var(--content-tertiary); margin-top: 5px; }
 .del-btn {
   flex-shrink: 0; width: 22px; height: 22px; border-radius: 6px;
-  border: none; background: transparent; color: rgba(255,255,255,0.2);
+  border: none; background: transparent; color: var(--content-tertiary);
   display: flex; align-items: center; justify-content: center;
   cursor: pointer; transition: background 0.12s, color 0.12s; padding: 0;
 }

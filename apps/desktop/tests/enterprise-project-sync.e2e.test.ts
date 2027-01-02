@@ -18,7 +18,7 @@ const isolated = origin && /^http:\/\/127\.0\.0\.1:\d+$/.test(origin) &&
   new URL(process.env.GUGU_WEBUI_DATABASE_URL ?? 'postgres://localhost').searchParams.get('host')?.startsWith('/tmp/gugu-enterprise-db.')
 it.skipIf(!isolated)('WebHost 与桌面同步项目、工作区和任务通知', async () => {
   const root = await mkdtemp(join(tmpdir(), 'gugu-enterprise-sync-'))
-  const entry = fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio'))
+  const entry = fileURLToPath(import.meta.resolve('@gugu/agent-host/desktop/stdio'))
   const desktop = await CoreHost.launch(process.execPath, entry, join(root, 'core.db'))
   const connected = vi.fn()
   const changed = vi.fn()

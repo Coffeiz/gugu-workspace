@@ -14,6 +14,7 @@ export interface ProviderConfig {
   readonly base_url?: string
   /** 托管网关以厂商原生协议透传推理参数，网络请求仍使用网关地址。 */
   readonly managed_reasoning?: boolean
+  readonly persistent_reasoning_enabled?: boolean
   readonly api_key?: string
   readonly thinking?: string | null
   readonly reasoning_effort?: string
@@ -58,6 +59,13 @@ export interface MediaLimits {
   readonly [key: string]: number | string | readonly string[] | boolean | null | undefined
 }
 
+export interface ProviderEndpointPreset {
+  readonly id: string
+  readonly label: string
+  readonly url: string
+  readonly protocols?: readonly ProviderProtocol[]
+}
+
 /** 厂商策略只声明协议能力及请求参数，不拥有 Run、工具执行或凭据来源。 */
 export interface ProviderPolicy {
   readonly name: string
@@ -65,6 +73,8 @@ export interface ProviderPolicy {
   supportedApiFormats(config: ProviderConfig): readonly ProviderProtocol[]
   protocol(config: ProviderConfig): ProviderProtocol
   baseUrl(config: ProviderConfig): string
+  endpointPresets(config: ProviderConfig): readonly ProviderEndpointPreset[]
+  allowCustomBaseUrl(config: ProviderConfig): boolean
   headers(config: ProviderConfig): Readonly<Record<string, string>>
   reasoningCapabilities(config: ProviderConfig, protocol: ProviderProtocol): ReasoningCapabilities
   parameters(config: ProviderConfig, protocol: ProviderProtocol, purpose: RequestPurpose): JsonObject
@@ -86,6 +96,11 @@ export interface ProviderScope extends RunIdentity {
 
 /** 仅在受限内存中存在的协议请求；不得进入 checkpoint、公开日志或事件。 */
 export interface ProviderInvocation {
+  readonly persistent?: {
+    consentId: string
+    approvedUntil: number
+    renewalId?: string
+  }
   readonly config: ProviderConfig
   readonly policy: ProviderPolicy
   readonly history: readonly JsonObject[]
@@ -127,7 +142,12 @@ export interface ProviderHttpRequest {
   readonly signedWebGet?: boolean
 }
 export interface ProviderConnectionTiming {
+  proxyResolutionMs?: number
+  /** 代理等待期间本线程事件循环的活跃时间，包含同步阻塞，不等同于 CPU 时间。 */
+  proxyLoopActiveMs?: number
   dnsMs?: number
+  dnsLoopActiveMs?: number
+  tunnelLoopActiveMs?: number
   poolWaitMs?: number
   proxyTunnelMs?: number
   tcpConnectMs?: number

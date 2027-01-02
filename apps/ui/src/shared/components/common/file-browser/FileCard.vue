@@ -124,7 +124,7 @@ defineProps({
 }
 .fc-ext-badge {
   position: absolute; top: 10px; left: 10px; z-index: 2;
-  font-size: 8px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase;
+  font-size: 8px; font-weight: var(--font-weight-medium); letter-spacing: 0.05em; text-transform: uppercase;
   color: var(--fc-color, var(--color-primary));
   background: var(--file-card-badge-bg);
   border-radius: 4px; padding: var(--space-xs) var(--space-xs); line-height: 1.5;
@@ -162,13 +162,13 @@ defineProps({
 .fc-label { padding: 0 var(--space-md) var(--space-md); flex: 1; min-width: 0; }
 .fc-name {
   color: var(--content-primary);
-  font-size: var(--font-size-sm); font-weight: 600;
+  font-size: var(--font-size-sm); font-weight: var(--font-weight-medium);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   line-height: 1.35; padding-bottom: var(--space-xs); margin-bottom: calc(-1 * var(--space-xs));
 }
 /* 输入框宽度限制在名称栏内，卡片根节点负责最终裁切。 */
 .fc-name:has(.rename-sizer) { overflow: visible; text-overflow: clip; }
-.fc-meta { color: var(--content-secondary); font-size: 9px; line-height: 1.15; opacity: 0.55; margin-top: var(--space-xs); }
+.fc-meta { color: var(--content-tertiary); font-size: var(--font-size-xs); line-height: 1.15; margin-top: var(--space-xs); }
 
 .sel-cb-enter-from, .sel-cb-leave-to { opacity: 0; }
 /* leave 只走 opacity（同 filesListRows.css 的注释）：退出多选时 clearSelection 同帧移除

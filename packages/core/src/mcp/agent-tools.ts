@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto'
-import { stableJson } from '../agent/context/history/canonical-history.js'
-import type { ConfirmationClaimReference, createConfirmationGate } from '../agent/tools/confirmation.js'
+import { stableJson } from '@gugu/agent/context/history/canonical-history'
+import type { ConfirmationClaimReference, createConfirmationGate } from '@gugu/agent/tools/confirmation'
 import { validateInputArguments } from './schema-adapter.js'
-import type { PreparedToolDefinition, RunIdentity, ToolCall, ToolPlan, ToolResult } from '../agent/models.js'
-import type { ToolPort } from '../agent/ports.js'
+import type { PreparedToolDefinition, RunIdentity, ToolCall, ToolPlan, ToolResult } from '@gugu/agent/models'
+import type { ToolPort } from '@gugu/agent/ports'
 import type { McpStoredServer } from './server-list.js'
 import type { McpDirectoryTool, McpServiceSummary, McpToolLookup } from './tool-directory.js'
 
@@ -141,13 +141,14 @@ export function createMcpAgentToolPorts(options: AgentMcpToolPortsOptions & { ba
       const names = new Set(builtins.map(tool => tool.name))
       const dynamic: PreparedToolDefinition[] = []
       for (const [name, tool] of await declared(identity.ownerId, options.services ? lookup : undefined)) {
+        if (lookup?.server && tool.server_name.toLowerCase() !== lookup.server.trim().toLowerCase()) continue
         if (names.has(name) || !await allowed(identity, name)) continue
         names.add(name)
-        dynamic.push({ name, schema: { type: 'function', function: {
+        dynamic.push({ name, ...(lookup?.server ? { mcpServer: tool.server_name } : {}), schema: { type: 'function', function: {
           name, description: tool.description, parameters: tool.input_schema,
         } } as PreparedToolDefinition['schema'] })
       }
-      return options.services && lookup?.server ? dynamic : [...builtins, ...dynamic]
+      return lookup?.server ? dynamic : [...builtins, ...dynamic]
     },
     tools,
   }

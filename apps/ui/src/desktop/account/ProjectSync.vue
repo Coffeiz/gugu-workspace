@@ -49,7 +49,7 @@ watch(() => unavailable.value && !props.busy, (shouldRefresh, _, onCleanup) => {
     </template>
     <slot />
     <template v-if="sync && !sync.blocked">
-      <ActionButton v-if="enabled" fit variant="secondary" :disabled="busy" @click="emit('refresh')">{{ $t('pageUi.projectSyncNow') }}</ActionButton>
+      <ActionButton size="sm" v-if="enabled" fit variant="secondary" :disabled="busy" @click="emit('refresh')">{{ $t('pageUi.projectSyncNow') }}</ActionButton>
       <div v-if="sync.rejected?.length" role="status">
         <p>{{ $t('pageUi.projectSyncRejected') }}</p>
         <ul><li v-for="project in sync.rejected" :key="project.id">{{ project.name }}</li></ul>

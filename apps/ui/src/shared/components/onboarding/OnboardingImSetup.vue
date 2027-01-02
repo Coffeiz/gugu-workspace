@@ -39,7 +39,7 @@ import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import QRCode from 'qrcode'
 import { RiChat1Fill, RiQqFill, RiWechatFill, RiTelegramFill } from '@remixicon/vue'
 import BaseModal from '@/components/common/overlays/BaseModal.vue'
-import TelegramTokenDialog from '@/components/common/gugu-chat/im/TelegramTokenDialog.vue'
+import TelegramTokenDialog from '@/components/common/chat/im/TelegramTokenDialog.vue'
 import { feishuConnectApi, qqConnectApi, telegramConnectApi, userBotsApi, wechatConnectApi } from '@/services/api'
 import { useI18n } from 'vue-i18n'
 import { useLiveStore } from '@/stores/live'
@@ -171,7 +171,7 @@ onBeforeUnmount(() => { stopPoll(); if (closeTimer) clearTimeout(closeTimer) })
 .onboarding-im-card-head { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; gap: var(--space-sm); min-width: 0; }
 .onboarding-im-icon { flex: 0 0 34px; width: 34px; height: 34px; display: grid; place-items: center; border-radius: var(--control-radius); background: var(--action-soft); color: var(--action-primary); }
 .onboarding-im-icon > svg { width: 16px; height: 16px; }
-.onboarding-im-copy { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 3px; }
+.onboarding-im-copy { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: var(--space-xs); }
 .onboarding-im-copy strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--content-primary); font-size: var(--font-size-sm); }
 .onboarding-im-copy small { overflow: hidden; color: var(--content-tertiary); font-size: var(--font-size-xs); text-overflow: ellipsis; white-space: nowrap; }
 .onboarding-im-connected-label { flex: 0 0 auto; color: var(--status-success); font-size: var(--font-size-xs); }
@@ -180,7 +180,7 @@ onBeforeUnmount(() => { stopPoll(); if (closeTimer) clearTimeout(closeTimer) })
   min-height: var(--choice-chip-min-height); padding: var(--choice-chip-padding);
   border: 1px solid var(--choice-chip-border); border-radius: var(--choice-chip-radius);
   background: var(--choice-chip-bg); color: var(--choice-chip-fg);
-  font: 500 var(--font-size-xs) var(--font-sans); line-height: var(--choice-chip-line-height);
+  font: var(--font-weight-medium) var(--font-size-xs) var(--font-sans); line-height: var(--choice-chip-line-height);
   cursor: pointer;
   transition: color var(--motion-hover-control) var(--motion-ease-standard), background-color var(--motion-hover-control) var(--motion-ease-standard), border-color var(--motion-hover-control) var(--motion-ease-standard);
 }
@@ -189,7 +189,7 @@ onBeforeUnmount(() => { stopPoll(); if (closeTimer) clearTimeout(closeTimer) })
 .onboarding-im-connect:disabled:hover { border-color: var(--choice-chip-border); background: var(--choice-chip-bg); color: var(--choice-chip-fg); }
 .onboarding-im-qr-canvas { display: block; width: 168px; height: 168px; padding: var(--space-xs); border-radius: var(--radius-xs); background: var(--content-on-accent); }
 .onboarding-im-qr-copy { min-width: 0; color: var(--content-secondary); font-size: var(--font-size-xs); line-height: 1.55; }
-.onboarding-im-modal { --card-actions-inset: var(--space-lg); padding: var(--space-lg) var(--card-actions-inset) 0; }
+.onboarding-im-modal { --card-actions-inset: var(--card-close-inset); padding: var(--card-close-inset) var(--card-actions-inset) 0; }
 .onboarding-im-modal-head { display: flex; align-items: center; gap: var(--space-sm); padding-bottom: var(--space-md); border-bottom: 1px solid var(--panel-divider); }
 .onboarding-im-modal-body { display: flex; flex-direction: column; align-items: center; gap: var(--space-md); padding: var(--space-lg) 0; text-align: center; }
 .onboarding-im-modal-body .onboarding-im-qr-copy { max-width: 280px; }

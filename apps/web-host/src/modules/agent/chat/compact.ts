@@ -1,13 +1,14 @@
-import { sessionSnapshotContextSql } from '../context/effects.js'
+import { sessionSnapshotContextSql } from '@gugu/core/sessions/postgres-snapshot'
 import { createHash, randomUUID } from 'node:crypto'
 import type { Pool, PoolClient } from 'pg'
-import {
-  contentText, hasDurableHistoryCompaction, resolveDurableHistorySummary, selectHistoryCompactionPrefix, stableJson, updateBaselineSnapshot, validateCompactSummary,
-} from '@gugu/core/agent'
-import type { CanonicalRunContext, Json, RunIdentity } from '@gugu/core/agent'
-import { lockCanonicalHistoryBaseline } from './baseline.js'
-import { canonicalBaselineHash } from './write.js'
-import { enqueuePostgresAgentRagRebuild } from '../rag/jobs.js'
+import { contentText, validateCompactSummary } from '@gugu/agent/context/compaction'
+import { hasDurableHistoryCompaction, resolveDurableHistorySummary, selectHistoryCompactionPrefix } from '@gugu/agent/harness/persistence/history-compaction'
+import { stableJson } from '@gugu/agent/context/history/canonical-history'
+import { updateBaselineSnapshot } from '@gugu/agent/context/prepare'
+import type { CanonicalRunContext, Json, RunIdentity } from '@gugu/agent/models'
+import { lockCanonicalHistoryBaseline } from '@gugu/core/sessions/postgres-baseline'
+import { canonicalBaselineHash } from '@gugu/agent/harness/persistence/history-compaction'
+import { enqueuePostgresAgentRagRebuild } from '@gugu/core/rag/postgres-jobs'
 
 type HistoryRow = {
   id: string
@@ -90,7 +91,7 @@ export async function persistRunCompaction(pool: Pick<Pool, 'query' | 'connect'>
       SELECT id,last_message_seq,'summary',$3,$4,clock_timestamp() FROM agent_sessions WHERE id=$1 AND user_id=$2`,
     [identity.sessionId, identity.ownerId, summary, baseline])
     await stageReflection?.(client, identity, anchors)
-    await enqueuePostgresAgentRagRebuild(client, identity.ownerId, 'conversation')
+    await enqueuePostgresAgentRagRebuild(client, identity.ownerId, 'conversation', { sessionId: Number(identity.sessionId), previousBaseline: context.historyBaseline.baselineSeq })
     await client.query('COMMIT')
     return true
   }

@@ -58,6 +58,8 @@ export function createPolicy(name: string, overrides: Partial<ProviderPolicy> = 
       return (config.base_url ?? '').toLowerCase().includes('anthropic') ? 'anthropic' : 'openai'
     },
     baseUrl: config => normalizeBaseUrl(config.base_url || 'https://api.openai.com/v1'),
+    endpointPresets: () => [],
+    allowCustomBaseUrl: () => true,
     headers: () => ({}),
     reasoningCapabilities: () => DEFAULT_REASONING,
     parameters: (config, protocol): JsonObject => {

@@ -1,5 +1,5 @@
-import { checkpointReadSql, createPostgresCheckpointCodec, type StoredCheckpoint } from '../../../src/modules/agent/run/checkpoint.js'
-import { agentPromptDefaults } from '@gugu/core/agent/context/prompts'
+import { checkpointReadSql, createPostgresCheckpointCodec, type StoredCheckpoint } from '@gugu/agent-store/run/postgres/checkpoint'
+import { agentPromptDefaults } from '@gugu/agent/context/prompts'
 import { migratePostgres } from '@gugu/database/postgres'
 import {randomUUID} from 'node:crypto'
 import {mkdtemp,mkdir,writeFile,readFile,rm} from 'node:fs/promises'

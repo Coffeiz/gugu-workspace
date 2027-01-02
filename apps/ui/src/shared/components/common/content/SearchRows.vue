@@ -9,7 +9,7 @@
 <script setup lang="ts" generic="T">
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 
-const props = defineProps<{ items: T[]; height: number; active?: number; resetKey?: string | number }>()
+const props = defineProps<{ items: T[]; height: number; active?: number; resetKey?: string | number; rowKey?: (item: T) => string }>()
 const root = ref<HTMLElement>()
 const start = ref(0)
 const count = ref(40)
@@ -38,20 +38,28 @@ onBeforeUnmount(() => {
   viewport?.removeEventListener('scroll', measure)
   resize?.disconnect()
 })
-watch(() => props.resetKey, (next, prev) => {
-  if (viewport && next !== prev) viewport.scrollTop = 0
-  measure()
-}, { flush: 'post' })
-watch([() => props.items, () => props.items.length], ([, nextLen], [, prevLen]) => {
-  // 渐进追加新批次时不重置 scrollTop，避免用户滚动查看时被不断拉回顶部。
-  if (viewport && nextLen === 0 && prevLen !== 0) viewport.scrollTop = 0
-  measure()
-}, { flush: 'post' })
-watch(() => props.active, index => {
-  if (!viewport || !root.value || index === undefined) return
-  const top = root.value.offsetTop + index * props.height - viewport.scrollTop
-  if (top < 0) viewport.scrollTop += top
-  else if (top + props.height > viewport.clientHeight) viewport.scrollTop += top + props.height - viewport.clientHeight
-  measure()
-}, { flush: 'post' })
+watch([() => props.resetKey, () => props.items, () => props.items.length, () => props.active],
+  ([query, rows, length, active], [oldQuery, previous, , oldActive]) => {
+    if (!viewport || !root.value) return
+    const key = props.rowKey
+    if (query !== oldQuery || !length) viewport.scrollTop = 0
+    else if (key && rows !== previous && viewport.scrollTop > 0) {
+      // 新分组插到文件前面时，让用户正在看的那一行留在原处。
+      const first = Math.max(0, Math.floor((viewport.scrollTop - root.value.offsetTop) / props.height))
+      const anchor = previous[first]
+      if (anchor !== undefined && (rows[first] === undefined || key(rows[first]) !== key(anchor))) {
+        const id = key(anchor)
+        const next = rows.findIndex(row => key(row) === id)
+        if (next >= 0) viewport.scrollTop += (next - first) * props.height
+      }
+    }
+    // 批次合并导致同一选中项换行时，不当作键盘导航。
+    if (active !== undefined && active !== oldActive && rows[active] !== undefined &&
+        !(key && oldActive !== undefined && previous[oldActive] !== undefined && key(rows[active]) === key(previous[oldActive]))) {
+      const top = root.value.offsetTop + active * props.height - viewport.scrollTop
+      if (top < 0) viewport.scrollTop += top
+      else if (top + props.height > viewport.clientHeight) viewport.scrollTop += top + props.height - viewport.clientHeight
+    }
+    measure()
+  }, { flush: 'post' })
 </script>

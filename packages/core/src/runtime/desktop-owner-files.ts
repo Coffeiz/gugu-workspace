@@ -2,7 +2,7 @@ import { lstat, mkdir, readFile, readdir, rename, rmdir, writeFile } from 'node:
 import { basename, join, resolve } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { dataContext } from '../contracts/index.js'
-import { ownerFilesPath } from './owner-files-path.js'
+import { desktopLibraryRoots, ownerFilesPath } from './owner-files-path.js'
 
 async function inspect(path: string) {
   return lstat(path).catch((error: NodeJS.ErrnoException) => {
@@ -22,6 +22,7 @@ export async function prepareDesktopOwnerFiles(root: string, databaseDirectory: 
   const account = ownerFilesPath(root, owner)
   await ensureDirectory(root)
   await ensureDirectory(account)
+  const roots = desktopLibraryRoots(account)
   const marker = join(root, '.owner-layout-v1')
   const state = await inspect(marker)
   if (state) {
@@ -36,7 +37,7 @@ export async function prepareDesktopOwnerFiles(root: string, databaseDirectory: 
   if (!(await lstat(claim)).isFile() || (await readFile(claim, 'utf8')).trim() !== owner)
     throw new Error('旧桌面目录正在由另一个本地账号迁移')
   for (const path of [join(root, '.agent'), join(root, 'personal'), join(root, 'project'),
-    join(account, '.agent'), join(account, 'personal'), join(account, 'project'), join(account, 'projects')]) {
+    join(account, '.agent'), roots.personal, join(account, 'project'), roots.project]) {
     const info = await inspect(path)
     if (info && !info.isDirectory()) throw new Error('桌面迁移目录无效')
   }
@@ -49,9 +50,9 @@ export async function prepareDesktopOwnerFiles(root: string, databaseDirectory: 
     await move(join(oldOwner, '.agent'), join(account, '.agent'))
   }
   await move(join(root, '.agent'), join(account, '.agent'))
-  await move(join(root, 'personal'), join(account, 'personal'))
-  await move(join(root, 'project'), join(account, 'projects'))
-  await move(join(account, 'project'), join(account, 'projects'))
+  await move(join(root, 'personal'), roots.personal)
+  await move(join(root, 'project'), roots.project)
+  await move(join(account, 'project'), roots.project)
   await rename(claim, marker)
   return account
 

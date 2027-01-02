@@ -2,8 +2,9 @@ import type { createDesktopWebByokModels } from './web-byok-models.js'
 import { resolveModelSelection } from '@gugu/model-gateway/selection'
 import { createDesktopRunModelTransport, isCloudModelId, isDesktopByokModelId } from '@gugu/core/desktop/model-transport'
 import type { createDesktopCloudModels } from './cloud/models.js'
-import { stableJson } from '@gugu/core/agent'
-import { DEFAULT_LLM_CONTEXT_TOKENS, DEFAULT_LLM_OUTPUT_TOKENS, isMiniMaxAnthropicEndpointMigration } from '@gugu/core/contracts'
+import { stableJson } from '@gugu/agent/context/history/canonical-history'
+import { DEFAULT_LLM_CONTEXT_TOKENS, DEFAULT_LLM_OUTPUT_TOKENS } from '@gugu/core/contracts'
+import { canReuseByokKeyForDestination } from '@gugu/core/byok/policy'
 import { createHash, randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
 import { copyFile } from 'node:fs/promises'
@@ -150,9 +151,12 @@ function listSummary(state: ModelStore): DesktopAgentModelList {
   return { defaultId: state.defaultId, items: state.items.map(({ id, preset }) => ({ id, ...summary(preset) })) }
 }
 
+// 区分本地配置缺失与可重试的云端、网络故障。
+export class MissingLocalModel extends DesktopError {}
+
 function findModel(state: ModelStore, id: string): StoredModel {
   const entry = state.items.find(item => item.id === id)
-  if (!entry) throw new DesktopError('invalid_request', '该模型配置已不存在')
+  if (!entry) throw new MissingLocalModel('invalid_request', '该模型配置已不存在')
   return entry
 }
 
@@ -206,12 +210,28 @@ export function createDesktopAgentModelService(store: ReturnType<typeof createDe
 
   function resolveDraft(draft: unknown, mode: 'save' | 'models', saved?: Preset) {
     const candidate = draft as Partial<Preset> | null
-    const canUseSavedKey = saved && candidate?.apiKey === '' && candidate.provider === saved.provider
-      && (candidate.baseUrl === saved.baseUrl || (
-        typeof candidate.baseUrl === 'string' && typeof candidate.apiFormat === 'string'
-        && isMiniMaxAnthropicEndpointMigration(saved, { provider: candidate.provider, apiFormat: candidate.apiFormat, baseUrl: candidate.baseUrl })
-      ))
-    return parsePreset(canUseSavedKey ? { ...candidate, apiKey: saved.apiKey } : draft, mode)
+    const canUseSavedKey = Boolean(
+      saved
+      && candidate?.apiKey === ''
+      && typeof candidate.provider === 'string'
+      && canReuseByokKeyForDestination(
+        {
+          provider: saved.provider,
+          api_format: saved.apiFormat,
+          base_url: saved.baseUrl,
+          model: saved.model,
+          capability: 'llm',
+        },
+        {
+          provider: candidate.provider,
+          api_format: typeof candidate.apiFormat === 'string' ? candidate.apiFormat : '',
+          base_url: typeof candidate.baseUrl === 'string' ? candidate.baseUrl : '',
+          model: typeof candidate.model === 'string' ? candidate.model : '',
+          capability: 'llm',
+        },
+      ),
+    )
+    return parsePreset(canUseSavedKey ? { ...candidate, apiKey: saved!.apiKey } : draft, mode)
   }
 
   async function readDraft(draft: unknown, mode: 'save' | 'models', id?: string | null) {
@@ -267,7 +287,7 @@ export function createDesktopAgentModelService(store: ReturnType<typeof createDe
   }
 
   function selectLocalPreset(state: ModelStore, selected: string | null): StoredModel {
-    if (selected === null) throw new DesktopError('model_unavailable', '请先在模型配置中添加模型')
+    if (selected === null) throw new MissingLocalModel('model_unavailable', '请先在模型配置中添加模型')
     return findModel(state, selected)
   }
 

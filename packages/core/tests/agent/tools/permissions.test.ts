@@ -1,9 +1,9 @@
-import { sceneAllowsTool } from '../../../src/agent/scenes/index.js'
+import { sceneAllowsTool } from '@gugu/agent/scenes/policy'
 import { describe, expect, it, vi } from 'vitest'
-import { desktopImGroupToolAllowed, imCanUseTool, imUnavailableTool } from '../../../src/agent/scenes/im/index.js'
-import { createToolRegistry } from '../../../src/agent/tools/registry.js'
+import { desktopImGroupToolAllowed, imCanUseTool, imUnavailableTool } from '@gugu/agent/scenes/im/index'
+import { createToolRegistry } from '@gugu/agent/tools/registry'
 import type { ImActor } from '../../../src/im/access.js'
-import type { ToolDefinition, ToolScope } from '../../../src/agent/tools/contracts.js'
+import type { ToolDefinition, ToolScope } from '@gugu/agent/tools/contracts'
 
 type Actor = Parameters<typeof imCanUseTool>[0]
 const member: Actor = { allowedToolNames: [], role: 'member', platform: 'qq', chatType: 'group', verifiedOwner: false }
@@ -22,7 +22,10 @@ describe('工具发现与派发权限规则', () => {
     expect(imCanUseTool({ ...member, role: 'owner', verifiedOwner: true }, 'save_attachment')).toBe(true)
     expect(imCanUseTool({ ...member, role: 'owner', verifiedOwner: true }, 'mcp_weather_lookup')).toBe(true)
     expect(imCanUseTool({ ...member, role: 'owner', verifiedOwner: true }, 'bind_web_session')).toBe(false)
-    expect(imCanUseTool({ ...member, role: 'owner', verifiedOwner: true }, 'agent_message')).toBe(false)
+    expect(imCanUseTool({ ...member, role: 'owner', verifiedOwner: true }, 'agent_message')).toBe(true)
+    expect(imCanUseTool({ ...member, role: 'owner', verifiedOwner: true }, 'agent_wait')).toBe(true)
+    expect(imCanUseTool({ ...member, role: 'owner', verifiedOwner: false }, 'agent_message')).toBe(false)
+    expect(imCanUseTool({ ...member, allowedToolNames: ['agent_message', 'agent_wait'] }, 'agent_message')).toBe(false)
   })
   it('限制 IM 界面工具和原生回复控制，未知平台拒绝工具', () => {
     expect(sceneAllowsTool('default', 'open_item')).toBe(true)

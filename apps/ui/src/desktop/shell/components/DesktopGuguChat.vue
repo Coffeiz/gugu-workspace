@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { modelOrigin } from '@/utils/modelProviders'
 import { useWindowTitle } from '@desktop/useWindowTitle'
-import { PERSONAL_WORKSPACE_ID } from '@gugu/core/agent/commands/menu'
+import { PERSONAL_WORKSPACE_ID } from '@gugu/agent/commands/menu'
 import { isMailRecipient, openMailComposer, openMailDraft, readMailDraftLocation } from '@/api/mailLinks'
 import { createDesktopGreetingAccess } from '../greeting-access'
 import { createDesktopChatCommandAccess, listDesktopChatCommands } from '../chat-command-access'
@@ -10,37 +10,41 @@ import { onMounted, onUnmounted, provide, ref } from 'vue'
 import { usePanelGeometry } from '../../chat-fab/usePanelGeometry'
 import { chatFabHost } from '../../chat-fab/bridge'
 import { useRouter } from 'vue-router'
-import { useUiStore } from '@/stores/ui'
-import { backgroundRequest } from '@/components/common/gugu-chat/messages/tools/background'
-import { chatBillingUrlKey, chatAttachmentImageKey, chatCommandCatalogKey, chatModelCatalogKey, chatToolDetailsKey, chatSubagentSnapshotKey } from '@/components/common/gugu-chat/messages/chatPresentationAccess'
-import type { DesktopBridge, DesktopChatModelList } from '@gugu/core/desktop'
-import { type ChatReference, type QueuedMessagePayload } from '@/components/common/gugu-chat/chatTypes'
-import type { ChatSessionAccess } from '@/components/common/gugu-chat/sessions/useChatSession'
+import { errorMessage, showAppError } from '@/composables/core/useAppToast'
+import { trackingRequest } from '@/components/common/chat/messages/tools/tracking'
+import { backgroundRequest } from '@/components/common/chat/messages/tools/background'
+import { desktopAgentBrand } from '../../external-agents/agentBrand'
+import { chatAgentBrandKey, chatBillingUrlKey, chatAttachmentImageKey, chatCommandCatalogKey, chatModelCatalogKey, chatToolDetailsKey, chatSubagentSnapshotKey } from '@/components/common/chat/messages/chatPresentationAccess'
+import { fileBridge, referenceDroppedFile } from '../droppedReference'
+import type { DesktopChatModelList } from '@gugu/core/desktop'
+import { type ChatReference, type QueuedMessagePayload } from '@/components/common/chat/chatTypes'
+import type { ChatSessionAccess } from '@/components/common/chat/sessions/useChatSession'
 import { createDesktopChatImAccess } from '../../im/chat-access'
-import type { ChatInteractionAccess } from '@/components/common/gugu-chat/interactions/chatInteractionAccess'
-import GuguChat from '@/components/common/gugu-chat/GuguChat.vue'
+import type { ChatInteractionAccess } from '@/components/common/chat/interactions/chatInteractionAccess'
+import GuguChat from '@/components/common/chat/GuguChat.vue'
 import AppToast from '@/components/common/feedback/AppToast.vue'
 import ConfirmDialog from '@/components/common/overlays/ConfirmDialog.vue'
+import GlobalPreviewLightbox from '@/components/common/viewers/GlobalPreviewLightbox.vue'
 import { useConfirmDialog } from '@/composables/core/useConfirmDialog'
 import { desktopData, desktopRemoteAccount, hasRemoteAccountBridge, DesktopBridgeError } from '@desktop/bridge/bridge'
-import { hasDesktopAgentModelBridge, requestDesktopAgentModel, requestDesktopAuxiliaryModel } from '../../account/agent-model-transport'
+import { hasDesktopAgentModelBridge, requestDesktopAgentModel } from '../../account/agent-model-transport'
 import {
-  deleteDesktopDraftAttachment, downloadDesktopAgentAttachment, hasDesktopAgentAttachmentBridge, uploadDesktopAgentAttachment,
+  deleteDesktopDraftAttachment, downloadDesktopAgentAttachment, uploadDesktopAgentAttachment,
 } from '../agent-attachment-transport'
 import { useDesktopAppearance } from '../../useDesktopAppearance'
 import { runtime } from '@/interaction/runtime'
 import { provideRuntime } from '@/interaction/runtime/vue'
 import { requestDesktopAgentSessions, subscribeDesktopAgentRunChanges } from '../agent-session-transport'
-import { supportsConfiguredVoiceModel } from '@gugu/core/agent/config/voice-availability'
-import { createAgentUiLabels, DEFAULT_AGENT_STATE_LABELS } from '@gugu/core/agent/sessions/ui-labels'
-import { BUILTIN_AGENT_TOOL_STATE_LABELS } from '@gugu/core/agent/sessions/state-labels'
+import { readVoiceAvailability } from '../voice-input'
+import { createAgentUiLabels, DEFAULT_AGENT_STATE_LABELS } from '@gugu/agent/sessions/ui-labels'
+import { BUILTIN_AGENT_TOOL_STATE_LABELS } from '@gugu/agent/sessions/state-labels'
 import {
   claimDesktopChatQueueItem, patchDesktopChatQueue, releaseDesktopChatQueueItem, replaceDesktopChatQueue, steerDesktopChatQueueItem,
   createDesktopChatEventStream, createDesktopChatSession, cancelDesktopChatSession, deleteDesktopChatSession, getDesktopChatHistory, getDesktopChatHistoryThroughMessage,
   getDesktopRunState, listDesktopChatSessions, readDesktopChatQueue, readDesktopChatToolDetails, readDesktopImportedChatQueues, renameDesktopChatSession,
 } from '../agent-chat'
 
-const props = defineProps<{ standalone?: boolean }>()
+const props = defineProps<{ standalone?: boolean; hideInlineFab?: boolean; embedded?: boolean; embeddedSessionId?: number | null }>()
 if (props.standalone) useWindowTitle('Chat')
 const chat = ref<InstanceType<typeof GuguChat> | null>(null)
 const { settle: settleConfirmDialog } = useConfirmDialog()
@@ -54,7 +58,22 @@ if (props.standalone) {
 const imAccess = createDesktopChatImAccess()
 const greetingAccess = createDesktopGreetingAccess()
 const router = useRouter()
-const uiStore = useUiStore()
+async function openAgentSession(id: number, fromPanel = false) {
+  try {
+    if (props.standalone && chatFabHost) {
+      const reply = await chatFabHost.openMainReference('agent-session', id)
+      if (reply.ok === false) throw new DesktopBridgeError(reply.error.code, reply.error.message)
+      return
+    }
+    await router.push({ name: 'agents', query: { session: String(id) } })
+    if (!fromPanel && router.currentRoute.value.name === 'agents') chat.value?.closeChat()
+  } catch (error) {
+    showAppError(errorMessage(error))
+  }
+}
+provide(chatAgentBrandKey, desktopAgentBrand)
+if (!props.embedded) provide('agentSessionLink', (id: number) => id > 2147483647 ? () => openAgentSession(id) : undefined)
+
 const readAgentUiLabels = createAgentUiLabels({
   defaultStateLabels: { ...DEFAULT_AGENT_STATE_LABELS, ...BUILTIN_AGENT_TOOL_STATE_LABELS },
   stateLabelOverrides: () => ({}),
@@ -84,6 +103,12 @@ if (hasDesktopAgentModelBridge()) {
         defaultId: (sessionId != null && sessionModelSnapshot?.sessionId === sessionId
           ? sessionModelSnapshot.modelId : null) ?? modelCatalogSnapshot.defaultId,
       }
+    },
+    async settings(id,input){
+      const generation=modelCatalogGeneration
+      const result=await requestDesktopAgentSessions({action:'model',id,full:true,...input})
+      if(generation===modelCatalogGeneration)sessionModelSnapshot={sessionId:id,modelId:result.modelId}
+      return result
     },
     async read(id) {
       const generation = modelCatalogGeneration
@@ -116,18 +141,14 @@ if (hasDesktopAgentModelBridge()) {
 provide(chatCommandCatalogKey, listDesktopChatCommands)
 
 provide(chatToolDetailsKey, readDesktopChatToolDetails)
+provide(trackingRequest, (id, command) => requestDesktopAgentSessions({action:'tracking', id, command}))
 provide(backgroundRequest, (id, query) => requestDesktopAgentSessions({action:'backgroundTask',id,query}))
 provide(chatSubagentSnapshotKey, {
   read: (id, runId, childId) => requestDesktopAgentSessions({ action: 'subagentSnapshot', id, runId, childId }),
   subscribe: subscribeDesktopAgentRunChanges,
 })
 
-const automaticModeAccess = {
-  async read() { return (await desktopData.appearance()).automaticModeEnabled === true },
-  async write(value: boolean) { return (await desktopData.updateAppearance({ automaticModeEnabled: value })).automaticModeEnabled === true },
-}
-
-const resolveChatCommand = createDesktopChatCommandAccess(automaticModeAccess)
+const resolveChatCommand = createDesktopChatCommandAccess()
 
 const respondToInteraction: ChatInteractionAccess = async answer => {
   const { sessionId, runId, promptId } = answer
@@ -150,11 +171,6 @@ async function readImportedQueues() {
   return { queues: queues.map(({ items }) => ({ items: items as QueuedMessagePayload[] })) }
 }
 
-async function readHistory(id: number, before?: number) {
-  const { pendingQueue, ...history } = await getDesktopChatHistory(id, before)
-  return { ...history, pendingQueue: pendingQueue as QueuedMessagePayload[] }
-}
-
 const sessionAccess: ChatSessionAccess = {
   workspace: {
     async list(id) {
@@ -167,14 +183,15 @@ const sessionAccess: ChatSessionAccess = {
         ...(workspaceId === PERSONAL_WORKSPACE_ID ? { workspaceAction: 'unlink' } : { workspaceAction: 'bind', directoryId: workspaceId }) })
     },
   },
-  nativeReplyEvents: Boolean(fileBridge()?.onAgentRunChanged),
+  nativeReplyEvents: Boolean(fileBridge()?.onAgentReplyCommitted || fileBridge()?.onAgentRunChanged),
+  subscribeReplies: fileBridge()?.onAgentReplyCommitted,
   subscribeRunChanges: subscribeDesktopAgentRunChanges,
   run: {
     createSession: createDesktopChatSession,
     checkSendCredits: (id, modelId) => requestDesktopAgentSessions({
       action: 'check-send-credits', id: id ?? undefined, modelId,
     }),
-    readHistory,
+    readHistory: getDesktopChatHistory,
     async readState(id) {
       const { runId, status } = await getDesktopRunState(id)
       return { runId: runId ?? undefined, status }
@@ -204,14 +221,13 @@ const sessionAccess: ChatSessionAccess = {
   deleteSession: deleteDesktopChatSession,
   renameSession: renameDesktopChatSession,
   readPendingQueue,
-  readHistory,
+  readHistory: getDesktopChatHistory,
   async readRunState(id: number) {
     const { runId, status } = await getDesktopRunState(id)
     return { runId: runId ?? undefined, active: Boolean(runId && ['running', 'preparing'].includes(status)) }
   },
 }
 
-const attachmentsAvailable = hasDesktopAgentAttachmentBridge()
 provide(chatAttachmentImageKey, readAttachment)
 const billingUrl = ref<string>()
 provide(chatBillingUrlKey, () => billingUrl.value)
@@ -245,28 +261,6 @@ async function readAttachment(id: string) {
   return (await downloadDesktopAgentAttachment(id)).blob
 }
 
-async function readVoiceAvailability() {
-  if (!attachmentsAvailable) return { available: false }
-  const result = await requestDesktopAuxiliaryModel({ action: 'list' })
-  if (result && 'items' in result && typeof result.voiceAvailable === 'boolean') return { available: result.voiceAvailable }
-  return {
-    available: !!result && 'items' in result && result.items.some(
-      model => model.capability === 'speech_to_text' && model.enabled && supportsConfiguredVoiceModel(model),
-    ),
-  }
-}
-function fileBridge() {
-  return (window as Window & { guguDesktop?: DesktopBridge }).guguDesktop
-}
-
-async function referenceDroppedFile(file: File) {
-  const bridge = fileBridge()
-  if (!bridge?.createDroppedFileReference) throw new DesktopBridgeError('unsupported', '请在桌面应用中拖入本机文件')
-  const result = await bridge.createDroppedFileReference(file, true)
-  if (result.ok === false) throw new DesktopBridgeError(result.error.code, result.error.message)
-  return result.result
-}
-
 const mainWindowReferenceTypes = new Set<ChatReference['type']>(['event', 'client', 'folder', 'canvas_note', 'skill', 'mcp', 'scheduled_task'])
 
 async function openPlatformObject(type: string, id: number) {
@@ -287,13 +281,6 @@ async function openPlatformReference(reference: Pick<ChatReference, 'type' | 'id
     if (result.ok === false) throw new DesktopBridgeError(result.error.code, result.error.message)
     return true
   }
-  if (reference.type === 'event') {
-    const id = Number(reference.id)
-    if (!Number.isSafeInteger(id) || id < 1) return false
-    uiStore.pendingCalendarEvent = { id }
-    await router.push('/calendar')
-    return true
-  }
   return false
 }
 
@@ -306,9 +293,9 @@ const handoffKey = 'gugu-desktop-chat-window-handoff'
 let disposeFab: (() => void) | undefined
 
 onMounted(() => {
-  if (!chatFabHost) return
-  const offOpen = chatFabHost.onOpenChat(id => {
-    const raw = localStorage.getItem(handoffKey)
+  if (props.embedded || !chatFabHost) return
+  const offOpen = chatFabHost.onOpenChat((id, restored) => {
+    const raw = localStorage.getItem(handoffKey) ?? restored
     localStorage.removeItem(handoffKey)
     let handoff: Parameters<InstanceType<typeof GuguChat>['openFromFab']>[0]
     if (raw) {
@@ -338,6 +325,10 @@ onMounted(() => {
     return
   }
   const offMainReference = chatFabHost.onOpenMainReference((type, id) => {
+    if (type === 'agent-session') {
+      void openAgentSession(Number(id), true)
+      return
+    }
     if (type === 'mail-draft') {
       const draft = readMailDraftLocation(id)
       if (draft) { chat.value?.closeChat(); void openMailDraft(router, draft) }
@@ -370,6 +361,7 @@ onMounted(() => {
 onUnmounted(() => disposeFab?.())
 
 function onVisibility(visible: boolean) {
+  if (props.embedded) return
   if (props.standalone) {
     if (!visible) {
       settleConfirmDialog(false)
@@ -384,15 +376,15 @@ function desktopPinAccess(id: number, command: import('@gugu/core/agent-sessions
 </script>
 
 <template>
-  <GuguChat ref="chat" :standalone="standalone" :hide-fab="ballDetached" :drag-fab="nativeFab ? chatFabHost?.dragDockedBall : undefined" @visibility="onVisibility" @presentation="chatFabHost?.setExpanded($event)"
-    @entered="standalone && chatFabHost?.panelEntered()" @left="standalone && chatFabHost?.panelClose()"
+  <GuguChat ref="chat" :embedded="embedded" :embedded-session-id="embeddedSessionId" :standalone="standalone" :hide-fab="embedded || ballDetached || hideInlineFab" :drag-fab="!embedded && nativeFab ? chatFabHost?.dragDockedBall : undefined" @visibility="onVisibility" @presentation="val => !embedded && chatFabHost?.setExpanded(val)"
+    @entered="standalone && chatFabHost?.panelEntered()" @left="standalone && chatFabHost?.panelClose(chat?.idlePanelState())"
     :forward-fab-references="ballDetached ? chatFabHost?.dropReferences : undefined"
     :im-access="imAccess"
     :greeting-access="greetingAccess"
     :read-ui-labels="readUiLabels"
     :session-access="sessionAccess" :pin-access="desktopPinAccess"
     local-session-badges
-    :automatic-mode-access="automaticModeAccess"
+    :approval-access="(id, command) => requestDesktopAgentSessions({ action: 'approval', id, command })"
     :resolve-chat-command="resolveChatCommand"
     :read-history-through-message="getDesktopChatHistoryThroughMessage"
     :respond-to-interaction="respondToInteraction"
@@ -408,6 +400,7 @@ function desktopPinAccess(id: number, command: import('@gugu/core/agent-sessions
     :read-attachment="readAttachment"
   />
   <ConfirmDialog v-if="standalone" teleport-to="body" />
+  <GlobalPreviewLightbox v-if="standalone" />
   <AppToast v-if="standalone" />
 </template>
 

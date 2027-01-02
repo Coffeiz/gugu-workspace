@@ -220,7 +220,7 @@ function onOpen() {
 
 .pr-missing {
   padding: 13px 13px 11px;
-  display: flex; flex-direction: column; gap: 8px;
+  display: flex; flex-direction: column; gap: var(--space-sm);
   /* 不设 height：.pr-card（本体）就没有任何高度声明，靠 flex 子内容自然撑开。这里原来
      有一条 height:100%，父级（画布世界层）给不出一个确定的高度基准，实际处于「有效高度
      不确定」的悬空状态——一直是靠内联 minHeight（旧引用测量过的高度）兜底撑住才没露馅；
@@ -231,16 +231,16 @@ function onOpen() {
 }
 /* 本体没有这个标签（一眼就能从内容看出是项目卡），但快照态缺了 stage/segbar 这类底部
    内容，整张卡显得偏空、偏矮，加一个补一点视觉分量，也顺带点出"这原本是个项目"。 */
-.pr-kind { align-self: flex-start; padding: 1px 6px; border-radius: 4px; background: color-mix(in srgb, var(--action-primary) 12%, transparent); color: var(--color-primary); font-size: 10px; font-weight: 700; }
+.pr-kind { align-self: flex-start; padding: 1px 6px; border-radius: 4px; background: color-mix(in srgb, var(--action-primary) 12%, transparent); color: var(--color-primary); font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); }
 /* 名称/客户/日期三行字号、行高跟 ProjectCardBody 的 .proj-name/.proj-client/.date-range
    逐条对齐（含颜色变量），不是照抄数值——真实卡片改这几个样式时这里要记得跟着改。 */
-.pr-name { font-size: 13px; font-weight: 500; line-height: 1.35; overflow-wrap: anywhere; }
-.pr-client { font-size: 11px; line-height: 1.15; color: var(--text-secondary); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.pr-dates { display: flex; align-items: center; gap: 4px; font-size: 11px; line-height: 1.15; color: var(--text-secondary); }
+.pr-name { font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); line-height: 1.35; overflow-wrap: anywhere; }
+.pr-client { font-size: var(--font-size-xs); line-height: 1.15; color: var(--text-secondary); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.pr-dates { display: flex; align-items: center; gap: var(--space-xs); font-size: var(--font-size-xs); line-height: 1.15; color: var(--text-secondary); }
 .pr-date-start { opacity: 0.65; white-space: nowrap; }
-.pr-date-sep { opacity: 0.35; font-size: 9px; }
-.pr-deadline.urgent { color: var(--color-warning); font-weight: 600; }
-.pr-deleted { font-size: 10.5px; color: var(--text-secondary); opacity: .7; }
+.pr-date-sep { opacity: 0.35; font-size: var(--font-size-xs); }
+.pr-deadline.urgent { color: var(--color-warning); font-weight: var(--font-weight-medium); }
+.pr-deleted { font-size: var(--font-size-xs); color: var(--text-secondary); opacity: .7; }
 
 /* 操作按钮（.card-actions）和连接点（.conn-dot）都由 CardAffordances.vue 提供，
    外观/悬停显形逻辑不再各卡自己抄一份。 */

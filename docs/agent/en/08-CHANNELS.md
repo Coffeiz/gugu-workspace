@@ -3,6 +3,9 @@
 [Index](00-INDEX.md) · [简体中文](../08-CHANNELS.md)
 
 Web and Desktop use the shared chat service. QQ, WeChat, Feishu and Telegram use [Gateway](../../../packages/gateway/) and host adapters for platform transport, quotes, attachments and delivery.
+When debugging a handoff, separate [internal receipt from the user reply](15-AGENT-COLLABORATION.md#when-a-group-sees-no-reply). The source agent summarizes for both direct and group chats. Use the outbound channel receipt to check the platform outcome.
+
+**Track presentation and channel delivery separately.** A live success with visible text is eligible for a local chat or a verified IM owner. Membership, passive history, child reports and background wakes cannot imply owner status. Desktop [delivery](../../../packages/agent-host/src/sqlite/effects.ts) rechecks binding and authorization. The Web gateway handles channel delivery and acknowledgement. Catch-up reads stay silent.
 
 ## Channel adapters
 
@@ -16,6 +19,14 @@ Web and Desktop are chat clients and can each host IM bots. The tables describe 
 | [Feishu](../../../packages/gateway/src/platforms/feishu/) | SDK persistent connection | Messages and interactive cards | On by default, mentions only |
 | [Telegram](../../../packages/gateway/src/platforms/telegram/) | Bot API long polling | Messages and inline keyboards | Opt in |
 | [WeChat](../../../packages/gateway/src/platforms/wechat/) | iLink long polling | Bound direct chat context | Use direct chat. No shared group attention gate |
+
+## How the model learns the current channel
+
+1. Desktop checks the binding and sealed inbound event. WebHost checks the bot and actor. QQ reads separate settings for direct and group messages.
+2. The [shared projection](../../../packages/agent/src/scenes/im/prompt.ts) keeps only the platform, conversation type, speaker category, message format, confirmation method and group chart support. Credentials, message content and member IDs stay out of these fields.
+3. The [prompt builder](../../../packages/agent/src/context/prompt-format.ts) uses the current run's facts and loads [group rules](../../../packages/core/resources/prompts/im/group_chat.md) only for groups. Changes to the speaker or message format apply on the next run. Groups and restricted direct chats omit the owner's other connections.
+
+QQ compatibility mode requests plain text and directs verified owners to the system's numeric confirmation flow. Tool discovery, execution, approval and delivery enforce their own checks. WeChat only supports direct chats here. Local replies in a linked desktop conversation use the app presentation. Scheduled deliveries with multiple destinations use generic instructions without assuming a speaker.
 
 ## IM feature matrix
 
@@ -45,7 +56,7 @@ Web and Desktop are chat clients and can each host IM bots. The tables describe 
 ### Applying the matrix
 
 1. **Presentation.** New QQ, Feishu and Telegram bots default to private streaming. Group replies default to mentions only. Enabling group chat and enabling automatic replies are separate settings. Check tool notices, typing, drafts and final messages separately.
-2. **Authorization.** [Owner confirmation policy](../../../packages/core/src/agent/scenes/im/owner/tools.ts) governs actions requiring approval. A discoverable tool can still require an unavailable approval path. Keep credentials out of groups and use the authenticated private form when prompted. Quote attribution provides context only.
+2. **Authorization.** [Owner confirmation policy](../../../packages/agent/src/scenes/im/owner/tools.ts) governs actions requiring approval. A discoverable tool can still require an unavailable approval path. Keep credentials out of groups and use the authenticated private form when prompted. Quote attribution provides context only.
 3. **Media.** Voice input depends on a transcript or accessible audio and host speech support. The [outbound validator](../../../packages/gateway/src/runtime/media-delivery.ts) sets the general ceilings above. Platforms and media types can impose tighter limits. Group diagrams require a renderer and appear as PNGs between text segments. Reconcile uncertain receipts before retrying.
 4. **Adding a channel.** Implement the [adapter](../../../packages/gateway/src/platforms/), then wire [Web Host](../../../apps/web-host/src/modules/im/gateway/connections.ts) and [Desktop](../../../apps/desktop/src/main/modules/im/gateway/platforms/). Test duplicate events, owner and member permissions, missing quotes, expired prompts and uncertain delivery using synthetic events. Update both matrices.
 
@@ -67,7 +78,7 @@ Correlate the platform event, bound session, Run, final text and outbound receip
 1. Parse the event and check deduplication records.
 2. Resolve the bound bot, verified owner, chat type, sender and session. Display names and forwarded text cannot establish owner identity.
 3. Apply chat settings and [group attention](12-GROUP-AUTO-REPLY-ALGORITHM.md). An admitted Run can still remain silent.
-4. The [IM scene](../../../packages/core/src/agent/scenes/im/) uses the common model loop. Keep model and tool support consistent for verified owners. Enforce member scope. Group chats exclude owner file skills. Personal memory retrieval requires a verified owner, a matching bot binding and the group owner memory setting. It does not authorize group reflections to write to private memory.
+4. The [IM scene](../../../packages/agent/src/scenes/im) uses the common model loop. Keep model and tool support consistent for verified owners. Enforce member scope. Group chats exclude owner file skills. Personal memory retrieval requires a verified owner, a matching bot binding and the group owner memory setting. It does not authorize group reflections to write to private memory.
 5. Track delivery separately from admission and execution. Check receipts before sending again.
 
 [Web IM](../../../apps/web-host/src/modules/im/gateway/) defaults to disabled. Set `IM__RUNTIME_OWNER=node` to enable consumption or `disabled` to stop it. Check the database lock, Redis, bot settings and platform connection. [Desktop IM](../../../apps/desktop/src/main/modules/im/) runs under the local host. Stop the original consumer before switching. Changing the consumer does not move user data.
@@ -84,4 +95,4 @@ The Desktop [runner](../../../apps/desktop/src/main/modules/agent/run/runner.ts)
 
 Trace the scene to the final Run state. Check host receipts for platform delivery.
 
-[`scenes/im/`](../../../packages/core/src/agent/scenes/im/) → [`chat-service.ts`](../../../packages/core/src/agent/chat-service.ts) → [`run/finalization.ts`](../../../packages/core/src/agent/run/finalization.ts)
+[`scenes/im/`](../../../packages/agent/src/scenes/im) → [`chat-service.ts`](../../../packages/agent/src/chat-service.ts) → [`harness/lifecycle/finalization.ts`](../../../packages/agent/src/harness/lifecycle/finalization.ts)

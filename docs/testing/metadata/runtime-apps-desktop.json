@@ -27,7 +27,7 @@
     "domain": "desktop",
     "layer": "L0",
     "owner": "apps/desktop",
-    "productionEntry": "packages/core/src/contracts/index.ts；packages/core/src/agent/attachments/desktop-store.ts；apps/desktop/src/main/modules/files/ipc.ts",
+    "productionEntry": "packages/core/src/contracts/index.ts；packages/core/src/attachments/desktop-store.ts；apps/desktop/src/main/modules/files/ipc.ts",
     "keyBehavior": "Desktop Agent Run 真实本机 Provider 接线；桌面运行跨过 46 轮后仍可切换会话并从中间游标补读；工具执行后续轮返回 402，聊天、历史和 IM 都收到余额不足终态",
     "ci": "desktop-node"
   },
@@ -179,7 +179,7 @@
     "domain": "desktop",
     "layer": "L0",
     "owner": "apps/desktop",
-    "productionEntry": "packages/core/src/agent/interactions/sqlite-consume.ts；packages/core/src/data/sqlite.ts；packages/core/src/agent/interactions/sqlite-activate.ts",
+    "productionEntry": "packages/agent-store/src/interaction/consume.ts；packages/core/src/data/sqlite.ts；packages/agent-store/src/interaction/activate.ts",
     "keyBehavior": "桌面 Agent 邮件宿主端口；重启后按账户、邮箱及 UIDVALIDITY 复用正文，加载图片时不重新读取邮箱；只返回脱敏账户信息，绑定账户版本并按尝试 ID 阻止重复发送",
     "ci": "desktop-node"
   },
@@ -395,7 +395,7 @@
     "domain": "desktop",
     "layer": "L0",
     "owner": "apps/desktop",
-    "productionEntry": "@gugu/core/workspaces；packages/core/src/data/sqlite.ts；packages/core/src/agent/sessions/desktop.ts",
+    "productionEntry": "@gugu/core/workspaces；packages/core/src/data/sqlite.ts；packages/core/src/sessions/desktop.ts",
     "keyBehavior": "工作区 Agent 查询复用桌面文件目录登记并过滤个人文件根；工作区工具保留本机路径 IR 和不可用状态；工作区 Agent 查询拒绝未通过文件服务校验的登记结果",
     "ci": "desktop-node"
   },

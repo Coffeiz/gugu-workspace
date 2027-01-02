@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { findPendingTextInteractionId, type ChatMessage } from '@/components/common/gugu-chat/chatTypes'
+import { findPendingTextInteractionId, type ChatMessage } from '@/components/common/chat/chatTypes'
 
 function pendingInteraction(
   promptId: number,

@@ -50,7 +50,7 @@
   "apps/web-host/tests/host/main/admin/models.integration.test.ts": {
     "domain": "api",
     "layer": "L2",
-    "owner": "packages/core/src/agent/config/admin-model-directory.ts",
+    "owner": "packages/agent/src/config/admin-model-directory.ts",
     "productionEntry": "apps/web-host/src/main.ts",
     "keyBehavior": "生产安全传输与配置读取",
     "ci": "web-host"
@@ -74,7 +74,7 @@
   "apps/web-host/tests/host/main/admin/presets.integration.test.ts": {
     "domain": "api",
     "layer": "L2",
-    "owner": "packages/core/src/agent/config/llm-preset-selection.ts",
+    "owner": "packages/agent/src/config/llm-preset-selection.ts",
     "productionEntry": "apps/web-host/src/main.ts",
     "keyBehavior": "生产配置与模型选择",
     "ci": "web-host"
