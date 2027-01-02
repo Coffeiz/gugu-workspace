@@ -43,7 +43,7 @@ export function createQqNoticePolicy() {
     if (!target.messageId?.trim() || !received || !Number.isSafeInteger(received)
       || received < 0 || received > now || !text.trim()) return null
     sweep(now)
-    if (now - received >= qqPassiveWindowMs || (exhausted.get(keyOf(target)) ?? 0) > now)
+    if ((exhausted.get(keyOf(target)) ?? 0) > now)
       return { ...target, messageId: undefined, processNotice: undefined }
     return target
   }
@@ -92,7 +92,7 @@ export function createQqNoticePolicy() {
   }
 
   function toolText(original: QqTarget, actual: QqTarget, text: string) {
-    if (original.processNotice?.kind !== 'tool') return text
+    if (!original.processNotice) return text
     if (!actual.messageId && usage(actual).length >= toolThreshold) {
       merge(original, text)
       return null
