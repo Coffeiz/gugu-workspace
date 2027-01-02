@@ -329,7 +329,7 @@ onMounted(load)
 .status-tag.active { background: rgba(80,180,140,0.12); color: rgba(100,200,160,0.9); }
 .status-tag.banned { background: rgba(220,80,80,0.12); color: rgba(240,120,120,0.9); }
 
-.col-action { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-sm); flex-wrap: nowrap; }
+.col-action { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-xs); flex-wrap: nowrap; }
 .action-btn {
   padding: 3px 10px; border-radius: 7px; font-size: var(--font-size-sm); cursor: pointer;
   white-space: nowrap; flex-shrink: 0;
@@ -379,7 +379,7 @@ onMounted(load)
   margin-bottom: var(--space-xl);
 }
 .confirm-desc strong { color: var(--content-primary); }
-.confirm-actions { display: flex; justify-content: flex-end; gap: var(--space-sm); }
+.confirm-actions { display: flex; justify-content: flex-end; gap: var(--space-xs); }
 .btn-cancel {
   padding: 7px 18px; border-radius: 9px; font-size: var(--font-size-ui); cursor: pointer;
   border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.06);

@@ -325,7 +325,7 @@ onMounted(load)
 /* ── section ── */
 .data-section { margin: var(--space-xl) var(--admin-page-inset) 0; padding: var(--space-lg) 18px 18px; background: var(--surface-glass); border: 1px solid var(--border-subtle); border-radius: 12px; }
 .data-section:first-of-type { margin-top: 28px; }
-.section-head { min-height: 24px; display: flex; align-items: center; justify-content: space-between; gap: var(--space-lg); margin-bottom: var(--space-md); }
+.section-head { min-height: 24px; display: flex; align-items: center; justify-content: space-between; gap: var(--space-lg); margin-bottom: var(--space-sm); }
 .section-head > div { min-width: 0; }
 .section-head h3 { color: var(--content-heading); font-size: var(--font-size-ui); font-weight: var(--font-weight-semibold); line-height: 1.4; }
 .section-head p { margin-top: 3px; color: var(--content-tertiary); font-size: var(--font-size-xs); line-height: 1.45; }

@@ -356,12 +356,12 @@ onMounted(load)
 
 /* ── section label ── */
 .section-label {
-  font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); letter-spacing: 0.08em;
-  color: var(--content-heading); text-transform: uppercase;
+  font-size: var(--font-size-ui); font-weight: var(--font-weight-semibold); line-height: var(--line-height-ui);
+  color: var(--content-heading);
   padding: var(--admin-page-header-gap) var(--admin-page-inset) var(--space-sm);
   display: flex; align-items: baseline; gap: var(--space-sm);
 }
-.sl-hint { font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); letter-spacing: 0; text-transform: none; color: var(--content-tertiary); }
+.sl-hint { font-size: var(--font-size-sm); font-weight: var(--font-weight-regular); color: var(--content-tertiary); }
 
 /* ── funnel ── */
 .funnel-strip {

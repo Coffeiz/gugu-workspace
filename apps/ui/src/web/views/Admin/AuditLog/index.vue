@@ -64,7 +64,7 @@
             <tr>
               <th style="width:160px">{{ t('adminAudit.time') }}</th>
               <th style="width:120px">{{ t('adminAudit.operator') }}</th>
-              <th style="width:100px">{{ t('adminAudit.actionType') }}</th>
+              <th style="width:150px">{{ t('adminAudit.actionType') }}</th>
               <th>{{ t('adminAudit.descriptionCol') }}</th>
               <th style="width:130px">{{ t('adminAudit.ip') }}</th>
             </tr>
@@ -83,17 +83,22 @@
         </table>
 
         <!-- 分页 -->
-        <div class="pagination">
-          <span class="page-info">{{ t('adminAudit.count', { count: filtered.length }) }}</span>
-          <AdminPageControls v-model="page" :total-pages="totalPages" />
-          <AdminSelect
-            :model-value="String(pageSize)"
-            :options="pageSizeOptions"
-            @update:model-value="pageSize = Number($event)"
-          />
-        </div>
       </template>
     </div>
+
+    <LogPagination
+      v-if="view === 'ops' && filtered.length"
+      :page="page"
+      :total-pages="totalPages"
+      :known-total="true"
+      :summary="t('adminAudit.count', { count: filtered.length })"
+      :page-size="pageSize"
+      :page-size-options="[20, 50, 100]"
+      :page-size-label="count => t('adminAudit.perPage', { count })"
+      @prev="page--"
+      @next="page++"
+      @update:page-size="pageSize = $event"
+    />
 
     <div v-else class="security-events">
       <div class="security-toolbar">
@@ -124,7 +129,7 @@
 </template>
 
 <script setup lang="ts">
-import AdminPageControls from '../components/AdminPageControls.vue'
+import LogPagination from '../../../../shared/components/common/logs/LogPagination.vue'
 import { ref, computed, watch, onMounted } from 'vue'
 import AdminDatePicker from '@/components/AdminDatePicker.vue'
 import AdminSelect from '@/components/AdminSelect.vue'
@@ -314,19 +319,22 @@ onMounted(() => { load(); loadSecurity() })
 /* 筛选栏 */
 .filter-bar {
   display: flex; align-items: center; justify-content: space-between;
-  padding: var(--admin-page-body-gap) var(--admin-page-inset) 0; gap: var(--space-md); flex-wrap: wrap;
+  padding: var(--admin-page-body-gap) var(--admin-page-inset) 0; gap: var(--space-sm); flex-wrap: nowrap;
 }
-.filter-group  { display: flex; align-items: center; gap: var(--space-sm); flex-wrap: wrap; }
-.filter-actions { display: flex; align-items: center; gap: var(--space-sm); }
+.filter-group  { display: flex; align-items: center; gap: var(--space-xs); flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; }
+.filter-actions { display: flex; align-items: center; gap: var(--space-xs); flex-shrink: 0; }
 
 .filter-input {
   height: var(--control-height-md); border-radius: 9px;
   font-size: var(--font-size-ui); padding: 0 var(--space-md); outline: none;
+  flex: 0 1 180px; min-width: 120px; width: auto;
 }
-.filter-input  { width: 180px; }
 
-.date-range { display: flex; align-items: center; gap: var(--space-sm); }
+.date-range { display: flex; align-items: center; gap: var(--space-xs); flex-shrink: 0; }
 .date-sep   { color: var(--content-tertiary); font-size: var(--font-size-sm); }
+@media (max-width: 980px) {
+  .filter-bar, .filter-group { flex-wrap: wrap; }
+}
 
 .btn-export {
   display: flex; align-items: center; gap: var(--space-sm);
@@ -346,7 +354,7 @@ onMounted(() => { load(); loadSecurity() })
   background: rgba(255,255,255,0.03);
   border: 1px solid rgba(255,255,255,0.08);
   border-radius: 14px; overflow: hidden;
-  margin: var(--admin-page-panel-gap) var(--admin-page-inset) var(--admin-page-bottom);
+  margin: var(--admin-page-panel-gap) var(--admin-page-inset) 0;
 }
 
 .state-center {

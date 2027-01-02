@@ -84,7 +84,7 @@
       </div>
 
       <!-- 所有用户 -->
-      <div class="section-head" style="margin-top:20px">
+      <div class="section-head section-head--spaced">
         <span class="section-label">{{ t('adminQuota.allUsers') }}</span>
         <span class="section-desc">{{ t('adminQuota.allUsersHint') }}</span>
         <input v-model="search" class="search-input" :placeholder="t('adminQuota.search')" @input="onSearch" />
@@ -154,13 +154,13 @@ const { globalDraft, globalSaving, globalSaved, saveGlobal, loading, refreshing,
 
 .section-wrap { padding: var(--admin-page-header-gap) var(--admin-page-inset) 0; }
 .section-head {
-  display: flex; align-items: center; gap: var(--space-sm); margin-bottom: var(--space-md);
+  display: flex; align-items: center; gap: var(--space-sm); margin-bottom: var(--space-sm);
 }
+.section-head--spaced { margin-top: var(--admin-page-header-gap); }
 .section-label {
-  font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); letter-spacing: 0.06em; text-transform: uppercase;
-  color: var(--content-heading);
+  font-size: var(--font-size-ui); font-weight: var(--font-weight-semibold); line-height: var(--line-height-ui); color: var(--content-heading);
 }
-.section-desc { font-size: var(--font-size-sm); color: var(--content-secondary); flex: 1; }
+.section-desc { font-size: var(--font-size-sm); color: var(--content-tertiary); flex: 1; }
 
 /* 刷新按钮 .icon-btn 用 Admin 全局样式（AdminApp.vue，统一 34×34） */
 
@@ -169,10 +169,10 @@ const { globalDraft, globalSaving, globalSaved, saveGlobal, loading, refreshing,
   background: rgba(255,255,255,0.04);
   border: 1px solid rgba(255,255,255,0.08);
   border-radius: 14px; overflow: hidden;
-  padding: calc(var(--space-lg) + var(--space-xs)) 22px var(--space-lg);
+  padding: var(--space-lg) var(--space-xl);
 }
 .quota-fields {
-  display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--space-lg) + var(--space-xs));
+  display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-lg);
 }
 .quota-field { display: flex; flex-direction: column; gap: var(--space-xs); }
 .qf-label { display: flex; align-items: center; gap: var(--space-sm); }
@@ -262,7 +262,7 @@ const { globalDraft, globalSaving, globalSaved, saveGlobal, loading, refreshing,
 .quota-badge.custom  { background: rgba(140,100,200,0.12); color: rgba(170,130,230,0.9); }
 .quota-badge.default { background: rgba(255,255,255,0.06); color: var(--content-tertiary); }
 
-.col-action { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-sm); }
+.col-action { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-xs); }
 .action-btn {
   height: var(--control-height-sm); padding: 0 var(--space-md); border-radius: 8px; font-size: var(--font-size-sm); cursor: pointer;
   border: 1px solid rgba(255,255,255,0.12);

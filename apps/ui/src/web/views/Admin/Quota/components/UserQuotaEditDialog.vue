@@ -10,7 +10,7 @@
         <p class="modal-title">{{ t('adminQuota.editQuota') }}</p>
         <p class="modal-subtitle">{{ user.display_name || user.username }}</p>
 
-        <div class="quota-fields quota-fields--single" style="margin-top:18px">
+        <div class="quota-fields quota-fields--single" style="margin-top:var(--space-lg)">
           <div class="quota-field">
             <label class="qf-label form-field-title">{{ t('adminQuota.searchDaily') }}
               <span class="qf-hint">{{ t('adminQuota.dayReset') }}</span>
@@ -96,7 +96,7 @@ function save() {
   color: var(--content-secondary); transition: all 0.12s;
 }
 .preset-chip:hover { background: rgba(255,255,255,0.09); color: var(--content-primary); }
-.modal-actions { display: flex; justify-content: flex-end; gap: var(--space-sm); margin-top: 22px; }
+.modal-actions { display: flex; justify-content: flex-end; gap: var(--space-xs); margin-top: 22px; }
 .btn-cancel, .btn-confirm {
   padding: 7px 18px; border-radius: 9px; font-size: var(--font-size-ui); cursor: pointer;
 }

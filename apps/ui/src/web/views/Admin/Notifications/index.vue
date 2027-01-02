@@ -233,7 +233,7 @@ input.text-input { padding-block: 0; }
 
 .preview-label {
   font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); color: var(--content-secondary);
-  text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 10px;
+  margin-bottom: var(--space-sm);
 }
 /* 与用户端 NotificationBubble 1:1 一致的玻璃气泡：纵向布局、✕ 右上角、内容占满整宽 */
 .preview-bubble {

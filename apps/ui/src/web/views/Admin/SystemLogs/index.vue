@@ -60,14 +60,20 @@
     </div>
 
     <!-- 分页 -->
-    <div class="pagination" v-if="filtered.length > pageSize">
-      <AdminPageControls v-model="page" :total-pages="totalPages" />
-    </div>
+    <LogPagination
+      v-if="filtered.length > pageSize"
+      :page="page"
+      :total-pages="totalPages"
+      :known-total="true"
+      :summary="t('adminLogs.count', { count: filtered.length })"
+      @prev="page--"
+      @next="page++"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
-import AdminPageControls from '../components/AdminPageControls.vue'
+import LogPagination from '../../../../shared/components/common/logs/LogPagination.vue'
 import { ref, computed, watch, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAdminStore } from '@/stores/admin'
@@ -189,10 +195,6 @@ onMounted(load)
 
 .log-table-wrap {
   flex: 1; padding: var(--admin-page-panel-gap) var(--admin-page-inset) 0; overflow: hidden;
-}
-.pagination {
-  display: flex; align-items: center; justify-content: center; gap: var(--space-md);
-  padding: var(--space-lg) var(--admin-page-inset) var(--admin-page-bottom);
 }
 </style>
 

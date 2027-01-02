@@ -187,10 +187,10 @@ onMounted(async () => {
 <style scoped>
 .sandbox-page { min-height: 100%; padding-bottom: var(--admin-page-bottom); }
 .sandbox-config-section { min-width: 0; padding: var(--admin-page-header-gap) var(--admin-page-inset) 0; }
-.sandbox-config-section__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-sm) var(--space-sm); min-width: 0; margin-bottom: 10px; }
-.sandbox-config-section__label { flex: 0 0 auto; color: var(--content-primary); font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); }
+.sandbox-config-section__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-sm); min-width: 0; margin-bottom: var(--space-sm); }
+.sandbox-config-section__label { flex: 0 0 auto; color: var(--content-heading); font-size: var(--font-size-ui); font-weight: var(--font-weight-semibold); line-height: var(--line-height-ui); }
 .sandbox-config-section__desc { flex: 1 1 280px; min-width: 0; color: var(--content-tertiary); font-size: var(--font-size-sm); line-height: 1.5; overflow-wrap: anywhere; }
-.panel-card { padding: 22px var(--space-xl); border: 1px solid var(--panel-glass-border); border-radius: var(--card-radius); background: var(--panel-glass-bg); box-shadow: var(--elevation-card); color: var(--content-primary); backdrop-filter: var(--panel-glass-blur); -webkit-backdrop-filter: var(--panel-glass-blur); }
+.panel-card { padding: var(--space-xs) var(--space-xl) var(--space-lg); border: 1px solid var(--panel-glass-border); border-radius: var(--card-radius); background: var(--panel-glass-bg); box-shadow: var(--elevation-card); color: var(--content-primary); backdrop-filter: var(--panel-glass-blur); -webkit-backdrop-filter: var(--panel-glass-blur); }
 .config-row span { display: block; color: var(--content-tertiary); font-size: var(--font-size-sm); }
 .config-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-lg); padding: 13px 0; border-bottom: 1px solid var(--panel-divider); }
 .config-row:last-of-type { border-bottom: 0; }

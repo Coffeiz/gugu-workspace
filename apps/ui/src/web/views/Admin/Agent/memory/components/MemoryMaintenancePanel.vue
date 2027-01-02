@@ -100,7 +100,7 @@ const { state: imScopes, preview: imPreview, startPreview: startImPreview, apply
 .full-row { grid-column: 1 / -1; }
 
 .memory-subpanel { padding: 2px var(--space-md); background: var(--panel-glass-bg); border: 1px solid var(--panel-glass-border); border-radius: var(--radius-sm); box-shadow: var(--panel-glass-shadow); backdrop-filter: var(--panel-glass-blur); -webkit-backdrop-filter: var(--panel-glass-blur); }
-.action-row,.result-head,.result-actions { display:flex; align-items:center; justify-content:flex-end; gap:var(--space-sm); min-width:0; }
+.action-row,.result-head,.result-actions { display:flex; align-items:center; justify-content:flex-end; gap:var(--space-xs); min-width:0; }
 .action-message { min-width:0; overflow:hidden; color:var(--status-success); font-size:var(--font-size-sm,var(--font-size-sm)); line-height:var(--line-height-ui,1.4); text-overflow:ellipsis; white-space:nowrap; }
 .action-message.error,.mem-cleanup-uid.error { color:var(--status-danger); }
 .result-block { flex-direction:column; align-items:stretch; gap:var(--space-sm); }

@@ -382,7 +382,7 @@ async function testSmtp() {
   background: rgba(255,255,255,0.05);
   backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px);
   border: 1px solid rgba(255,255,255,0.09); border-radius: 16px;
-  padding: 22px var(--space-xl);
+  padding: var(--space-lg) var(--space-xl);
   box-shadow: 0 4px 24px rgba(0,0,0,0.25), inset 0 1px 0 rgba(255,255,255,0.06);
   transition: border-color 0.2s;
 }

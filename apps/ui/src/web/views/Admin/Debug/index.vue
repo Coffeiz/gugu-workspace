@@ -17,21 +17,12 @@
       <ActionButton icon-only variant="glass" class="icon-btn" @click="clearLines" :title="t('adminLogs.clear')" :aria-label="t('adminLogs.clear')">
         <Icon name="action.clear" size="sm" />
       </ActionButton>
-      <div class="page-nav">
-        <button class="page-btn" :disabled="pageLoading || !canGoPrevious" @click="goPrevious">
-          {{ t('adminLogs.previousPage') }}
-        </button>
-        <span class="page-label">{{ t('adminLogs.page', { page: currentPage }) }}</span>
-        <button class="page-btn" :disabled="pageLoading || !canGoNext" @click="goNext">
-          {{ pageLoading ? t('adminLogs.loading') : t('adminLogs.nextPage') }}
-        </button>
-      </div>
       <span class="live-dot" :class="{ connected }"></span>
       <span class="toolbar-count">{{ connected ? t('adminLogs.live') : t('adminLogs.disconnected') }}</span>
     </div>
 
     <div class="log-table-wrap" ref="tableWrap">
-      <div class="log-table log-table--debug">
+      <div class="log-table">
         <div class="lt-head">
           <span class="col-time">{{ t('adminLogs.time') }}</span>
           <span class="col-level">{{ t('adminLogs.level') }}</span>
@@ -46,17 +37,41 @@
             v-for="row in filtered"
             :key="row.id"
             class="lt-row"
+            :class="{ expanded: expanded === row.id, 'has-tb': hasDetails(row) }"
+            @click="hasDetails(row) ? toggle(row.id) : null"
           >
             <div class="lt-main">
               <span class="col-time">{{ row.time }}</span>
               <span class="col-level"><span class="level-tag" :class="rowLevel(row.line)">{{ rowLevel(row.line).toUpperCase() || '—' }}</span></span>
               <span class="col-module">{{ row.source }}</span>
-              <LogMessage class="col-msg" compact :line="row.line" :message="row.message" />
+              <span class="col-msg">{{ rowSummary(row) }}</span>
+              <svg v-if="hasDetails(row)" class="expand-icon" :class="{ open: expanded === row.id }"
+                width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor"
+                stroke-width="1.8" stroke-linecap="round">
+                <path d="M3 4.5l3 3 3-3"/>
+              </svg>
+            </div>
+            <div v-if="expanded === row.id && hasDetails(row)" class="lt-traceback" @click.stop>
+              <button class="tb-copy" @click.stop="copyLog(row)">
+                {{ copiedId === row.id ? t('adminLogs.copied') : t('adminLogs.copy') }}
+              </button>
+              <pre>{{ rowDetails(row) }}</pre>
             </div>
           </div>
         </template>
       </div>
     </div>
+
+    <LogPagination
+      v-if="filtered.length || canGoNext || canGoPrevious"
+      :page="currentPage"
+      :total-pages="totalLoadedPages"
+      :has-more="canGoNext"
+      :loading="pageLoading"
+      :summary="filtered.length ? t('adminLogs.count', { count: filtered.length }) : ''"
+      @prev="goPrevious"
+      @next="goNext"
+    />
   </div>
 </template>
 
@@ -64,7 +79,7 @@
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAdminStore } from '@/stores/admin'
-import LogMessage from '@/components/common/logs/LogMessage.vue'
+import LogPagination from '../../../../shared/components/common/logs/LogPagination.vue'
 import AdminSelect from '@/components/AdminSelect.vue'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
 import Icon from '@/components/common/icons/Icon.vue'
@@ -82,6 +97,8 @@ const filterText   = ref('')
 const autoScroll   = ref(true)
 const connected    = ref(false)
 const pageLoading = ref(false)
+const expanded = ref<number | null>(null)
+const copiedId = ref<number | null>(null)
 const tableWrap    = ref<HTMLElement | null>(null)
 let   streamAbort: AbortController | null = null
 let   streamRetry: ReturnType<typeof setTimeout> | null = null
@@ -117,6 +134,60 @@ function rowLevel(line: any) {
 const currentPage = computed(() =>
   searchResults.value !== null ? searchPageIndex.value + 1 : pageIndex.value + 1,
 )
+
+const totalLoadedPages = computed(() =>
+  searchResults.value !== null ? Math.max(1, searchPages.value.length) : Math.max(1, historyPages.value.length + 1),
+)
+
+function parseStructured(line: string): Record<string, unknown> | null {
+  const raw = line.replace(/^\d{2}-\d{2} \d{2}:\d{2}:\d{2}\s*/, '').trim()
+  if (!raw.startsWith('{')) return null
+  try {
+    const parsed = JSON.parse(raw)
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null
+  } catch {
+    return null
+  }
+}
+
+function rowSummary(row: any) {
+  const entry = parseStructured(String(row.line))
+  if (!entry) return row.message || row.line
+  const message = typeof entry.message === 'string' ? entry.message : typeof entry.event === 'string' ? entry.event : row.message
+  return [
+    message,
+    typeof entry.area === 'string' ? entry.area : null,
+    typeof entry.status === 'number' ? `HTTP ${entry.status}` : null,
+    typeof entry.duration_ms === 'number' ? `${entry.duration_ms} ms` : null,
+  ].filter(Boolean).join(' · ')
+}
+
+function hasDetails(row: any) {
+  return parseStructured(String(row.line)) !== null || String(row.line).includes('\n')
+}
+
+function rowDetails(row: any) {
+  const entry = parseStructured(String(row.line))
+  return entry ? JSON.stringify(entry, null, 2) : String(row.line)
+}
+
+function toggle(id: number) {
+  expanded.value = expanded.value === id ? null : id
+}
+
+async function copyLog(row: any) {
+  const text = rowDetails(row)
+  try {
+    await navigator.clipboard.writeText(text)
+  } catch {
+    const ta = document.createElement('textarea')
+    ta.value = text; document.body.appendChild(ta); ta.select()
+    try { document.execCommand('copy') } catch {}
+    document.body.removeChild(ta)
+  }
+  copiedId.value = row.id
+  setTimeout(() => { if (copiedId.value === row.id) copiedId.value = null }, 1500)
+}
 
 const currentRows = computed(() => {
   if (searchResults.value !== null) return searchPages.value[searchPageIndex.value]?.rows ?? []
@@ -363,7 +434,7 @@ onUnmounted(() => {
 .live-dot.connected { background: rgba(100,200,160,0.9); box-shadow: 0 0 6px rgba(100,200,160,0.5); }
 
 .log-table-wrap {
-  flex: 1; padding: var(--admin-page-panel-gap) var(--admin-page-inset) var(--admin-page-bottom); overflow-y: auto; min-height: 0;
+  flex: 1; padding: var(--admin-page-panel-gap) var(--admin-page-inset) 0; overflow-y: auto; min-height: 0;
 }
 </style>
 

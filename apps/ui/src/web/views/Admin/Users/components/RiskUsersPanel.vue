@@ -139,7 +139,7 @@ onMounted(load)
 .risk-status { width: max-content; padding: 3px var(--space-sm); border-radius: 6px; font-size: var(--font-size-xs); color: #e4c47b; background: rgba(210,165,70,0.14); }
 .risk-status.suspended { color: #ef9a9a; background: rgba(220,80,80,0.14); }
 .risk-count { color: var(--content-body); font-size: var(--font-size-sm); }
-.risk-actions { display: flex; gap: var(--space-sm); justify-content: flex-end; }
+.risk-actions { display: flex; gap: var(--space-xs); justify-content: flex-end; }
 .action-btn { padding: var(--space-xs) 9px; border-radius: 7px; border: 1px solid rgba(255,255,255,0.12); background: rgba(255,255,255,0.05); color: var(--content-body); cursor: pointer; font-size: var(--font-size-sm); }
 .action-btn:hover { border-color: rgba(150,170,220,0.5); background: rgba(255,255,255,0.1); }
 .action-btn.danger { color: #e99a9a; border-color: rgba(220,80,80,0.25); }
@@ -151,7 +151,7 @@ onMounted(load)
 .confirm-box { width: 360px; padding: var(--space-xl); border: 1px solid rgba(255,255,255,0.12); border-radius: 12px; background: rgba(24,25,42,0.97); box-shadow: 0 12px 42px rgba(0,0,0,0.35); }
 .confirm-box h3 { margin: 0 0 10px; color: var(--content-heading); font-size: var(--font-size-lg); }
 .confirm-box p { margin: 0 0 22px; color: var(--content-secondary); font-size: var(--font-size-ui); line-height: 1.6; }
-.confirm-actions { display: flex; justify-content: flex-end; gap: var(--space-sm); }
+.confirm-actions { display: flex; justify-content: flex-end; gap: var(--space-xs); }
 .btn-cancel, .btn-confirm { padding: 7px 14px; border-radius: 7px; cursor: pointer; font-size: var(--font-size-sm); }
 .btn-cancel { border: 1px solid rgba(255,255,255,0.12); background: rgba(255,255,255,0.05); color: var(--content-body); }
 .btn-confirm { border: 0; background: rgba(180,82,92,0.85); color: white; }

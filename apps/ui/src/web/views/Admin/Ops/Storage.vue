@@ -150,7 +150,7 @@ onMounted(() => load())
 .oc-hint { font-size: var(--font-size-xs); color: var(--content-secondary); margin-top: 6px; }
 
 .ops-section { margin-bottom: var(--space-xl); }
-.sec-title { font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); color: var(--content-heading); margin-bottom: var(--space-md); }
+.sec-title { font-size: var(--font-size-ui); font-weight: var(--font-weight-semibold); line-height: var(--line-height-ui); color: var(--content-heading); margin-bottom: var(--space-sm); }
 .chart-wrap { height: 180px; }
 
 </style>
