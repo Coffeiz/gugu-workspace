@@ -8,7 +8,7 @@
     </div>
 
     <Transition name="flash-fade">
-      <div v-if="flash" class="users-flash">{{ flash }}</div>
+      <div v-if="flash" class="users-flash" :class="{ 'is-error': flashType === 'error' }" :role="flashType === 'error' ? 'alert' : 'status'">{{ flash }}</div>
     </Transition>
 
     <SegmentedTabs v-model="activeTab" :tabs="userTabs" :aria-label="t('adminUsers.title')" class="admin-page-tabs" />
@@ -126,6 +126,7 @@ const page        = ref(1)
 const pageSize    = 20
 const deleteTarget = ref<any | null>(null)
 const flash = ref('')
+const flashType = ref<'success' | 'error'>('success')
 const deleting    = ref(false)
 const activeTab   = ref<'all' | 'risk'>('all')
 const userTabs = computed(() => [
@@ -195,16 +196,31 @@ async function doDelete() {
   if (!deleteTarget.value) return
   deleting.value = true
   try {
-    const uname = deleteTarget.value.display_name || deleteTarget.value.username
-    const res = await adminStore.authFetch(`/api/v1/admin/users/${deleteTarget.value.id}`, { method: 'DELETE' })
-    let removed: any = null
-    try { removed = (await res.json())?.storage_objects_removed } catch {}
-    items.value = items.value.filter(u => u.id !== deleteTarget.value.id)
+    const target = deleteTarget.value
+    const uname = target.display_name || target.username
+    const res = await adminStore.authFetch(`/api/v1/admin/users/${target.id}`, { method: 'DELETE' })
+    let body: any = null
+    try { body = await res.json() } catch {}
+    if (!res.ok) {
+      deleteTarget.value = null
+      flashType.value = 'error'
+      flash.value = body?.detail || body?.error?.message || t('errors.requestFailed')
+      setTimeout(() => { flash.value = '' }, 4000)
+      return
+    }
+    const removed = body?.storage_objects_removed
+    items.value = items.value.filter(u => u.id !== target.id)
     deleteTarget.value = null
+    flashType.value = 'success'
     // 确认隐私政策「注销后从存储中永久删除」真执行了：展示清除的存储对象数
     flash.value = removed === -1
       ? t('adminUsers.deleteStorageFailed', { name: uname })
       : t('adminUsers.deleteSuccess', { name: uname, count: removed ?? 0 })
+    setTimeout(() => { flash.value = '' }, 4000)
+  } catch {
+    deleteTarget.value = null
+    flashType.value = 'error'
+    flash.value = t('errors.requestFailed')
     setTimeout(() => { flash.value = '' }, 4000)
   } finally {
     deleting.value = false
@@ -242,9 +258,19 @@ onMounted(load)
 
 
 .users-flash {
-  margin: 0 0 14px; padding: 10px 14px; border-radius: 10px;
-  background: rgba(90,180,120,0.12); border: 1px solid rgba(90,180,120,0.28);
-  color: #8fd6a8; font-size: var(--font-size-ui);
+  margin: var(--admin-page-body-gap) var(--admin-page-inset) 0;
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-sm);
+  background: var(--status-success-bg);
+  border: 1px solid color-mix(in srgb, var(--status-success) 32%, transparent);
+  color: var(--status-success);
+  font-size: var(--font-size-ui);
+  line-height: var(--line-height-ui);
+}
+.users-flash.is-error {
+  background: var(--status-danger-bg);
+  border-color: color-mix(in srgb, var(--status-danger) 32%, transparent);
+  color: var(--status-danger);
 }
 .flash-fade-enter-active, .flash-fade-leave-active { transition: opacity 0.3s, transform 0.3s; }
 .flash-fade-enter-from, .flash-fade-leave-to { opacity: 0; transform: translateY(-4px); }
