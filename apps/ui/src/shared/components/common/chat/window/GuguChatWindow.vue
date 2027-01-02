@@ -109,6 +109,7 @@
       </div>
       </div>
       <ChatMessageList
+        :key="messageListKey"
         ref="messageListRef"
         :messages="messages" :session-id="sessionId" :is-group-session="isGroupSession"
         :interaction-answer-mode="interactionAnswerMode"
@@ -346,6 +347,13 @@ function onRefPointerUp() { refDropHover.value = false }
 window.addEventListener('pointerup', onRefPointerUp, true)
 window.addEventListener('pointerup', onRefPointerUp)
 const messageListRef = ref<InstanceType<typeof ChatMessageList> | null>(null)
+// 与外部会话（SessionDetailPane）对齐：切换真实会话时重建虚拟列表实例，防止旧 scrollOffset / 测量缓存串到新会话。
+// 新对话首条消息获得正式 sessionId 时保持同一个实例，避免发送瞬间闪烁。
+const messageListKey = ref(props.sessionId == null ? 'new' : String(props.sessionId))
+watch(() => props.sessionId, (id, previous) => {
+  if (id != null && previous == null && !props.sessionSettling && props.streaming) return
+  if (id !== previous) messageListKey.value = id == null ? 'new' : String(id)
+}, { flush: 'sync' })
 provideShellTasks(props)
 const composerRef = ref<InstanceType<typeof ChatComposer> | null>(null)
 
