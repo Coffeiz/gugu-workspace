@@ -4,6 +4,7 @@ import { displayTurn, isExternalRunActive, nativeDrivers, nativeProviders } from
 import { useExternalDrafts } from './useExternalDrafts'
 import { label, local } from '../utils/locale'
 import { useSessionSnapshots } from '@/components/common/chat/sessions/useSessionSnapshots'
+import { useOptimisticSessionDelete } from '@/components/common/chat/sessions/useOptimisticSessionDelete'
 import { getAccountBoundaryEpoch } from '@/utils/accountBoundary'
 import { useSessionListRefresh, type SidebarPhase } from '@/components/common/chat/sessions/sessionLifecycle'
 import { useWebSessionBadges } from '@/components/common/chat/sessions/useWebSessionBadges'
@@ -158,6 +159,7 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
   const canSendInSelected = computed(() => canConfigureSelected.value && !!selectedDetail.value && selectedDetail.value.state !== 'stopping')
 
   function upsertSummary(detail: ExternalSessionDetail) {
+    if (optimisticDelete.isHidden(detail.id)) return
     const lastMsg = detail.messages[detail.messages.length - 1]
     const summary: ExternalSessionSummary = {
       id: detail.id,
@@ -185,6 +187,9 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
 
   const detailSnapshots = useSessionSnapshots<string, ExternalSessionDetail>(24)
   let disposed = false
+  const optimisticDelete = useOptimisticSessionDelete(sessions, {
+    isDisposed: () => disposed,
+  })
   let timer: ReturnType<typeof setTimeout> | undefined
   const dirty = new Set<string>()
   function update(detail: ExternalSessionDetail) {
@@ -350,7 +355,10 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
         if (request > appliedNativeRequest) {
           appliedNativeRequest = request
           syncExternalStates(rows, true)
-          sessions.value = [...sessions.value.filter((s) => s.driverId === 'gugu'), ...rows].sort((a, b) =>
+          sessions.value = [
+            ...sessions.value.filter((s) => s.driverId === 'gugu'),
+            ...optimisticDelete.filterVisible(rows),
+          ].sort((a, b) =>
             b.updatedAt.localeCompare(a.updatedAt),
           )
           clearMissingSelection()
@@ -369,7 +377,10 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
     try {
       const rows = await listRealGuguSessions()
       if (disposed || revision !== guguRevision) return
-      sessions.value = [...rows, ...sessions.value.filter(item => item.driverId !== 'gugu')]
+      sessions.value = [
+        ...optimisticDelete.filterVisible(rows),
+        ...sessions.value.filter(item => item.driverId !== 'gugu'),
+      ]
         .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
     } catch (error) {
       if (!disposed && revision === guguRevision) showAppError(errorMessage(error))
@@ -925,7 +936,7 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
   }
 
   async function deleteSession(targetId: string) {
-    if (!targetId || targetId === pending.value?.id) return
+    if (!targetId || targetId === pending.value?.id || optimisticDelete.isPending(targetId)) return
     const summary = sessions.value.find((item) => item.id === targetId)
     const detail = selectedDetail.value?.id === targetId ? selectedDetail.value : null
     const state = detail?.state ?? summary?.state
@@ -981,22 +992,43 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
       tone: 'danger',
     })
     if (!accepted || disposed) return
+    const endPending = optimisticDelete.begin(targetId)
+    if (!endPending) return
+    const handle = optimisticDelete.remove(targetId)
+    const snapshot = detail ?? handle?.removed ?? summary
+    const wasSelected = selectedSessionId.value === targetId
+    const previousDetail = wasSelected ? detail : null
+    if (wasSelected) {
+      selectedSessionId.value = sessions.value[0]?.id ?? null
+      selectedDetail.value = null
+      showDetailOnNarrow.value = false
+      if (selectedSessionId.value) void selectSession(selectedSessionId.value, { openOnNarrow: false })
+    }
+    const rollback = () => {
+      handle?.rollback()
+      if (disposed) return
+      if (wasSelected && selectedSessionId.value !== targetId) {
+        selectedSessionId.value = targetId
+        if (previousDetail) selectedDetail.value = previousDetail
+      }
+    }
     let localOnly = false
     try {
       if (isGugu) await deleteRealGuguSession(targetId)
       else if (removeBindingOnly) {
-        const snapshot = detail ?? summary
         if (!snapshot?.sessionNumber) throw new Error()
         await service.removeLocal(targetId, snapshot.sessionNumber, snapshot.updatedAt)
         localOnly = true
       } else {
-        const snapshot = detail ?? summary
         const result = await service.deleteSession(targetId, missingOnly).catch(error => {
           if (missingOnly || !snapshot?.sessionNumber) throw error
           return 'unavailable' as const
         })
         if (result) {
-          if (disposed || !snapshot?.sessionNumber || !sessions.value.some(s => s.id === targetId)) return
+          if (disposed || !snapshot?.sessionNumber) {
+            rollback()
+            return
+          }
           const busy = result === 'writer_busy'
           const confirmed = await confirmDialog({
             title: busy
@@ -1011,23 +1043,23 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
             cancelText: label('取消'),
             tone: 'danger',
           })
-          if (!confirmed || disposed) return
+          if (!confirmed || disposed) {
+            rollback()
+            return
+          }
           await service.removeLocal(targetId, snapshot.sessionNumber, snapshot.updatedAt)
           localOnly = true
         }
       }
       clearDraft(targetId)
-      sessions.value = sessions.value.filter((item) => item.id !== targetId)
-      if (selectedSessionId.value === targetId) {
-        selectedSessionId.value = sessions.value[0]?.id ?? null
-        selectedDetail.value = null
-        showDetailOnNarrow.value = false
-        if (selectedSessionId.value) await selectSession(selectedSessionId.value, { openOnNarrow: false })
-      }
       showAppSuccess(localOnly ? local('已从咕咕移除', 'Removed from Gugu', 'Gugu から削除しました')
         : isGugu ? label('已删除咕咕会话') : label('已删除会话'))
     } catch (error) {
+      rollback()
       showAppError(errorMessage(error))
+    } finally {
+      handle?.release()
+      endPending()
     }
   }
 

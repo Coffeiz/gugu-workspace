@@ -5,6 +5,7 @@ import { confirmDialog } from '@/composables/core/useConfirmDialog'
 import { agentApi } from '@/services/api'
 import { getSessionPendingQueueId } from '../queue/chatPendingQueueStorage'
 import { useSessionSnapshots } from './useSessionSnapshots'
+import { useOptimisticSessionDelete } from './useOptimisticSessionDelete'
 import { getAccountBoundaryEpoch } from '@/utils/accountBoundary'
 import type { ChatMessage, ChatSession, QueuedMessagePayload, ChatStatusItem } from '../chatTypes'
 import type ChatComposer from '../composer/ChatComposer.vue'
@@ -250,8 +251,10 @@ export function useChatSessions(options: {
   const currentSessionGoalStatus = computed(() =>
     !sessionId.value ? null : (sessions.value.find(s => s.id === sessionId.value)?.goalStatus ?? null)
   )
-  const pendingDeletes = new Map<number, number>()
-  const hiddenSessions = new Map<number, number>()
+  const optimisticDelete = useOptimisticSessionDelete(sessions, {
+    getEpoch: getAccountBoundaryEpoch,
+    isDisposed: () => disposed,
+  })
   let loadingView: {
     id: number
     generation: number
@@ -266,7 +269,7 @@ export function useChatSessions(options: {
   } | undefined
 
   function isSessionHidden(id: number) {
-    return hiddenSessions.get(id) === getAccountBoundaryEpoch()
+    return optimisticDelete.isHidden(id)
   }
 
   async function loadSession(id: number, force = false): Promise<SessionLoadOutcome> {
@@ -460,9 +463,10 @@ export function useChatSessions(options: {
   async function deleteSession(id: number) {
     const target = sessions.value.find(session => session.id === id)
     const epoch = getAccountBoundaryEpoch()
-    if (!target || pendingDeletes.get(id) === epoch) return
+    if (!target) return
+    const endPending = optimisticDelete.begin(id, epoch)
+    if (!endPending) return
     const { t } = i18n.global
-    pendingDeletes.set(id, epoch)
     try {
       if (!await confirmDialog({
         title: t('chatUi.desktopDeleteTitle'),
@@ -470,11 +474,9 @@ export function useChatSessions(options: {
         confirmText: t('common.actions.delete'),
         tone: 'danger',
       })) return
-      const index = sessions.value.findIndex(session => session.id === id)
-      if (disposed || epoch !== getAccountBoundaryEpoch() || index < 0) return
-      const removed = sessions.value[index]
-      hiddenSessions.set(id, epoch)
-      sessions.value = sessions.value.filter(session => session.id !== id)
+      if (disposed || epoch !== getAccountBoundaryEpoch()) return
+      const handle = optimisticDelete.remove(id, epoch)
+      if (!handle) return
 
       const loading = loadingView?.generation === options.getViewGeneration() ? loadingView : undefined
       if (loading?.id === id || (sessionId.value === id && !loading)) {
@@ -494,17 +496,13 @@ export function useChatSessions(options: {
       } catch {
         if (disposed || epoch !== getAccountBoundaryEpoch()) return
         options.invalidateSessionList?.()
-        if (!sessions.value.some(session => session.id === id)) {
-          const restored = [...sessions.value]
-          restored.splice(index, 0, removed)
-          sessions.value = restored
-        }
+        handle.rollback()
         showAppError(t('chatUi.desktopDeleteFailed'))
       } finally {
-        if (hiddenSessions.get(id) === epoch) hiddenSessions.delete(id)
+        handle.release()
       }
     } finally {
-      if (pendingDeletes.get(id) === epoch) pendingDeletes.delete(id)
+      endPending()
     }
   }
 
