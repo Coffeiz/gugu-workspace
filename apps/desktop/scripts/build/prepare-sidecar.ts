@@ -183,10 +183,10 @@ async function prepareSidecar() {
     const buildRoot = mkdtempSync(join(desktop, '.tools', 'sea-build-'))
     try {
       runtime = await buildCoreSea({ payload: stage, temp: buildRoot, node: embeddedNode })
-      rmSync(owned(embeddedNode))
+      rmSync(owned(embeddedNode), { maxRetries: 10, retryDelay: 200 })
     } finally {
       if (realpathSync(buildRoot) !== buildRoot) throw new Error('SEA 暂存目录路径不匹配')
-      rmSync(owned(buildRoot), { recursive: true, force: true })
+      rmSync(owned(buildRoot), { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
     }
   }
   const files = {}
